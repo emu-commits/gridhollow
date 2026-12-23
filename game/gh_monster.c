@@ -629,7 +629,7 @@ void GH_MonstersWake(void)
             Sleep(mo);
     }
     if (woke == 1)
-        GH_Log("A %s notices you.", who);
+        GH_Log("%s %s notices you.", strchr("aeiou", *who) ? "An" : "A", who);
     else if (woke > 1)
         GH_Log("%d monsters notice you.", woke);
     s_noise = 0;

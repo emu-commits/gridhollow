@@ -38,6 +38,7 @@
 #include "i_system.h"
 #include "r_data.h"
 #include "r_sky.h"
+#include "r_state.h"
 #include "w_file.h"
 #include "w_wad.h"
 
@@ -1021,6 +1022,9 @@ void GH_PrepareLevel(int markerlump)
     GH_LevelComing();
     if (gh_map.sky == SKY_OUTDOOR)
         skytexture = R_TextureNumForName("GHSKY"); // the other levels keep Doom's choice
+    // A sky's last 128 rows are what Doom would show, its row 100 on the horizon.
+    // Rows above those are there for looking up.
+    skytexturemid = textureheight[skytexture] - 28 * FRACUNIT;
     s_memfile.mapped = s_image;
     s_memfile.length = s_imagesize;
     for (i = ML_THINGS; i <= ML_BLOCKMAP; i++)

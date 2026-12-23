@@ -34,6 +34,7 @@
 
 #include "r_local.h"
 #include "gh_ui.h" // Gridhollow: view size
+#include "gh_look.h" // Gridhollow
 #include "r_sky.h"
 
 
@@ -728,11 +729,12 @@ void R_ExecuteSetViewSize (void)
 	screenheightarray[i] = viewheight;
     
     // planes
-    for (i=0 ; i<viewheight ; i++)
+    // Gridhollow: rows beyond the view too, for looking up and down
+    for (i=0 ; i<viewheight+2*GH_LOOK_ROWS ; i++)
     {
-	dy = ((i-viewheight/2)<<FRACBITS)+FRACUNIT/2;
+	dy = ((i-GH_LOOK_ROWS-viewheight/2)<<FRACBITS)+FRACUNIT/2;
 	dy = abs(dy);
-	yslope[i] = FixedDiv ( projectiony<<detailshift, dy); // Gridhollow: projectiony
+	yslopetab[i] = FixedDiv ( projectiony<<detailshift, dy); // Gridhollow: projectiony
     }
 	
     for (i=0 ; i<viewwidth ; i++)
@@ -833,6 +835,11 @@ void R_SetupFrame (player_t* player)
     viewx = player->mo->x;
     viewy = player->mo->y;
     viewangle = player->mo->angle + viewangleoffset;
+    // Gridhollow: looking around turns the camera and slides the horizon.
+    viewangle += (angle_t)gh_look_yaw << 16;
+    centery = viewheight/2 + gh_look_rows;
+    centeryfrac = centery<<FRACBITS;
+    yslope = yslopetab + GH_LOOK_ROWS - gh_look_rows;
     extralight = player->extralight;
 
     viewz = player->viewz;

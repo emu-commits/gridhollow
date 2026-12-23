@@ -5,15 +5,19 @@
 //     save=DIR   keep the saved run there, to open it with another build
 //     w a s d q e f z i ... enter esc up down   press a key and let the turn finish
 //     +N         run N tics            tap=X,Y      tap a screen row
+//     look=YAW,ROWS  drag the picture (65536 to a circle, left is +; rows, up is +)
 //     shot=FILE  write the frame as PPM            op=N,ARG / st=N   test hooks
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "doomgeneric.h"
+#include "gh_look.h"
 #include "gh_native.h"
 #include "gh_rpg.h"
 #include "gh_turn.h"
 #include "gh_ui.h"
+
+void D_Display(void);
 
 static void Shot(const char *path)
 {
@@ -47,6 +51,7 @@ int main(int argc, char **argv)
         int a = 0, b = 0;
         if (!strncmp(c, "shot=", 5)) Shot(c + 5);
         else if (sscanf(c, "op=%d,%d", &a, &b) == 2) { printf("op %d,%d -> %d\n", a, b, GH_DebugOp(a, b)); ghn_settle(300); }
+        else if (sscanf(c, "look=%d,%d", &a, &b) == 2) { GH_Look(a, b); D_Display(); }
         else if (sscanf(c, "st=%d", &a) == 1) printf("st %d = %d\n", a, GH_DebugState(a));
         else if (sscanf(c, "tap=%d,%d", &a, &b) == 2) { GH_UiTap(a, b); ghn_settle(300); }
         else if (c[0] == '+') { for (a = atoi(c + 1); a > 0; a--) ghn_tic(); }

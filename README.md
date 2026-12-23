@@ -74,10 +74,10 @@ ARM machine and builds the small-screen program. See
 
 ## Controls
 Each tap is one action; hold a button or key to repeat it.
-- Tap the game view: the wide middle column steps forward (top half) or back
-  (bottom half). On the left and right sides, the top quarter steps sideways and
-  the rest turns 90°. The zones are invisible; a faint arrow shows while you press.
-  While a menu or the bag is open, tap the row you want.
+- Drag the game view to look around, as if you had hold of the scene: pull right
+  to look left, pull down to look up. It springs back when you let go. Looking
+  moves only the camera: no step, no turn used, and your facing and aim stay as
+  they were. While a menu or the bag is open, tap the row you want.
 - Touch pad: ▲▼ step forward/back, ⇦⇨ step left/right, ↺↻ turn 90°, Wait,
   Fire, Use, Weapons (opens the weapon picker), Bag, OK (Enter), Menu, Map.
   In landscape the pads sit beside the view, never over it.

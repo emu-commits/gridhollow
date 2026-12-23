@@ -12,6 +12,7 @@ run commands on their own machine.
 - Levels are built in memory from a cell grid (`game/gh_gen.c` -> `game/gh_level.c`). A new wall texture or flat goes in `game/gh_assets.def`; a new Freedoom sprite or sound in `tools/build_wad.py`; our own sprites and the props and monsters that use them in `art/spacekit/` and `game/gh_things.def`. All are needed before the game can use it.
 - Open-air ground (`game/gh_outdoor.c`, `gh_map.outdoor`): read `docs/outdoors.md` first. Look at every view you change; `make check` groups `open` and `opensmall` catch holes, cut-off items and climbable rock.
 - Anything that affects play uses `GH_Rand` and ordinary turns, so a saved run replays the same (`make check` tests it). A change to `gh_run_t`, `gh_mobj_t` or the save order needs a new `SAVE_VERSION`.
+- Looking around (`game/gh_look.c`) moves only the camera. Nothing that affects play may read it, and it must not run a tic (`make check` group `look`). The drag itself is `makeLook` in `web/shell.html`, which `make test` runs against the game.
 - All text on screen is drawn by `game/gh_ui.c` inside the 320x200 (or 320x170) frame, so phone and small-screen builds share it.
 - Hardware floor: CardputerZero-class (4x Cortex-A53 @ 1 GHz, 512 MB RAM, 320x170 display, keyboard). Render at 320x200 or less; no threads, no GPU.
 - Hosting ceiling: GitHub Pages (static files only, no custom headers, so no SharedArrayBuffer/threads; files under 100 MB; site under 1 GB).

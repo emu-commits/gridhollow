@@ -4,7 +4,7 @@
 // and continues the saved run. Writes frames as PNGs. The rules, levels and
 // saves are checked in more depth by the native tests (tests/check.c).
 // Usage: node tests/smoke.mjs build/test/index.js out.png
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -109,6 +109,47 @@ await sleep(600);
 let c = st();
 check(c.facing === (b.facing + 1) % 4 && c.leveltime === b.leveltime, `turn left: facing ${b.facing}->${c.facing}, leveltime unchanged`);
 check(mod._gh_state(8) === c.facing * 64, `view angle snapped to facing (${mod._gh_state(8)})`);
+
+// Drag to look: the page's own code, with a stand-in for the finger. Frames are
+// drawn, but no tic runs, nothing in the world changes, and it springs back.
+{
+  const html = readFileSync(new URL('../web/shell.html', import.meta.url), 'utf8');
+  const src = html.slice(html.indexOf('function makeLook('), html.indexOf('// ---- end of drag to look'));
+  const on = {}, at = (type, x, y, id = 1) => (on[type] || []).forEach((f) => f({ pointerId: id, clientX: x, clientY: y, button: 0, preventDefault() {} }));
+  const view = {
+    addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); }, setPointerCapture() {},
+    getBoundingClientRect: () => ({ width: 390, height: 292 }),
+  };
+  const sent = [];
+  const raf = (f) => setTimeout(() => f(performance.now()), 16);
+  const look = new Function('Module', 'requestAnimationFrame', src + '; return makeLook;')(mod, raf)(
+    view, (yaw, rows) => { sent.push([yaw, rows]); return mod._gh_look(yaw, rows); }, () => ui() !== UI.none);
+  const pic = () => Buffer.from(last.data).toString('latin1');
+  const world = mod._gh_state(54), l0 = st(), fr = frames, still = pic();
+  at('pointerdown', 200, 150);
+  for (let i = 1; i <= 10; i++) { at('pointermove', 200 + i * 9, 150 + i * 5); await sleep(20); }
+  await sleep(40);
+  const held = sent[sent.length - 1], away = pic();
+  shot('look.png');
+  check(held[0] > 6000 && held[0] < 8000 && held[1] > 30 && held[1] < 40, `pulled right and down: camera left and up (${held})`);
+  check(frames - fr >= 5 && away !== still && st().asleep === 1, `the view follows the finger (${frames - fr} frames) while the game sleeps`);
+  at('pointermove', 5000, -5000); await sleep(40);
+  at('pointermove', 100, 100, 2); await sleep(40);      // another finger does nothing
+  check(sent[sent.length - 1][0] === 32768 && sent[sent.length - 1][1] === -84, 'and stops at the limits');
+  at('pointerup', 5000, -5000);
+  await sleep(400);
+  const l1 = st();
+  check(pic() === still, 'letting go springs back to the same picture');
+  check(mod._gh_state(54) === world && JSON.stringify(l1) === JSON.stringify(l0),
+    `looking changed nothing: turns ${l1.turns}, leveltime ${l1.leveltime}, same world`);
+  const f1 = frames; await sleep(300);
+  check(frames === f1, 'and nothing is drawn afterwards');
+  // An action lets go by itself, so the step is seen from straight ahead.
+  at('pointerdown', 200, 150); at('pointermove', 260, 150); await sleep(40);
+  look.release(); await tap('z'.charCodeAt(0));
+  at('pointermove', 100, 150); await sleep(500);
+  check(st().turns === l1.turns + 1 && sent[sent.length - 1].join() === '0,0' && st().asleep === 1, 'pressing a button while looking lets go and takes one turn');
+}
 
 // Step forward one cell; turn and retry if a wall is in the way.
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];

@@ -1,11 +1,12 @@
 // Native checks: levels, rules, monsters, screens and saves. Runs the real
 // engine on a clock that jumps, so the whole set takes seconds.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   check gridhollow.wad [group]      groups: rules save levels monsters small floors open views
+//   check gridhollow.wad [group]      groups: rules save look levels monsters small floors open views
 #include <stdarg.h>
 #include <stdio.h>
 #include "bot.c.inc"
 #include "gh_gen.h"
+#include "gh_look.h"
 #include "gh_save.h"
 #include "i_video.h"
 #include "r_data.h"
@@ -42,6 +43,7 @@ static int PressN(const char *keys)
     return r;
 }
 
+void D_Display(void);
 static int Go(int x, int y) { return GH_DebugOp(14, x * 100 + y); }
 
 static void KillAll(void)
@@ -80,6 +82,11 @@ static int BadCells(void)
     return bad;
 }
 
+// Where to look in the hole hunt: ahead, then up and down to the limit, turned
+// to angles that the four facings never show.
+static const int looks[][2] = { {0,0}, {8192,GH_LOOK_ROWS}, {5000,-GH_LOOK_ROWS} };
+#define NLOOKS 3
+
 static int Undrawn(int step)
 {
     int x, y, f, holes = 0, n = 0;
@@ -93,16 +100,19 @@ static int Undrawn(int step)
             GH_Place(p->mo, GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1));
             p->mo->z = p->mo->floorz;
             p->viewz = p->mo->z + 41 * FRACUNIT;
-            for (f = 0; f < 4; f++)
+            for (f = 0; f < 4 * NLOOKS; f++)
             {
                 int i, h = 0;
                 p->mo->angle = (angle_t)f << 30;
+                gh_look_yaw = looks[f / 4][0];
+                gh_look_rows = looks[f / 4][1];
                 memset(I_VideoBuffer, 251, 320 * rows); // a pink no texture uses
                 R_RenderPlayerView(p);
                 for (i = 0; i < 320 * rows; i++) h += I_VideoBuffer[i] == 251;
                 if (h) holes++;
             }
         }
+    gh_look_yaw = gh_look_rows = 0;
     GH_Place(p->mo, ox, oy);
     p->mo->z = oz;
     P_CalcHeight(p);
@@ -575,10 +585,12 @@ static void Open(void)
                 GH_Place(p->mo, GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1));
                 p->mo->z = p->mo->floorz;
                 p->viewz = p->mo->z + 41 * FRACUNIT;
-                for (f = 0; f < 4; f++)
+                for (f = 0; f < 4 * NLOOKS; f++)
                 {
                     int h = 0;
                     p->mo->angle = (angle_t)f << 30;
+                    gh_look_yaw = looks[f / 4][0];
+                    gh_look_rows = looks[f / 4][1];
                     memset(I_VideoBuffer, 251, 320 * rows);
                     R_RenderPlayerView(p);
                     for (i = 0; i < 320 * rows; i++) h += I_VideoBuffer[i] == 251;
@@ -591,6 +603,7 @@ static void Open(void)
                     if (lastopening - openings > clips) clips = lastopening - openings;
                 }
             }
+        gh_look_yaw = gh_look_rows = 0;
     }
     Check(holes == 0, "open air: no view leaves a hole");
     Check(pieces < MAXDRAWSEGS * 9 / 10 && planes < 2048 * 9 / 10 && sprites < MAXVISSPRITES * 9 / 10 && clips < 320 * 512 / 2,
@@ -633,6 +646,83 @@ static void Open(void)
     Check(skytexture == R_TextureNumForName("SKY1"), "open air: other levels keep their own sky");
 }
 
+// Dragging the picture: only the camera moves, and it moves the right way.
+static void Look(void)
+{
+    extern int prndindex;
+    static const char moves[] = "wwfzdwfqwwfewwfzffwwqwwzzf";
+    static unsigned char ahead[320 * 200], turned[320 * 200];
+    int mode, i, same = 0, alike = 0, back = 0, n = 0, left, right;
+
+    for (mode = MODE_GATEHOUSE; mode <= MODE_REACH; mode++)
+    {
+        unsigned int before, plain;
+        int turns, time, dice, facing, x, y;
+        angle_t angle;
+        Start(mode, 77);
+        PressN(moves);
+        plain = GH_WorldHash();         // how it goes without looking
+
+        Start(mode, 77);
+        before = GH_WorldHash();
+        turns = GH_DebugState(5); time = leveltime; dice = prndindex; facing = GH_GetFacing();
+        x = BP()->mo->x; y = BP()->mo->y; angle = BP()->mo->angle;
+        D_Display();
+        memcpy(ahead, I_VideoBuffer, sizeof(ahead));
+        for (i = -32768; i <= 32768; i += 1024)
+        {
+            GH_Look(i, i % 5 * 20);
+            D_Display();
+        }
+        same += GH_WorldHash() == before && GH_DebugState(5) == turns && leveltime == time && prndindex == dice
+             && GH_GetFacing() == facing && BP()->mo->x == x && BP()->mo->y == y && BP()->mo->angle == angle;
+        GH_Look(0, 0);
+        D_Display();
+        back += !memcmp(ahead, I_VideoBuffer, sizeof(ahead));
+        // Look about before every move: the run must go exactly as without.
+        for (i = 0; moves[i]; i++)
+        {
+            char key[2] = { moves[i], 0 };
+            if (GH_Look(3000 + i * 900, 80 - i * 6)) D_Display();
+            GH_Look(0, 0);
+            D_Display();
+            PressN(key);
+        }
+        alike += GH_WorldHash() == plain;
+        n++;
+    }
+    Check(same == n, "look: no step, turn, tic, die roll or change to the world on %d levels", n);
+    Check(back == n, "look: letting go brings back exactly the same picture");
+    Check(alike == n, "look: a run with looking about goes exactly as one without");
+
+    // Positive yaw is left: a quarter circle shows what a left turn shows.
+    Start(MODE_REACH, 9);
+    GH_Look(16384, 0); D_Display();
+    memcpy(turned, I_VideoBuffer, sizeof(turned));
+    GH_Look(0, 0);
+    PressN("q");
+    left = !memcmp(turned, I_VideoBuffer, 320 * 90);
+    PressN("ee");
+    right = !memcmp(turned, I_VideoBuffer, 320 * 90);
+    PressN("q");
+    Check(left && !right, "look: pulling right looks left");
+    // Up: what was at the top moves down the screen.
+    D_Display();
+    memcpy(ahead, I_VideoBuffer, sizeof(ahead));
+    GH_Look(0, 40); D_Display();
+    Check(!memcmp(ahead, I_VideoBuffer + 320 * 40, 320 * 60), "look: pulling down looks up");
+
+    GH_Look(99999, 999);
+    Check(gh_look_yaw == 32768 && gh_look_rows == GH_LOOK_ROWS, "look: stops at the limits");
+    PressN("i");
+    Check(!GH_CanLook() && !gh_look_yaw && !GH_Look(500, 5) && !gh_look_yaw, "look: not while the bag is open");
+    ghn_press(27);
+    ghn_press(9);
+    Check(!GH_CanLook(), "look: not on the map");
+    ghn_press(9);
+    Check(GH_CanLook(), "look: and again once it is closed");
+}
+
 int main(int argc, char **argv)
 {
     const char *g = argc > 2 ? argv[2] : "";
@@ -642,6 +732,7 @@ int main(int argc, char **argv)
     ghn_settle(100);
     if (!*g || !strcmp(g, "rules")) Rules();
     if (!*g || !strcmp(g, "save")) Saves();
+    if (!*g || !strcmp(g, "look")) Look();
     if (!*g || !strcmp(g, "monsters")) Monsters();
     if (!*g || !strcmp(g, "levels") || !strcmp(g, "small")) Levels();
     if (!*g || !strcmp(g, "floors")) { Floors(); Descent(); }

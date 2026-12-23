@@ -6,6 +6,7 @@
 #
 # Usage: build_wad.py freedoom1.wad gridhollow.wad   (standard library only)
 import math
+import random
 import re
 import struct
 import sys
@@ -114,12 +115,16 @@ def solid_patch(cols):
     return struct.pack("<hhhh", len(cols), h, 0, 0) + b"".join(struct.pack("<i", o) for o in offs) + body
 
 
+SKY_ABOVE = 64                  # rows over the usual 128; GH_PrepareLevel in game/gh_level.c finds the horizon
+
+
 def outdoor_sky():
     """The sky of the open-air level, 1024 wide so each way you can face has its own
     view (Doom's skies are 256 wide and repeat every 90 degrees). Freedoom's star
     field (SKY4), the ridge from its canyon sky (SKY2) in front of it, and a ringed
     planet and a moon wearing its cloud floor (F_SKY1). Column 0 is due east, 256
-    north, 512 west, 768 south; the view's middle row is row 100."""
+    north, 512 west, 768 south; the view's middle row is row 100. SKY_ABOVE rows of
+    plain stars go on top, seen only when the player looks up."""
     pal, maps = get("PLAYPAL"), get("COLORMAP")
     dark = lambda c, level: maps[max(0, min(31, int(level))) * 256 + c]
     whole = lambda name: picture(get(tex[name][2][0][2]))
@@ -188,6 +193,19 @@ def outdoor_sky():
                 if red(c):
                     c = ridge[u][min(116, v + 7)]
                 sky[x][y] = dark(c, shade + max(0, y - 92) * 0.5)
+
+    # Overhead: the star field mirrored at first, so there is no seam, then star by
+    # star another part of it, so nothing repeats. The nebula fades out on the way.
+    pick = random.Random(4)
+    for x in range(1024):
+        u = x * 5 // 4 % 256
+        haze = 15 * (1 - max(math.cos((x - 420) * math.pi / 512), 0.8 * math.cos((x - 860) * math.pi / 256), 0))
+        above = []
+        for k in range(SKY_ABOVE):
+            c = stars[u][k] if pick.random() > (k - 3) / 16 else stars[(u + 101) % 256][127 - k]
+            star = min(pal[3 * c: 3 * c + 3]) > 90
+            above.append(dark(c, 2 if star else 5 + haze + k * 0.6))
+        sky[x] = above[::-1] + sky[x]
     return sky
 
 
@@ -237,7 +255,7 @@ for t in made:
 sky = outdoor_sky()
 for i in range(4):
     own["GHSKY%d" % (i + 1)] = solid_patch(sky[i * 256: i * 256 + 256])
-add_texture("GHSKY", 1024, 128, ["GHSKY%d" % (i + 1) for i in range(4)])
+add_texture("GHSKY", 1024, 128 + SKY_ABOVE, ["GHSKY%d" % (i + 1) for i in range(4)])
 # Texture number 0 means "no texture" to the engine, so put a spare one there.
 defsout.insert(0, struct.pack("<8sihhih", b"AASPARE", 0, 64, 128, 0, 1)
                + struct.pack("<hhhhh", 0, 0, used[tex["STONE2"][2][0][2]], 1, 0))

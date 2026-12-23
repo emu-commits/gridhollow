@@ -28,22 +28,11 @@
   /* The stage is a size container; the view inside is the largest 4:3 box that fits. */
   #stage { grid-area: stage; container-type: size; height: min(72vw, 58dvh);
     display: flex; align-items: center; justify-content: center; min-width: 0; }
-  #view { position: relative; width: min(100cqw, 100cqh * var(--ar)); aspect-ratio: var(--ar); }
+  #view { position: relative; touch-action: none; cursor: grab; width: min(100cqw, 100cqh * var(--ar)); aspect-ratio: var(--ar); }
   #screen { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
     image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     text-align: center; padding: 1em; pointer-events: none; }
-  /* Invisible tap zones over the whole view: the wide middle column steps
-     forward (top half) or back (bottom half); each side column strafes in its
-     top quarter and turns 90 degrees below that. A faint arrow shows while pressed. */
-  #zones { position: absolute; inset: 0; display: grid;
-    grid-template-columns: 1fr 2fr 1fr; grid-template-rows: repeat(4, 1fr); }
-  #zones div { display: flex; align-items: center; justify-content: center; font-size: 40px;
-    color: #fff; opacity: 0; transition: opacity 0.15s; touch-action: none; }
-  #zones div.on { opacity: 0.3; transition: none; }
-  .z-sl { grid-area: 1 / 1; } .z-left { grid-area: 2 / 1 / 5 / 2; }
-  .z-fwd { grid-area: 1 / 2 / 3 / 3; } .z-back { grid-area: 3 / 2 / 5 / 3; }
-  .z-sr { grid-area: 1 / 3; } .z-right { grid-area: 2 / 3 / 5 / 4; }
   .pad { display: grid; gap: 8px; min-height: 0; align-self: start; max-height: 300px; height: 100%; }
   #lpad { grid-area: lpad; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, minmax(40px, 1fr)); }
   #rpad { grid-area: rpad; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, minmax(34px, 1fr)); }
@@ -51,8 +40,8 @@
     border-radius: 12px; touch-action: none; padding: 0; min-width: 0; }
   .pad button.on { background: #555; }
   .sl { grid-area: 1 / 1; } .up { grid-area: 1 / 2; } .sr { grid-area: 1 / 3; }
-  .left { grid-area: 2 / 1; } .wait { grid-area: 2 / 2; } .right { grid-area: 2 / 3; }
-  .menu { grid-area: 3 / 1; } .down { grid-area: 3 / 2; } .map { grid-area: 3 / 3; }
+  .left { grid-area: 2 / 1; } .down { grid-area: 2 / 2; } .right { grid-area: 2 / 3; }
+  .menu { grid-area: 3 / 1; } .wait { grid-area: 3 / 2; } .map { grid-area: 3 / 3; }
   .fire { grid-area: 1 / 1 / 3 / 3; } .use { grid-area: 3 / 1; } .arms { grid-area: 3 / 2; }
   .bag { grid-area: 4 / 1; } .ok { grid-area: 4 / 2; }
   .menu, .map, .wait, .arms, .ok, .use, .bag { font-size: 14px !important; }
@@ -94,14 +83,6 @@
   <div id="stage">
     <div id="view">
       <canvas id="screen" width="320" height="200"></canvas>
-      <div id="zones" aria-hidden="true">
-        <div class="z-sl" data-key="160">⇦</div>
-        <div class="z-left" data-key="172">↺</div>
-        <div class="z-fwd" data-key="173">▲</div>
-        <div class="z-back" data-key="175">▼</div>
-        <div class="z-sr" data-key="161">⇨</div>
-        <div class="z-right" data-key="174">↻</div>
-      </div>
       <div id="status">Loading…</div>
     </div>
   </div>
@@ -111,10 +92,10 @@
     <button class="up" data-key="173" aria-label="Step forward">▲</button>
     <button class="sr" data-key="161" aria-label="Step right">⇨</button>
     <button class="left" data-key="172" aria-label="Turn left">↺</button>
-    <button class="wait" data-key="122" aria-label="Wait one turn">Wait</button>
+    <button class="down" data-key="175" aria-label="Step back">▼</button>
     <button class="right" data-key="174" aria-label="Turn right">↻</button>
     <button class="menu" data-key="27">Menu</button>
-    <button class="down" data-key="175" aria-label="Step back">▼</button>
+    <button class="wait" data-key="122" aria-label="Wait one turn">Wait</button>
     <button class="map" data-key="9">Map</button>
   </div>
   <div id="rpad" class="pad">
@@ -133,7 +114,7 @@
     <button id="armclose">Close</button>
   </div>
 </div>
-<footer>Tap the view: middle top steps forward, middle bottom steps back, the top quarter of each side steps sideways, the rest of each side turns.<br>
+<footer>Drag the view to look around; it springs back when you let go and costs no turn.<br>
   Keys: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, F or Ctrl fire, Space use, Z wait, I bag, 1-7 or R weapons, M or Tab map, L messages, Esc menu.<br>
   Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
   <a href="https://freedoom.github.io/">Freedoom</a> assets (BSD). Not affiliated with id Software.
@@ -156,6 +137,7 @@
   var armsEl = document.getElementById('arms'), armList = document.getElementById('armlist');
   function openArms() {
     if (!ready || !Module._gh_state(0)) return false;
+    look.release();
     var owned = Module._gh_state(9), cur = Module._gh_state(10);
     armList.textContent = '';
     WEAPONS.forEach(function (w) {
@@ -192,7 +174,11 @@
     return 0;
   }
   var ready = false;
-  function send(pressed, code) { if (ready && code) Module._gh_key(pressed ? 1 : 0, code); }
+  function send(pressed, code) {
+    if (!ready || !code) return;
+    if (pressed) look.release(); // an action is seen from straight ahead
+    Module._gh_key(pressed ? 1 : 0, code);
+  }
   window.addEventListener('keydown', function (e) {
     if (!armsEl.hidden) {
       if (e.key === 'Escape' || e.key === 'r' || e.key === 'R') closeArms();
@@ -214,11 +200,63 @@
                    Math.floor((e.clientY - r.top) / r.height * rows));
     return true;
   }
-  document.querySelectorAll('.pad button[data-key], #zones div').forEach(function (b) {
-    var code = parseInt(b.dataset.key, 10), zone = b.parentNode.id === 'zones';
+  // ---- Drag to look (see gh_look in platform/web/gh_web.c) ----
+  // Pull the picture as if you had hold of it: right shows what is on the left,
+  // down shows what is above. Letting go springs it back. Only the camera moves.
+  // tests/smoke.mjs runs this block against the real game.
+  function makeLook(view, sendLook, tapped) {
+    var YAW = 31000;            // pulling across the whole view turns this far (65536 = full circle)
+    var BACK = 180;             // ms to spring back
+    var yaw = 0, rows = 0, sentYaw = 0, sentRows = 0, frame = 0;
+    var finger = null, x0, y0, yaw0, rows0, back = null;
+    function draw(now) {
+      frame = 0;
+      if (back) {
+        var t = Math.max(0, Math.min(1, (now - back.at) / BACK)), left = Math.pow(1 - t, 3);
+        yaw = back.yaw * left; rows = back.rows * left;
+        if (t >= 1) { back = null; yaw = rows = 0; }
+      }
+      var y = Math.round(yaw), r = Math.round(rows);
+      if (y !== sentYaw || r !== sentRows) {
+        sentYaw = y; sentRows = r;
+        // Not possible any more (a screen came up): forget the drag.
+        if (!sendLook(y, r)) { finger = back = null; yaw = rows = sentYaw = sentRows = 0; }
+      }
+      if (back) ask();
+    }
+    function ask() { if (!frame) frame = requestAnimationFrame(draw); }
+    function release() {
+      finger = null;
+      if (!back && (yaw || rows)) { back = { at: performance.now(), yaw: yaw, rows: rows }; ask(); }
+    }
+    view.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      if (tapped(e) || finger !== null || e.button > 0) return;
+      finger = e.pointerId;
+      try { view.setPointerCapture(finger); } catch (err) {}
+      back = null;              // caught on its way back: go on from there
+      x0 = e.clientX; y0 = e.clientY; yaw0 = yaw; rows0 = rows;
+    });
+    view.addEventListener('pointermove', function (e) {
+      if (e.pointerId !== finger) return;
+      var box = view.getBoundingClientRect();
+      yaw = Math.max(-32768, Math.min(32768, yaw0 + (e.clientX - x0) / box.width * YAW));
+      // Up and down the picture keeps up with the finger. 84 = GH_LOOK_ROWS.
+      rows = Math.max(-84, Math.min(84, rows0 + (e.clientY - y0) / box.height * (Module.ghSmall ? 170 : 200)));
+      ask();
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) {
+      view.addEventListener(ev, function (e) { if (e.pointerId === finger) release(); });
+    });
+    view.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    return { release: release };
+  }
+  // ---- end of drag to look ----
+  var look = makeLook(viewEl, function (yaw, rows) { return ready && Module._gh_look(yaw, rows); }, tapScreen);
+  document.querySelectorAll('.pad button[data-key]').forEach(function (b) {
+    var code = parseInt(b.dataset.key, 10);
     function down(e) {
       e.preventDefault();
-      if (zone && tapScreen(e)) return;
       b.classList.add('on'); send(1, code);
     }
     function up(e) { e.preventDefault(); if (b.classList.contains('on')) { b.classList.remove('on'); send(0, code); } }

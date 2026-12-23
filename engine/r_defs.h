@@ -48,7 +48,7 @@
 #define SIL_TOP			2
 #define SIL_BOTH		3
 
-#define MAXDRAWSEGS		6000 // Gridhollow: was 256; open ground shows more
+#define MAXDRAWSEGS		8000 // Gridhollow: was 256; open ground shows more
 
 
 

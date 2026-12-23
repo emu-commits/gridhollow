@@ -89,7 +89,8 @@ int			spanstop[SCREENHEIGHT];
 lighttable_t**		planezlight;
 fixed_t			planeheight;
 
-fixed_t			yslope[SCREENHEIGHT];
+fixed_t*		yslope;	// Gridhollow: see R_SetupFrame
+fixed_t			yslopetab[SCREENHEIGHT+2*GH_LOOK_ROWS];
 fixed_t			distscale[SCREENWIDTH];
 fixed_t			basexscale;
 fixed_t			baseyscale;
@@ -373,6 +374,27 @@ R_MakeSpans
 
 
 //
+// Gridhollow: a piece of sky that starts above the top of the sky picture,
+// which only looking up can show. The picture is mirrored there, so it goes on
+// without a seam.
+//
+extern byte*		ylookup[];	// r_draw.c
+extern int		columnofs[];
+
+static void DrawHighSky (void)
+{
+    int		y;
+    fixed_t	frac = dc_texturemid + (dc_yl-centery)*dc_iscale;
+    byte*	dest = ylookup[dc_yl] + columnofs[dc_x];
+
+    for (y = dc_yl ; y <= dc_yh ; y++, frac += dc_iscale, dest += SCREENWIDTH)
+    {
+	int	i = frac>>FRACBITS;
+	*dest = dc_colormap[dc_source[(i < 0 ? -1 - i : i) % dc_height]];
+    }
+}
+
+//
 // R_DrawPlanes
 // At the end of each frame.
 //
@@ -426,7 +448,11 @@ void R_DrawPlanes (void)
 		    angle = (viewangle + xtoviewangle[x])>>ANGLETOSKYSHIFT;
 		    dc_x = x;
 		    dc_source = R_GetColumn(skytexture, angle);
-		    colfunc ();
+		    // Gridhollow: DrawHighSky
+		    if (dc_texturemid + (dc_yl-centery)*dc_iscale < 0 && dc_height > 0 && !detailshift)
+			DrawHighSky ();
+		    else
+			colfunc ();
 		}
 	    }
 	    continue;

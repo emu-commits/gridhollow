@@ -392,7 +392,8 @@ R_StoreWallRange
     linedef = curline->linedef;
 
     // mark the segment as visible for auto map
-    linedef->flags |= ML_MAPPED;
+    if (!GH_LOOKING()) // Gridhollow: looking around changes nothing in the game
+	linedef->flags |= ML_MAPPED;
     
     // calculate rw_distance for scale calculation
     rw_normalangle = curline->angle + ANG90;

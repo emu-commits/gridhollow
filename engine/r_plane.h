@@ -21,6 +21,7 @@
 #define __R_PLANE__
 
 
+#include "gh_look.h" // Gridhollow
 #include "r_data.h"
 
 
@@ -37,7 +38,8 @@ extern planefunction_t	ceilingfunc_t;
 extern short		floorclip[SCREENWIDTH];
 extern short		ceilingclip[SCREENWIDTH];
 
-extern fixed_t		yslope[SCREENHEIGHT];
+extern fixed_t*		yslope; // Gridhollow: into yslopetab, moved by looking up and down
+extern fixed_t		yslopetab[SCREENHEIGHT+2*GH_LOOK_ROWS];
 extern fixed_t		distscale[SCREENWIDTH];
 
 void R_InitPlanes (void);

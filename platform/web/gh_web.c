@@ -16,6 +16,7 @@
 #include "doomkeys.h"
 #include "doomgeneric.h"
 #include "gh_turn.h"
+#include "gh_look.h"
 #include "gh_save.h"
 #include "gh_ui.h"
 
@@ -79,6 +80,23 @@ int gh_select_weapon(int wp)
         gh_wake();
     }
     return ok;
+}
+
+void D_Display(void); // engine/d_main.c
+
+// Called from JavaScript while a finger drags the picture: turn the camera
+// (yaw, 65536 to a circle, positive is left) and slide the horizon (rows,
+// positive looks up). Between turns this only draws a frame: the loop stays
+// asleep, the clock stands still and no tic runs. Returns 1 while looking is
+// possible at all.
+EMSCRIPTEN_KEEPALIVE
+int gh_look(int yaw, int rows)
+{
+    if (GH_Look(yaw, rows) && s_sleeping)
+    {
+        D_Display();
+    }
+    return GH_CanLook();
 }
 
 // Test read-out of the turn engine (see game/gh_turn.c GH_DebugState).
@@ -194,7 +212,10 @@ void DG_SleepMs(uint32_t ms)
 
 uint32_t DG_GetTicksMs(void)
 {
-    return (uint32_t)(emscripten_get_now() - s_start_ms - s_paused_ms);
+    // Asleep, the clock stands still, so a frame drawn then (gh_look) can't
+    // make the engine think that time has passed.
+    double now = s_sleeping ? s_sleep_start : emscripten_get_now();
+    return (uint32_t)(now - s_start_ms - s_paused_ms);
 }
 
 int DG_GetKey(int *pressed, unsigned char *doomKey)

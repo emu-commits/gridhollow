@@ -19,7 +19,7 @@ ENGINE_SRC = dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loo
   st_lib st_stuff s_sound tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc \
   i_input i_video doomgeneric
 
-GAME_SRC = gh_turn gh_monster gh_rpg gh_level gh_gen gh_outdoor gh_ui gh_save
+GAME_SRC = gh_turn gh_look gh_monster gh_rpg gh_level gh_gen gh_outdoor gh_ui gh_save
 GAME_HDR = $(wildcard game/*.h) game/gh_assets.def game/gh_things.def
 
 OBJS = $(addprefix $(OBJDIR)/engine/,$(addsuffix .o,$(ENGINE_SRC))) $(OBJDIR)/platform/gh_web.o $(OBJDIR)/platform/gh_sound.o \
@@ -29,7 +29,7 @@ CFLAGS  += -O2 -Iengine -Igame -Iplatform/web/include -DFEATURE_SOUND -DDOOMGENE
 	       -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types \
 	       -Wno-unused-value -Wno-pointer-sign -Wno-parentheses -Wno-dangling-else
 LDFLAGS += -O2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sEXIT_RUNTIME=0 \
-	       -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test,_gh_tap -sENVIRONMENT=web \
+	       -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test,_gh_tap,_gh_look -sENVIRONMENT=web \
 	       --shell-file web/shell.html --preload-file $(WAD)@gridhollow.wad
 
 all: $(OUTDIR)/index.html
@@ -68,7 +68,7 @@ NODE   ?= node
 $(TESTDIR)/index.js: $(OBJS) $(WAD)
 	@mkdir -p $(TESTDIR)
 	$(CC) $(OBJS) -O2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sEXIT_RUNTIME=0 \
-	  -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test,_gh_tap -sENVIRONMENT=node -sMODULARIZE=1 --preload-file $(WAD)@gridhollow.wad -o $@
+	  -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test,_gh_tap,_gh_look -sENVIRONMENT=node -sMODULARIZE=1 --preload-file $(WAD)@gridhollow.wad -o $@
 
 test: $(TESTDIR)/index.js
 	$(NODE) tests/smoke.mjs $(TESTDIR)/index.js $(TESTDIR)/smoke.png

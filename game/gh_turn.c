@@ -28,6 +28,7 @@
 
 #include "gh_turn.h"
 #include "gh_level.h"
+#include "gh_look.h"
 #include "gh_monster.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
@@ -613,6 +614,7 @@ int GH_TurnTic(void)
     mobj_t *mo = p->mo;
     int act;
 
+    GH_LookCheck();
     if (demoplayback || gamestate != GS_LEVEL)
         return 1;
     if (GH_UiScreen() != UI_NONE && GH_UiScreen() != UI_DEAD)

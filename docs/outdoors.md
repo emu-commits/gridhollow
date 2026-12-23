@@ -11,7 +11,8 @@ this engine go outdoors. December 2026.
 - **Sky, after some work.** Freedoom has a star field and a mountain ridge, but Doom's
   skies repeat every 90 degrees, which makes all four directions look alike.
   `tools/build_wad.py` builds one 1024 wide from those two pictures and a cloud floor
-  (now a ringed planet), so the view tells you which way you face.
+  (now a ringed planet), so the view tells you which way you face. Another 64 rows of
+  plain stars sit on top for looking up; other skies are mirrored there.
 
 ## What it lacked, and now has
 - **Things to stand on the ground.** Freedoom has two dead trees, a green one, a lamp

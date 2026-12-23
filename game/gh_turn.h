@@ -24,6 +24,10 @@ int GH_FilterKey(int pressed, int doomkey);
 // the world (player, monsters, projectiles, doors) should advance this tic.
 int GH_TurnTic(void);
 
+// Switch to weapon wp (weapontype_t) if the player owns it; takes one turn.
+// Returns 1 if the switch was queued.
+int GH_SelectWeapon(int wp);
+
 // Platform hook: nonzero when nothing will change until the next key event,
 // so the platform can stop running tics and stop drawing.
 int GH_CanSleep(void);

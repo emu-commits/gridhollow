@@ -10,70 +10,162 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Gridhollow (prototype)</title>
 <style>
-  :root { color-scheme: dark; }
+  :root { color-scheme: dark; --btn: 46px; --side: 144px; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #000; color: #ccc;
     font: 14px/1.3 system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
-  body { display: flex; flex-direction: column; align-items: center;
+  /* The page is exactly the visible screen (dvh), inside the notch and home-bar
+     safe areas, so nothing is pushed off the top in landscape. */
+  body { height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     touch-action: none; user-select: none; -webkit-user-select: none; }
-  #view { width: 100%; max-width: 960px; aspect-ratio: 4 / 3; position: relative; }
-  #screen { width: 100%; height: 100%; display: block; image-rendering: pixelated;
-    image-rendering: crisp-edges; background: #000; }
+  #game { flex: 1 1 auto; min-height: 0; display: grid; gap: 8px; padding: 6px;
+    grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "stage stage" "lpad rpad"; }
+  /* The stage is a size container; the view inside is the largest 4:3 box that fits. */
+  #stage { grid-area: stage; container-type: size; height: min(72vw, 58dvh);
+    display: flex; align-items: center; justify-content: center; min-width: 0; }
+  #view { position: relative; width: min(100cqw, 100cqh * 4 / 3); aspect-ratio: 4 / 3; }
+  #screen { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     text-align: center; padding: 1em; pointer-events: none; }
-  #pad { flex: 1; width: 100%; max-width: 520px; display: grid; gap: 10px; padding: 12px;
-    grid-template-columns: repeat(3, 1fr) 0.4fr repeat(2, 1fr);
-    grid-template-rows: repeat(3, minmax(48px, 1fr)); max-height: 320px; }
-  #pad button { font: inherit; font-size: 18px; color: #ddd; background: #222; border: 1px solid #444;
-    border-radius: 12px; touch-action: none; }
-  #pad button.on { background: #555; }
+  /* Invisible tap zones over the whole view: sides turn, middle top steps
+     forward, middle bottom steps back. A faint arrow shows while pressed. */
+  #zones { position: absolute; inset: 0; display: grid;
+    grid-template-columns: 1fr 1.3fr 1fr; grid-template-rows: 1fr 1fr; }
+  #zones div { display: flex; align-items: center; justify-content: center; font-size: 40px;
+    color: #fff; opacity: 0; transition: opacity 0.15s; touch-action: none; }
+  #zones div.on { opacity: 0.3; transition: none; }
+  .z-left { grid-area: 1 / 1 / 3 / 2; } .z-fwd { grid-area: 1 / 2; }
+  .z-back { grid-area: 2 / 2; } .z-right { grid-area: 1 / 3 / 3 / 4; }
+  .pad { display: grid; gap: 8px; min-height: 0; align-self: start; max-height: 300px; height: 100%; }
+  #lpad { grid-area: lpad; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, minmax(40px, 1fr)); }
+  #rpad { grid-area: rpad; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, minmax(34px, 1fr)); }
+  .pad button { font: inherit; font-size: 18px; color: #ddd; background: #222; border: 1px solid #444;
+    border-radius: 12px; touch-action: none; padding: 0; min-width: 0; }
+  .pad button.on { background: #555; }
   .sl { grid-area: 1 / 1; } .up { grid-area: 1 / 2; } .sr { grid-area: 1 / 3; }
   .left { grid-area: 2 / 1; } .wait { grid-area: 2 / 2; } .right { grid-area: 2 / 3; }
   .menu { grid-area: 3 / 1; } .down { grid-area: 3 / 2; } .map { grid-area: 3 / 3; }
-  .fire { grid-area: 1 / 5 / 3 / 7; } .use { grid-area: 3 / 5; } .ok { grid-area: 3 / 6; }
-  .menu, .map, .wait { font-size: 14px !important; }
+  .fire { grid-area: 1 / 1 / 3 / 3; } .use { grid-area: 3 / 1; } .arms { grid-area: 3 / 2; }
+  .ok { grid-area: 4 / 1 / 5 / 3; }
+  .menu, .map, .wait, .arms, .ok, .use { font-size: 14px !important; }
   footer { font-size: 11px; color: #777; padding: 4px 8px 8px; text-align: center; }
   footer a { color: #999; }
-  @media (orientation: landscape) and (max-height: 600px) {
-    body { flex-direction: row; justify-content: center; }
-    #view { height: 100vh; width: auto; max-width: none; }
-    #pad { position: fixed; inset: 0; max-width: none; max-height: none; pointer-events: none;
-      grid-template-columns: 64px 64px 64px 1fr 80px 80px; grid-template-rows: 1fr 64px 64px 64px; }
-    #pad button { pointer-events: auto; opacity: 0.55; }
-    .sl { grid-area: 2 / 1; } .up { grid-area: 2 / 2; } .sr { grid-area: 2 / 3; }
-    .left { grid-area: 3 / 1; } .wait { grid-area: 3 / 2; } .right { grid-area: 3 / 3; }
-    .menu { grid-area: 4 / 1; } .down { grid-area: 4 / 2; } .map { grid-area: 4 / 3; }
-    .fire { grid-area: 2 / 5 / 4 / 7; } .use { grid-area: 4 / 5; } .ok { grid-area: 4 / 6; }
+  /* Landscape: pads beside the view, never on top of it. */
+  @media (orientation: landscape) {
+    #game { grid-template-columns: var(--side) minmax(0, 1fr) var(--side); grid-template-rows: minmax(0, 1fr);
+      grid-template-areas: "lpad stage rpad"; padding: 4px; }
+    #stage { height: auto; }
+    .pad { align-self: end; gap: 6px; height: auto; max-height: none; }
+    #lpad { grid-template-rows: repeat(3, var(--btn)); }
+    #rpad { grid-template-rows: repeat(4, var(--btn)); }
     footer { display: none; }
   }
+  /* Weapon picker */
+  #arms { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.65);
+    display: flex; align-items: center; justify-content: center; }
+  #arms[hidden] { display: none; }
+  #arms .sheet { background: #181818; border: 1px solid #444; border-radius: 14px; padding: 12px;
+    width: min(92vw, 440px); max-height: 92dvh; overflow: auto; }
+  #arms h2 { margin: 0 0 10px; font-size: 16px; font-weight: 600; color: #ddd; }
+  #armlist { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  #armlist button, #armclose { font: inherit; color: #ddd; background: #262626; border: 1px solid #444;
+    border-radius: 10px; padding: 10px 8px; text-align: left; min-height: 52px; }
+  #armlist button b { display: block; font-weight: 600; }
+  #armlist button span { font-size: 12px; color: #999; }
+  #armlist button.cur { border-color: #c9a227; background: #3a3218; }
+  #armlist button:disabled { opacity: 0.35; }
+  #armclose { width: 100%; margin-top: 10px; text-align: center; min-height: 44px; }
 </style>
 </head>
 <body>
-<div id="view">
-  <canvas id="screen" width="320" height="200"></canvas>
-  <div id="status">Loading…</div>
-</div>
-<div id="pad">
+<div id="game">
+  <div id="stage">
+    <div id="view">
+      <canvas id="screen" width="320" height="200"></canvas>
+      <div id="zones" aria-hidden="true">
+        <div class="z-left" data-key="172">↺</div>
+        <div class="z-fwd" data-key="173">▲</div>
+        <div class="z-back" data-key="175">▼</div>
+        <div class="z-right" data-key="174">↻</div>
+      </div>
+      <div id="status">Loading…</div>
+    </div>
+  </div>
   <!-- Grid moves: each tap is one action; hold to repeat. Codes are engine/doomkeys.h. -->
-  <button class="sl" data-key="160" aria-label="Step left">⇦</button>
-  <button class="up" data-key="173" aria-label="Step forward">▲</button>
-  <button class="sr" data-key="161" aria-label="Step right">⇨</button>
-  <button class="left" data-key="172" aria-label="Turn left">↺</button>
-  <button class="wait" data-key="122" aria-label="Wait one turn">Wait</button>
-  <button class="right" data-key="174" aria-label="Turn right">↻</button>
-  <button class="menu" data-key="27">Menu</button>
-  <button class="down" data-key="175" aria-label="Step back">▼</button>
-  <button class="map" data-key="9">Map</button>
-  <button class="fire" data-key="163">Fire</button>
-  <button class="use" data-key="162">Use</button>
-  <button class="ok" data-key="13">OK</button>
+  <div id="lpad" class="pad">
+    <button class="sl" data-key="160" aria-label="Step left">⇦</button>
+    <button class="up" data-key="173" aria-label="Step forward">▲</button>
+    <button class="sr" data-key="161" aria-label="Step right">⇨</button>
+    <button class="left" data-key="172" aria-label="Turn left">↺</button>
+    <button class="wait" data-key="122" aria-label="Wait one turn">Wait</button>
+    <button class="right" data-key="174" aria-label="Turn right">↻</button>
+    <button class="menu" data-key="27">Menu</button>
+    <button class="down" data-key="175" aria-label="Step back">▼</button>
+    <button class="map" data-key="9">Map</button>
+  </div>
+  <div id="rpad" class="pad">
+    <button class="fire" data-key="163">Fire</button>
+    <button class="use" data-key="162">Use</button>
+    <button class="arms" id="armsbtn">Weapons</button>
+    <button class="ok" data-key="13">OK</button>
+  </div>
 </div>
-<footer>Keys: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, Z wait, Space use, Ctrl fire, Tab map.<br>
+<div id="arms" hidden role="dialog" aria-modal="true" aria-labelledby="armstitle">
+  <div class="sheet">
+    <h2 id="armstitle">Weapons</h2>
+    <div id="armlist"></div>
+    <button id="armclose">Close</button>
+  </div>
+</div>
+<footer>Tap the view: middle top steps forward, middle bottom steps back, left and right sides turn.<br>
+  Keys: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, Z wait, Space use, Ctrl fire, 1-7 or R weapons, Tab map.<br>
   Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
   <a href="https://freedoom.github.io/">Freedoom</a> assets (BSD). Not affiliated with id Software.
   Source: <a href="https://github.com/emu-commits/gridhollow">emu-commits/gridhollow</a></footer>
 <script>
+  // ---- Weapon picker (see gh_select_weapon in platform/web/gh_web.c) ----
+  // wp = weapontype_t from engine/doomdef.h; ammo = ammotype_t, -1 for none.
+  // Names are Freedoom's. Switching takes one turn.
+  var WEAPONS = [
+    { wp: 0, slot: 1, name: 'Fist', ammo: -1 },
+    { wp: 7, slot: 1, name: 'Angle grinder', ammo: -1 },
+    { wp: 1, slot: 2, name: 'Pistol', ammo: 0 },
+    { wp: 2, slot: 3, name: 'Shotgun', ammo: 1 },
+    { wp: 8, slot: 3, name: 'Double-barrel shotgun', ammo: 1, doom2: true },
+    { wp: 3, slot: 4, name: 'Minigun', ammo: 0 },
+    { wp: 4, slot: 5, name: 'Missile launcher', ammo: 3 },
+    { wp: 5, slot: 6, name: 'Polaric energy weapon', ammo: 2 },
+    { wp: 6, slot: 7, name: 'SKAG 1337', ammo: 2 }
+  ];
+  var AMMO = ['bullets', 'shells', 'cells', 'missiles'];
+  var armsEl = document.getElementById('arms'), armList = document.getElementById('armlist');
+  function openArms() {
+    if (!ready || !Module._gh_state(0)) return false;
+    var owned = Module._gh_state(9), cur = Module._gh_state(10);
+    armList.textContent = '';
+    WEAPONS.forEach(function (w) {
+      if (!(owned & (1 << w.wp))) return;
+      var n = w.ammo >= 0 ? Module._gh_state(11 + w.ammo) : -1;
+      var b = document.createElement('button');
+      var t = document.createElement('b'); t.textContent = w.slot + '  ' + w.name;
+      var a = document.createElement('span'); a.textContent = n < 0 ? 'no ammo needed' : n + ' ' + AMMO[w.ammo];
+      b.appendChild(t); b.appendChild(a);
+      if (w.wp === cur) b.className = 'cur';
+      if (n === 0) b.disabled = true;
+      b.addEventListener('click', function () { Module._gh_select_weapon(w.wp); closeArms(); });
+      armList.appendChild(b);
+    });
+    armsEl.hidden = false;
+    return true;
+  }
+  function closeArms() { armsEl.hidden = true; }
+  document.getElementById('armsbtn').addEventListener('click', function () { openArms(); });
+  document.getElementById('armclose').addEventListener('click', closeArms);
+  armsEl.addEventListener('click', function (e) { if (e.target === armsEl) closeArms(); });
+
   // Map browser keys to Doom key codes (engine/doomkeys.h).
   var KEYMAP = {
     ArrowUp: 0xad, ArrowDown: 0xaf, ArrowLeft: 0xac, ArrowRight: 0xae,
@@ -90,12 +182,17 @@
   var ready = false;
   function send(pressed, code) { if (ready && code) Module._gh_key(pressed ? 1 : 0, code); }
   window.addEventListener('keydown', function (e) {
+    if (!armsEl.hidden) {
+      if (e.key === 'Escape' || e.key === 'r' || e.key === 'R') closeArms();
+      e.preventDefault(); return;
+    }
+    if ((e.key === 'r' || e.key === 'R') && !e.repeat && openArms()) { e.preventDefault(); return; }
     var k = doomKey(e); if (k) { e.preventDefault(); if (!e.repeat) send(1, k); }
   });
   window.addEventListener('keyup', function (e) {
     var k = doomKey(e); if (k) { e.preventDefault(); send(0, k); }
   });
-  document.querySelectorAll('#pad button').forEach(function (b) {
+  document.querySelectorAll('.pad button[data-key], #zones div').forEach(function (b) {
     var code = parseInt(b.dataset.key, 10);
     function down(e) { e.preventDefault(); b.classList.add('on'); send(1, code); }
     function up(e) { e.preventDefault(); if (b.classList.contains('on')) { b.classList.remove('on'); send(0, code); } }

@@ -47,10 +47,11 @@ enum
     ACT_WAIT,
     ACT_FIRE,   // the engine also sees the key: fires, then waits for the weapon
     ACT_USE,    // the engine also sees the key: opens doors, presses switches
+    ACT_WEAPON, // weapon change: runs until the new weapon is up
     NUM_ACTS
 };
 
-enum { TURN_IDLE, TURN_STEP, TURN_WAIT, TURN_FIRE, TURN_USE };
+enum { TURN_IDLE, TURN_STEP, TURN_WAIT, TURN_FIRE, TURN_USE, TURN_WEAPON };
 
 static mobj_t *s_mo = NULL;          // player body the grid was set up for
 static fixed_t s_offx, s_offy;       // grid origin, so cell centres are offset + 64*n + 32
@@ -83,6 +84,8 @@ static int ActionForKey(int key)
         case 'z': return ACT_WAIT;
         case KEY_FIRE: return ACT_FIRE;
         case KEY_USE: return ACT_USE;
+        case '1': case '2': case '3': case '4': case '5': case '6': case '7':
+            return ACT_WEAPON;
         default: return ACT_NONE;
     }
 }
@@ -133,10 +136,10 @@ int GH_FilterKey(int pressed, int key)
     {
         return 0;
     }
-    s_held[act] = 1;
+    s_held[act] = act != ACT_WEAPON; // weapon keys don't repeat
     s_pending = act;
-    // Fire and use still go to the engine; they only start a turn.
-    return act == ACT_FIRE || act == ACT_USE ? 0 : 1;
+    // Fire, use and weapon keys still go to the engine; they only start a turn.
+    return act == ACT_FIRE || act == ACT_USE || act == ACT_WEAPON ? 0 : 1;
 }
 
 static fixed_t CellCentre(fixed_t v, fixed_t off)
@@ -307,6 +310,9 @@ static int StartAction(mobj_t *mo, int act, int repeat)
         case ACT_USE:
             BeginTurn(TURN_USE, 70);
             return 1;
+        case ACT_WEAPON:
+            BeginTurn(TURN_WEAPON, 70);
+            return 1;
         default:
             return 0;
     }
@@ -369,6 +375,13 @@ static void TurnStep(mobj_t *mo, player_t *p)
         case TURN_FIRE:
             // Run until the weapon is ready again and the button is up.
             if (s_turn_tic >= 4 && !s_held[ACT_FIRE] && WeaponReady(p))
+            {
+                s_turn_tic = s_turn_len;
+            }
+            break;
+        case TURN_WEAPON:
+            // Lower the old weapon and raise the new one.
+            if (s_turn_tic >= 2 && WeaponReady(p))
             {
                 s_turn_tic = s_turn_len;
             }
@@ -438,7 +451,8 @@ int GH_TurnTic(void)
         {
             for (act = ACT_FORWARD; act < NUM_ACTS; act++)
             {
-                if (s_held[act] && act != ACT_FIRE && act != ACT_USE && StartAction(mo, act, 1))
+                if (s_held[act] && act != ACT_FIRE && act != ACT_USE && act != ACT_WEAPON
+                 && StartAction(mo, act, 1))
                 {
                     break;
                 }
@@ -457,6 +471,24 @@ int GH_TurnTic(void)
         return 1;
     }
     return 0;
+}
+
+int GH_SelectWeapon(int wp)
+{
+    player_t *p = Player();
+
+    if (!GridActive() || menuactive || wp < 0 || wp >= NUMWEAPONS
+     || !p->weaponowned[wp] || wp == p->readyweapon)
+    {
+        return 0;
+    }
+    if (gamemode != commercial && wp == wp_supershotgun)
+    {
+        return 0;
+    }
+    p->pendingweapon = wp;
+    s_pending = ACT_WEAPON;
+    return 1;
 }
 
 int GH_CanSleep(void)
@@ -486,7 +518,7 @@ int GH_DebugState(int what)
     mobj_t *mo = Player()->mo;
     switch (what)
     {
-        case 0: return GridActive() && s_mo != NULL;
+        case 0: return GridActive() && s_mo != NULL && !menuactive;
         case 1: return mo ? mo->x >> FRACBITS : 0;
         case 2: return mo ? mo->y >> FRACBITS : 0;
         case 3: return s_facing;
@@ -495,6 +527,21 @@ int GH_DebugState(int what)
         case 6: return GH_CanSleep();
         case 7: return s_bumps;
         case 8: return mo ? (int)(mo->angle >> 24) : 0; // 0..255
+        case 9: // owned weapons, bit n = weapontype_t n
+        {
+            int i, bits = 0;
+            for (i = 0; i < NUMWEAPONS; i++)
+            {
+                if (Player()->weaponowned[i])
+                {
+                    bits |= 1 << i;
+                }
+            }
+            return bits;
+        }
+        case 10: return Player()->pendingweapon != wp_nochange
+                        ? Player()->pendingweapon : Player()->readyweapon;
+        case 11: case 12: case 13: case 14: return Player()->ammo[what - 11];
         default: return 0;
     }
 }

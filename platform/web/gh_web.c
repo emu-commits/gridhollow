@@ -37,6 +37,18 @@ static double s_sleep_start = 0.0;
 static int s_sleeping = 0;
 static int s_idle_tics = 0;
 
+static void gh_wake(void)
+{
+    if (s_sleeping)
+    {
+        // Wake up: the world was paused, so the game clock skips the gap.
+        s_sleeping = 0;
+        s_idle_tics = 0;
+        s_paused_ms += emscripten_get_now() - s_sleep_start;
+        emscripten_resume_main_loop();
+    }
+}
+
 // Called from JavaScript. doomkey is already a Doom key code (see web/keys.js).
 EMSCRIPTEN_KEEPALIVE
 void gh_key(int pressed, int doomkey)
@@ -48,15 +60,19 @@ void gh_key(int pressed, int doomkey)
     }
     s_key_queue[s_key_write] = (unsigned short)(((pressed ? 1 : 0) << 8) | (doomkey & 0xFF));
     s_key_write = next;
+    gh_wake();
+}
 
-    if (s_sleeping)
+// Called from the weapon picker. wp is a weapontype_t; the switch takes a turn.
+EMSCRIPTEN_KEEPALIVE
+int gh_select_weapon(int wp)
+{
+    int ok = GH_SelectWeapon(wp);
+    if (ok)
     {
-        // Wake up: the world was paused, so the game clock skips the gap.
-        s_sleeping = 0;
-        s_idle_tics = 0;
-        s_paused_ms += emscripten_get_now() - s_sleep_start;
-        emscripten_resume_main_loop();
+        gh_wake();
     }
+    return ok;
 }
 
 // Test read-out of the turn engine (see game/gh_turn.c GH_DebugState).

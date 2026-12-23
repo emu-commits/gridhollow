@@ -117,6 +117,17 @@ for (const [name, code] of [['fire', 0xa3], ['use', 0xa2]]) {
     `${name}: one turn (${u1.leveltime - u0.leveltime} tics), then paused`);
 }
 
+// Weapon picker: switch to the fist and back to the pistol, one turn each.
+for (const [name, wp] of [['fist', 0], ['pistol', 1]]) {
+  const v0 = st();
+  const queued = mod._gh_select_weapon(wp);
+  await waitFor(() => st().asleep && st().turns > v0.turns, 4000);
+  const v1 = st();
+  check(queued === 1 && mod._gh_state(10) === wp && v1.turns === v0.turns + 1 && v1.asleep === 1,
+    `weapon picker: ${name} up after one turn (${v1.leveltime - v0.leveltime} tics)`);
+}
+check(mod._gh_select_weapon(1) === 0 && mod._gh_select_weapon(6) === 0, 'picker refuses the current weapon and weapons not owned');
+
 // Holding forward keeps stepping until something blocks the way.
 const h0 = st();
 mod._gh_key(1, 'w'.charCodeAt(0)); await sleep(900); mod._gh_key(0, 'w'.charCodeAt(0)); await sleep(500);

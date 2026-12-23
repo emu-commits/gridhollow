@@ -41,10 +41,15 @@ starts the first map and checks grid steps, turning and the paused world, and de
 
 ## Controls
 Each tap is one action; hold a button or key to repeat it.
-- Touch: ▲▼ step forward/back, ⇦⇨ step left/right, ↺↻ turn 90°, Wait, Fire,
-  Use, OK (Enter), Menu (Esc), Map.
+- Tap the game view: the middle top steps forward, the middle bottom steps back,
+  the left and right sides turn 90°. The zones are invisible; a faint arrow
+  shows while you press.
+- Touch pad: ▲▼ step forward/back, ⇦⇨ step left/right, ↺↻ turn 90°, Wait,
+  Fire, Use, Weapons (opens the weapon picker), OK (Enter), Menu (Esc), Map.
+  In landscape the pads sit beside the view, never over it.
 - Keyboard: W/S or ↑/↓ step, A/D (or , and .) strafe, Q/E or ←/→ turn, Z wait,
-  Space use, Ctrl fire, Enter, Esc, Tab map.
+  Space use, Ctrl fire, 1-7 or R (picker) weapons, Enter, Esc, Tab map.
+- Switching weapons takes one turn (the old weapon lowers, the new one rises).
 
 ## Layout
 - `engine/` portable doomgeneric core (kept close to upstream)

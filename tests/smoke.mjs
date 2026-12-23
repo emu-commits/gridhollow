@@ -209,6 +209,23 @@ mod._gh_test(2, 0);
 mod._gh_test(3, 0);
 await waitTurn();
 
+// No diagonal attacks: a demon and a zombieman placed diagonally next to the
+// player must first line up on the player's row or column.
+for (const [name, kind] of [['demon', 1], ['zombieman', 3]]) {
+  mod._gh_test(3, 0);
+  if (!mod._gh_test(4, kind)) { check(false, `${name} spawned diagonally next to the player`); continue; }
+  const d0 = ms();
+  await waitTurn();
+  const d1 = ms();
+  check(d0.dist === 2 && d1.attacks === 0, `${name} diagonally next to the player doesn't attack (it moved ${d1.moves} cell)`);
+  for (let i = 0; i < 4 && ms().attacks === 0; i++) await waitTurn();
+  check(ms().attacks > 0, `${name} attacks once lined up (from ${ms().dist} cell${ms().dist === 1 ? '' : 's'} away)`);
+  mod._gh_test(2, 0);
+  await waitTurn();
+}
+check(mod._gh_state(31) === 0, `no monster attack started off a row or column (${mod._gh_state(31)})`);
+mod._gh_test(3, 0);
+
 if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }
 let lit = 0; for (let i = 0; i < last.data.length; i += 4) if (last.data[i] | last.data[i + 1] | last.data[i + 2]) lit++;
 writeFileSync(absPng, png(last));

@@ -28,8 +28,10 @@ only act while a player action plays out. Each turn an awake monster gains energ
 equal to its Doom speed and spends 8 per action, so most monsters act once a turn
 and faster ones (demons, bosses) now and then twice. An action is a bite or claw
 when the player is in the next cell over (four directions), a ranged attack when
-it can see the player (likelier up close), or one step along a shortest-path map
-to where the player will stand. One monster per cell. The turn runs on until
+it can see the player along its row or column (likelier up close), or one step along a shortest-path map
+to where the player will stand. One monster per cell. No diagonal attacks: like the player, monsters
+only attack along rows and columns, and a monster the map placed off a cell
+centre first steps onto it. The turn runs on until
 every step and attack animation finishes (attack frames are shortened to keep it
 quick), then the world pauses again. Fireballs keep Doom's speed and only fly
 during turns, about a cell per turn, so they can be dodged. Monsters still wake

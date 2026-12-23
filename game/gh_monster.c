@@ -15,6 +15,10 @@
 //   (four directions), fire a ranged attack when it can see the target (more
 //   likely when close), or step one cell along a breadth-first path map that
 //   leads to where the player will stand at the end of the turn.
+// - No diagonal attacks: a monster bites only from the next cell in one of the
+//   four directions and shoots only along its row or column, the same lines
+//   the player can face and fire along. A monster that isn't on a cell centre
+//   (as placed by the map) first spends an action stepping onto it.
 // - One monster per cell: a monster never steps into a cell another monster
 //   or the player holds or is moving into.
 // - Doom's own sprite states still play the walk, attack, pain and death
@@ -57,6 +61,7 @@ static int s_map_ok;
 static unsigned int s_rng = 1;     // our own RNG, separate from Doom's table
 static mobj_t *s_test = NULL;      // monster spawned by the smoke test
 static int s_test_mo_valid = 0;
+static int s_bad_attacks = 0;      // attacks started off a row/column (should stay 0)
 
 static unsigned int Rand(void)
 {
@@ -116,6 +121,21 @@ static int Manhattan(int ax, int ay, int bx, int by)
 {
     int dx = ax - bx, dy = ay - by;
     return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+}
+
+// Same row or column as the target (where both will stand this turn)?
+static int InLine(mobj_t *mo)
+{
+    int ax, ay, bx, by;
+    CellOf(mo, 1, &ax, &ay);
+    CellOf(mo->target, 1, &bx, &by);
+    return ax == bx || ay == by;
+}
+
+static int Centred(mobj_t *mo)
+{
+    return mo->x == GH_CellCentreOf(GH_CellOf(mo->x, 0), 0)
+        && mo->y == GH_CellCentreOf(GH_CellOf(mo->y, 1), 1);
 }
 
 static int TargetDistance(mobj_t *mo)
@@ -256,6 +276,8 @@ static int CellTaken(mobj_t *self, int cx, int cy)
     return 0;
 }
 
+static void StartGlide(mobj_t *mo, int tx, int ty);
+
 static int TryStep(mobj_t *mo, int d)
 {
     int cx, cy, tx, ty;
@@ -273,6 +295,30 @@ static int TryStep(mobj_t *mo, int d)
     {
         return 0;
     }
+    mo->angle = (angle_t)d << 30;
+    mo->movedir = d * 2; // DI_EAST, DI_NORTH, DI_WEST, DI_SOUTH
+    StartGlide(mo, tx, ty);
+    return 1;
+}
+
+// Off-centre (as the map placed it): step onto the centre of its own cell.
+static int TryCentre(mobj_t *mo)
+{
+    int cx, cy, tx, ty;
+
+    CellOf(mo, 0, &cx, &cy);
+    tx = GH_CellCentreOf(cx, 0);
+    ty = GH_CellCentreOf(cy, 1);
+    if (CellTaken(mo, cx, cy) || !GH_PathClear(mo, tx, ty))
+    {
+        return 0;
+    }
+    StartGlide(mo, tx, ty);
+    return 1;
+}
+
+static void StartGlide(mobj_t *mo, int tx, int ty)
+{
     mo->gh.moving = 1;
     mo->gh.move_tic = 0;
     mo->gh.fromx = mo->x;
@@ -280,13 +326,10 @@ static int TryStep(mobj_t *mo, int d)
     mo->gh.tox = tx;
     mo->gh.toy = ty;
     mo->gh.moves++;
-    mo->angle = (angle_t)d << 30;
-    mo->movedir = d * 2; // DI_EAST, DI_NORTH, DI_WEST, DI_SOUTH
     if (mo->info->activesound && (Rand() & 255) < 8)
     {
         S_StartSound(mo, mo->info->activesound);
     }
-    return 1;
 }
 
 // Step toward the target: down the path map when the target is the player and
@@ -308,7 +351,17 @@ static void StepToward(mobj_t *mo)
             d = (start + i) & 3;
             if (MapDist(cx + dirx[d], cy + diry[d]) < here)
             {
-                order[n++] = d;
+                // Shooters try first the step that lines them up with the player.
+                int lines_up = cx + dirx[d] == tx || cy + diry[d] == ty;
+                if (lines_up && mo->info->missilestate != S_NULL && n > 0)
+                {
+                    order[n++] = order[0];
+                    order[0] = d;
+                }
+                else
+                {
+                    order[n++] = d;
+                }
             }
         }
     }
@@ -344,6 +397,10 @@ static void StartAttack(mobj_t *mo, statenum_t st, int melee)
     {
         S_StartSound(mo, mo->info->attacksound);
     }
+    if (!InLine(mo))
+    {
+        s_bad_attacks++;
+    }
     mo->gh.attack_tic = 1;
     mo->gh.attacks++;
     P_SetMobjState(mo, st);
@@ -372,14 +429,19 @@ static void Act(mobj_t *mo)
         return;
     }
 
+    if (!Centred(mo) && TryCentre(mo))
+    {
+        return;
+    }
     d = TargetDistance(mo);
+    // d <= 1 means the next cell in one of four directions, never diagonal.
     if (mo->info->meleestate != S_NULL && d <= 1 && P_CheckSight(mo, t))
     {
         A_FaceTarget(mo);
         StartAttack(mo, mo->info->meleestate, 1);
         return;
     }
-    if (mo->info->missilestate != S_NULL && P_CheckSight(mo, t)
+    if (mo->info->missilestate != S_NULL && InLine(mo) && P_CheckSight(mo, t)
      && (int)(Rand() & 255) < MissileOdds(d))
     {
         A_FaceTarget(mo);
@@ -634,6 +696,7 @@ int GH_MonsterDebug(int what)
             }
             return n;
         case 30: return t ? t->gh.energy : 0;
+        case 31: return s_bad_attacks;
         default: return 0;
     }
 }
@@ -687,6 +750,41 @@ int GH_MonsterTestOp(int op, int arg)
                 s_test_mo_valid = 1;
                 return want;
             }
+        }
+        return 0;
+    }
+    if (op == 4)
+    {
+        // Spawn monster kind arg on a free diagonal neighbour of the player
+        // that has a free orthogonal neighbour cell beside the player too.
+        static const mobjtype_t kinds[4] = { MT_SERGEANT, MT_SERGEANT, MT_TROOP, MT_POSSESSED };
+        mobjtype_t type = kinds[arg >= 1 && arg <= 3 ? arg : 0];
+        int pcx, pcy, k;
+        CellOf(pmo, 0, &pcx, &pcy);
+        for (k = 0; k < 4; k++)
+        {
+            int cx = pcx + (k & 1 ? 1 : -1), cy = pcy + (k & 2 ? 1 : -1), x, y;
+            if (CellTaken(NULL, cx, cy)
+             || (CellTaken(NULL, cx, pcy) && CellTaken(NULL, pcx, cy)))
+            {
+                continue;
+            }
+            x = GH_CellCentreOf(cx, 0);
+            y = GH_CellCentreOf(cy, 1);
+            t = P_SpawnMobj(x, y, ONFLOORZ, type);
+            if (!P_CheckPosition(t, x, y) || tmceilingz - tmfloorz < t->height
+             || !P_CheckSight(t, pmo)
+             || !(EdgeOpen(cx, cy, cx, pcy) || EdgeOpen(cx, cy, pcx, cy)))
+            {
+                P_RemoveMobj(t);
+                continue;
+            }
+            t->target = pmo;
+            t->angle = R_PointToAngle2(x, y, pmo->x, pmo->y);
+            P_SetMobjState(t, t->info->seestate);
+            s_test = t;
+            s_test_mo_valid = 1;
+            return 1;
         }
         return 0;
     }

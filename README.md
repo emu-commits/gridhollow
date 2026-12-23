@@ -9,6 +9,8 @@ whole thing runs in a phone browser from GitHub Pages.
 
 ![The gatehouse](docs/screenshots/gatehouse.png)
 
+![Six floors of the Descent](docs/screenshots/descent.png)
+
 ## The game so far
 - **Turns on a grid** ([game/gh_turn.c](game/gh_turn.c)). You stand on the centre
   of a 64x64-unit cell (one floor flat), face one of four directions and move one
@@ -27,6 +29,12 @@ whole thing runs in a phone browser from GitHub Pages.
   second copy of a weapon upgrades the first.
 - **The Gatehouse**, a hand-made level of five rooms with a key, a locked door and
   the way down. Win and death screens end the run.
+- **The Descent** ([game/gh_gen.c](game/gh_gen.c)): six floors, new every run.
+  Hand-made room pieces are turned, mirrored and joined at random, with loops, a
+  locked way down, treasure rooms behind a second key, and a boss on the last
+  floor. Monsters and finds change with depth, and each floor has its own look.
+  Death is final: the save goes with you. Add `?seed=123` to the page address to
+  play the same floors again.
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn
   in the browser, so closing the page loses nothing. Death deletes it.
 - **Installable and offline**: add the page to the home screen and it runs with no
@@ -42,6 +50,7 @@ and sounds listed in `game/gh_assets.def`.
 ## Targets
 - **Minimum hardware reference:** M5Stack CardputerZero class (4x Cortex-A53 @ 1 GHz,
   512 MB RAM, 320x170 screen). A performance floor only; no device needed yet.
+  There is a Linux build for it: [docs/small-devices.md](docs/small-devices.md).
 - **Host:** GitHub Pages (static files, single-threaded wasm, files under 100 MB).
 - **Phones:** iPhone 16 and newer, common Android phones.
 
@@ -51,7 +60,8 @@ Details in [docs/targets.md](docs/targets.md).
 Everything is done from Claude Duet and Claude Code cloud sessions, with no
 local PC. A push to `main` runs [the Pages workflow](.github/workflows/pages.yml):
 it builds with Emscripten, runs the native checks and a headless smoke test of the
-web build, and deploys `dist/` to GitHub Pages. See
+web build, and deploys `dist/` to GitHub Pages. A second job repeats the checks on an
+ARM machine and builds the small-screen program. See
 [CLAUDE.md](CLAUDE.md) for how a cloud session builds and checks changes.
 
 ## Controls

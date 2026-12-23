@@ -4,8 +4,25 @@
 Used only as a performance floor for now; no device is needed to develop.
 - Raspberry Pi CM0 class: 4x Cortex-A53 @ 1 GHz, 512 MB RAM
 - 320x170 ST7789 LCD over SPI, 46-key keyboard
-- Plan: the 3D view fits the top ~136 rows and the status bar the rest (see the prototype plan).
-  The current web build renders the classic 320x200 frame.
+- The small layout draws the 3D view on rows 0 to 135 and the gauges and messages on
+  the 34 rows under it, with square pixels. See it in a browser with `?screen=small`.
+- `docs/small-devices.md` has the Linux build and its keys.
+
+### What a turn costs there
+An hour on battery can only be measured on the device. This stands in for it, from
+`make cost` and valgrind, with a test player on the small layout (Dec 2026):
+
+| | |
+|---|---|
+| One frame, everything included | 1.4 million instructions |
+| One turn (about 18 frames, half a second) | 25 million instructions |
+| Estimate for one Cortex-A53 core at 1 GHz | 2 to 3 ms a frame, 40 to 50 ms a turn |
+| Between turns | nothing runs: 0 ms in 10 seconds, no frames drawn |
+| Memory | about 6 MB |
+
+So with a move every two seconds, one of the four cores is busy 2 to 3% of the time.
+The screen's backlight, not the game, should decide how long the battery lasts. The
+estimate assumes 0.6 instructions per clock, and leaves out sending the picture over SPI.
 
 ## Hosting ceiling: GitHub Pages
 - Static files only; no server code.

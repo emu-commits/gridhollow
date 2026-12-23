@@ -242,6 +242,7 @@ void R_GenerateComposite (int texnum)
     block = Z_Malloc (texturecompositesize[texnum],
 		      PU_STATIC, 
 		      &texturecomposite[texnum]);	
+    memset (block, 0, texturecompositesize[texnum]);	// Gridhollow: gaps are black
 
     collump = texturecolumnlump[texnum];
     colofs = texturecolumnofs[texnum];
@@ -387,6 +388,7 @@ R_GetColumn
     int		lump;
     int		ofs;
 	
+    dc_height = textureheight[tex] >> FRACBITS;	// Gridhollow
     col &= texturewidthmask[tex];
     lump = texturecolumnlump[tex][col];
     ofs = texturecolumnofs[tex][col];

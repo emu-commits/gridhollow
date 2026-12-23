@@ -89,6 +89,12 @@ fixed_t			dc_texturemid;
 // first pixel in a column (possibly virtual) 
 byte*			dc_source;		
 
+// Gridhollow: rows in dc_source. Doom assumed 128 and read past shorter wall
+// textures and sprite posts. Positive: a wall texture, repeats. Negative: a
+// sprite post, stops at its ends.
+int			dc_height = 128;		
+
+
 // just for profiling 
 int			dccount;
 
@@ -128,6 +134,41 @@ void R_DrawColumn (void)
     //  which is the only mapping to be done.
     fracstep = dc_iscale; 
     frac = dc_texturemid + (dc_yl-centery)*fracstep; 
+
+    if (dc_height != 128)
+    {
+	int h = dc_height;
+	if (h > 0 && (h & (h-1)) == 0)
+	{
+	    do
+	    {
+		*dest = dc_colormap[dc_source[(frac>>FRACBITS)&(h-1)]];
+		dest += SCREENWIDTH;
+		frac += fracstep;
+	    } while (count--);
+	}
+	else if (h > 0)
+	{
+	    do
+	    {
+		int i = (frac>>FRACBITS) % h;
+		*dest = dc_colormap[dc_source[i < 0 ? i + h : i]];
+		dest += SCREENWIDTH;
+		frac += fracstep;
+	    } while (count--);
+	}
+	else
+	{
+	    do
+	    {
+		int i = frac>>FRACBITS;
+		*dest = dc_colormap[dc_source[i < 0 ? 0 : i >= -h ? -h - 1 : i]];
+		dest += SCREENWIDTH;
+		frac += fracstep;
+	    } while (count--);
+	}
+	return;
+    }
 
     // Inner loop that does the actual texture mapping,
     //  e.g. a DDA-lile scaling.

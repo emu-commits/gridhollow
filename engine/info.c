@@ -43,7 +43,14 @@ char *sprnames[] = {
     "POL3","POL1","POL6","GOR2","GOR3","GOR4","GOR5","SMIT","COL1","COL2",
     "COL3","COL4","CAND","CBRA","COL6","TRE1","TRE2","ELEC","CEYE","FSKU",
     "COL5","TBLU","TGRN","TRED","SMBT","SMGT","SMRT","HDB1","HDB2","HDB3",
-    "HDB4","HDB5","HDB6","POB1","POB2","BRS1","TLMP","TLP2", NULL
+    "HDB4","HDB5","HDB6","POB1","POB2","BRS1","TLMP","TLP2",
+    // Gridhollow: our own
+#define GH_PROP(n, ed, r, h, f) #n,
+#define GH_SPRITE(n) #n,
+#include "gh_things.def"
+#undef GH_PROP
+#undef GH_SPRITE
+    NULL
 };
 
 
@@ -1091,7 +1098,13 @@ state_t	states[NUMSTATES] = {
     {SPR_TLP2,32768,4,{NULL},S_TECH2LAMP2,0,0},	// S_TECH2LAMP
     {SPR_TLP2,32769,4,{NULL},S_TECH2LAMP3,0,0},	// S_TECH2LAMP2
     {SPR_TLP2,32770,4,{NULL},S_TECH2LAMP4,0,0},	// S_TECH2LAMP3
-    {SPR_TLP2,32771,4,{NULL},S_TECH2LAMP,0,0}	// S_TECH2LAMP4
+    {SPR_TLP2,32771,4,{NULL},S_TECH2LAMP,0,0},	// S_TECH2LAMP4
+    // Gridhollow: our own
+#define GH_PROP(n, ed, r, h, f) {SPR_##n,0,-1,{NULL},S_NULL,0,0},
+#define GH_STATE(n, s, f, t, a, x) {SPR_##s,f,t,{a},S_##x,0,0},
+#include "gh_things.def"
+#undef GH_PROP
+#undef GH_STATE
 };
 
 
@@ -4657,6 +4670,16 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
 	sfx_None,		// activesound
 	MF_NOBLOCKMAP,		// flags
 	S_NULL		// raisestate
+    },
+    // Gridhollow: our own
+#define GH_PROP(n, ed, r, h, f) { ed, S_##n, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, \
+	S_NULL, S_NULL, sfx_None, 0, (r)*FRACUNIT, (h)*FRACUNIT, 100, 0, sfx_None, f, S_NULL },
+#include "gh_things.def"
+#undef GH_PROP
+    {		// MT_GKWK
+	9130, S_GKWK_STND, 48, S_GKWK_RUN1, sfx_metal, 8, sfx_pistol, S_GKWK_PAIN, 40, sfx_tink, S_NULL, S_GKWK_ATK1,
+	S_GKWK_DIE1, S_NULL, sfx_barexp, 8, 28*FRACUNIT, 64*FRACUNIT, 400, 0, sfx_hoof,
+	MF_SOLID|MF_SHOOTABLE|MF_COUNTKILL|MF_NOBLOOD, S_NULL
     }
 };
 

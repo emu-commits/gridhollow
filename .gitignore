@@ -4,3 +4,4 @@ emsdk-cache/
 *.wad
 .default.cfg
 .savegame/
+__pycache__/

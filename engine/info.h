@@ -164,6 +164,12 @@ typedef enum
     SPR_BRS1,
     SPR_TLMP,
     SPR_TLP2,
+    // Gridhollow: our own, after all of Doom's
+#define GH_PROP(n, ed, r, h, f) SPR_##n,
+#define GH_SPRITE(n) SPR_##n,
+#include "gh_things.def"
+#undef GH_PROP
+#undef GH_SPRITE
     NUMSPRITES
 
 } spritenum_t;
@@ -1137,6 +1143,12 @@ typedef enum
     S_TECH2LAMP2,
     S_TECH2LAMP3,
     S_TECH2LAMP4,
+    // Gridhollow: our own, after all of Doom's
+#define GH_PROP(n, ed, r, h, f) S_##n,
+#define GH_STATE(n, s, f, t, a, x) S_##n,
+#include "gh_things.def"
+#undef GH_PROP
+#undef GH_STATE
     NUMSTATES
 } statenum_t;
 
@@ -1294,6 +1306,11 @@ typedef enum {
     MT_MISC84,
     MT_MISC85,
     MT_MISC86,
+    // Gridhollow: our own, after all of Doom's
+#define GH_PROP(n, ed, r, h, f) MT_##n,
+#include "gh_things.def"
+#undef GH_PROP
+    MT_GKWK,
     NUMMOBJTYPES
 
 } mobjtype_t;

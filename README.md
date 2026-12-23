@@ -11,7 +11,7 @@ whole thing runs in a phone browser from GitHub Pages.
 
 ![Six floors of the Descent](docs/screenshots/descent.png)
 
-![Ochre Reach: the pad, the outpost, the crater, the mesa, its lookout and the pond](docs/screenshots/ochre-reach.png)
+![Ochre Reach: the open ground, the outpost with its hauler and dish, the crater, a rover and a walking machine, the round hab and the pond](docs/screenshots/ochre-reach.png)
 
 ## The game so far
 - **Turns on a grid** ([game/gh_turn.c](game/gh_turn.c)). You stand on the centre
@@ -39,7 +39,8 @@ whole thing runs in a phone browser from GitHub Pages.
   play the same floors again.
 - **Ochre Reach** ([game/gh_outdoor.c](game/gh_outdoor.c)), a test of open-air
   levels: a landing site on a desert moon, with an outpost to the north, a crater,
-  a lookout, a canyon with a cave and a pond. Find the blue key, open the outpost
+  a lookout, a canyon with a cave and a pond. Rovers, domes, rocks and dry plants
+  stand about, and machines that walk on two legs. Find the blue key, open the outpost
   and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn
   in the browser, so closing the page loses nothing. Death deletes it.
@@ -91,11 +92,13 @@ Each tap is one action; hold a button or key to repeat it.
 - `platform/web/` browser platform layer (canvas, keys, loop, sound, saves)
 - `platform/native/` Linux framebuffer layer, also used by the native tests
 - `web/` page shell, manifest, service worker
+- `art/` sprites of our own, made from 3D models by `tools/spacekit/`
 - `tools/` asset and web build scripts
 - `tests/` native checks, a test player, and the headless smoke test
 
 ## License
 GPL-2.0, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Game data is
 [Freedoom](https://freedoom.github.io/) (BSD-3-Clause), downloaded at build
-time. Gridhollow uses no id Software game data and is not affiliated with id
+time, plus sprites made from the [Ultimate Space Kit](https://quaternius.com/packs/ultimatespacekit.html)
+by Quaternius (CC0). Gridhollow uses no id Software game data and is not affiliated with id
 Software.

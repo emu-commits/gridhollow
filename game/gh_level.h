@@ -54,6 +54,7 @@ typedef struct
     unsigned char rail;      // TX_*: see-through railing where the ground drops away; stops a fall
     unsigned char land;      // LAND_*
     unsigned char peak;      // a boulder: this much higher in the middle
+    unsigned char stands;    // something this high stands here (a sprite): it casts a shadow
 } gh_cell_t;
 
 // How an open-air cell is shaped.

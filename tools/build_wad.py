@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Build gridhollow.wad: the game's own IWAD, holding only the Freedoom graphics
-# and sounds the game uses, plus empty map markers (levels are built at run time).
+# and sounds the game uses, our own sprites from art/spacekit, and empty map
+# markers (levels are built at run time).
 # Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 #
 # Usage: build_wad.py freedoom1.wad gridhollow.wad   (standard library only)
@@ -8,6 +9,7 @@ import math
 import re
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 src, dst = sys.argv[1:3]
@@ -190,7 +192,8 @@ def outdoor_sky():
 
 
 out = []
-out.append(("GRIDHOLL", b"Gridhollow game data. Graphics and sounds: Freedoom (BSD-3-Clause), see COPYING.\n"))
+out.append(("GRIDHOLL", b"Gridhollow game data. Graphics and sounds: Freedoom (BSD-3-Clause), see COPYING.\n"
+            b"Rover, dome, rocks, plants, walker and the like: made from models by Quaternius (Ultimate Space Kit, CC0).\n"))
 out.append(("COPYING", (Path(src).parent / "FREEDOOM-COPYING.txt").read_bytes()))
 for n in ("PLAYPAL", "COLORMAP", "GENMIDI", "DMXGUS"):
     if n in index and n in ("PLAYPAL", "COLORMAP"):
@@ -258,12 +261,66 @@ for name, body in lumps:
         out.append((name, body))
 out.append(("TITLEPIC", get("INTERPIC")))
 
+
+
+def png(path):
+    """Rows of palette numbers from an indexed PNG (made by tools/spacekit/render.py)."""
+    d, at, body = path.read_bytes(), 8, b""
+    while at < len(d):
+        n, kind = struct.unpack(">I4s", d[at: at + 8])
+        if kind == b"IHDR":
+            w, h, bits, colour = struct.unpack(">IIBB", d[at + 8: at + 18])
+        elif kind == b"IDAT":
+            body += d[at + 8: at + 8 + n]
+        at += n + 12
+    assert (bits, colour) == (8, 3), f"{path}: not an 8-bit indexed PNG"
+    raw, rows, up = zlib.decompress(body), [], bytes(w)
+    for y in range(h):
+        f, line = raw[y * (w + 1)], bytearray(raw[y * (w + 1) + 1: (y + 1) * (w + 1)])
+        for x in range(w):
+            a, b, c = (line[x - 1], up[x], up[x - 1]) if x else (0, up[x], 0)
+            p = a + b - c
+            near = min((abs(p - a), 0, a), (abs(p - b), 1, b), (abs(p - c), 2, c))[2]
+            line[x] = (line[x] + (0, a, b, (a + b) // 2, near)[f]) & 255
+        rows.append(bytes(line))
+        up = line
+    return rows
+
+
+def patch(rows, left, top):
+    """A Doom picture with see-through parts (255) and its offsets."""
+    w, h, body, offs = len(rows[0]), len(rows), b"", []
+    for x in range(w):
+        offs.append(8 + 4 * w + len(body))
+        y = 0
+        while y < h:
+            if rows[y][x] == 255:
+                y += 1
+                continue
+            end = y
+            while end < h and rows[end][x] != 255:
+                end += 1
+            run = bytes(rows[k][x] for k in range(y, end))
+            body += bytes([y, len(run), run[0]]) + run + run[-1:]
+            y = end
+        body += b"\xff"
+    return struct.pack("<hhhh", w, h, left, top) + struct.pack(f"<{w}i", *offs) + body
+
+
+# Our own sprites (art/spacekit): NAMEFR_left_top.png, R the rotation. Views 2 to
+# 4 serve the other side too, mirrored by the engine.
+own_sprites = []
+for f in sorted((root / "art" / "spacekit").glob("*.png")):
+    name, left, top = f.stem.split("_")
+    if name[5] in "234":
+        name += name[4] + str(10 - int(name[5]))
+    own_sprites.append((name, patch(png(f), int(left), int(top))))
 sprites = [(n, b) for n, b in between("S_START", "S_END") if n[:4] in SPRITES]
 gone = sorted(set(SPRITES) - {n[:4] for n, _ in sprites})
 if gone:
     print("no sprites for", *gone)
 out.append(("S_START", b""))
-out += sprites
+out += sprites + own_sprites
 out.append(("S_END", b""))
 out.append(("P_START", b""))
 out += [(p, own[p] if p in own else get(p)) for p in order]
@@ -286,4 +343,4 @@ for name, body in out:
         blob += body + b"\0" * (-len(body) % 4)
     directory += struct.pack("<ii8s", off if body else 0, len(body), name.encode())
 Path(dst).write_bytes(struct.pack("<4sii", b"IWAD", len(out), 12 + len(blob)) + blob + directory)
-print(f"{dst}: {len(out)} lumps, {Path(dst).stat().st_size / 1e6:.2f} MB, {len(defsout)} textures, {len(order)} patches, {len(seen)} flats, {len(sprites)} sprites")
+print(f"{dst}: {len(out)} lumps, {Path(dst).stat().st_size / 1e6:.2f} MB, {len(defsout)} textures, {len(order)} patches, {len(seen)} flats, {len(sprites)} sprites, {len(own_sprites)} of our own ({sum(len(p) for _, p in own_sprites) / 1e3:.0f} KB)")

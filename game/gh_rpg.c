@@ -113,7 +113,7 @@ const char *GH_LogLine(int back, int *turn)
 // ---------------------------------------------------------------------------
 // Tables
 
-// Names follow Freedoom's own monsters, since that is the art we show.
+// Names follow Freedoom's own monsters, where that is the art we show.
 static const gh_monster_t s_monsters[] = {
     // type         name               hp def atk  melee  ranged missile        spd  xp pain door ednum
     { MT_POSSESSED, "zombie",          14, 1, 1,   1, 4,  1, 6,  -1,             8,  10,  70, 1, 3004 },
@@ -125,6 +125,8 @@ static const gh_monster_t s_monsters[] = {
     { MT_HEAD,      "trilobite",       60, 3, 3,   2, 8,  3, 5,  MT_HEADSHOT,    8,  60,  40, 0, 3005 },
     { MT_BRUISER,   "pain lord",       95, 5, 4,   3, 6,  3, 6,  MT_BRUISERSHOT, 8, 130,  25, 1, 3003 },
     { MT_CYBORG,    "assault tripod", 190, 4, 4,   2, 8,  2, 7,  MT_ROCKET,      8, 400,  10, 0, 16 },
+    // Our own (gh_things.def).
+    { MT_GKWK,      "walker",          40, 3, 2,   1, 8,  2, 5,  -1,             8,  35,  40, 0, 9130 },
 };
 #define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))
 

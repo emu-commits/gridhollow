@@ -18,6 +18,9 @@
 //   cave) is ringed by cells whose floor meets a low sky at the height of the
 //   roof, which looks right from the ground (see Roofs).
 // - gh_level.c rounds the ground, spreads the slopes and casts the shadows.
+// - Rovers, dishes, solar panels, loose rocks, dry plants and the walkers are
+//   sprites (gh_things.def). What nobody could walk round in one cell, like the
+//   round hab, stands on a slab too high to step on.
 // - Everything uses whole numbers and its own noise, so the level is the same on
 //   every machine, and a save fits it.
 
@@ -36,6 +39,7 @@ enum { K_GROUND, K_CRAG, K_KEEP };      // K_KEEP: placed by hand, noise stays o
 static signed char s_h[N][N];           // height / 8
 static unsigned char s_kind[N][N];
 static unsigned char s_canyon[N][N];
+static unsigned char s_prop[N][N];      // cells that hold a thing
 
 static unsigned int Hash(int x, int y, int salt)
 {
@@ -332,9 +336,7 @@ static const block_t s_blocks[] = {
     { '1', 64,  TX_CRATE1,   FL_CRATOP2,  LAND_BUILT, 0 },
     { '2', 128, TX_CRATE2,   FL_CRATOP1,  LAND_BUILT, 0 },
     { 'o', 96,  TX_AQPANL08, FL_FLAT23,   LAND_ROUND, 0 },
-    { 's', 40,  TX_AQMETL13, FL_CEIL4_3,  LAND_BUILT, 0 },
     { 'm', 64,  TX_AQPIPE10, FL_AQF026,   LAND_ROUND, 0 },
-    { 'g', 32,  TX_AQPANL05, FL_GRASS1,   LAND_BUILT, TX_AQMETL15 },
     { 'k', 40,  TX_COMPTALL, FL_CONS1_1,  LAND_BUILT, 0 },
     // Pieces of something that came down hard.
     { 'x', 64,  TX_CEMENT3,  FL_AQF026,   LAND_ROUND, 0 },
@@ -367,6 +369,21 @@ static void Stamp(const char *const *rows, int nrows, int x0, int top)
                 Block(x0 + x, top - y, rows[y][x]);
 }
 
+// Something of our own standing on a cell, with its shadow.
+static void Prop(int x, int y, int type, int angle)
+{
+    static const struct { short type; unsigned char high; } tall[] = {
+        { 9100, 44 }, { 9101, 44 }, { 9102, 60 }, { 9104, 30 }, { 9105, 96 }, { 9106, 90 }, { 9107, 24 },
+        { 9110, 48 }, { 9112, 62 }, { 9114, 80 }, { 9115, 44 },
+    };
+    unsigned i;
+    GH_MapAddThing(x, y, type, angle);
+    s_prop[y][x] = 1;
+    for (i = 0; i < sizeof(tall) / sizeof(tall[0]); i++)
+        if (tall[i].type == type)
+            At(x, y)->stands = tall[i].high;
+}
+
 static void Plate(int x, int y, int floor, int flat)
 {
     gh_cell_t *c = At(x, y);
@@ -376,6 +393,24 @@ static void Plate(int x, int y, int floor, int flat)
     c->riser = TX_STEP4;
     c->land = LAND_BUILT;
     s_kind[y][x] = K_KEEP;
+}
+
+// A big round thing on a slab of three by three cells, too high to step on from
+// any side.
+static void OnSlab(int cx, int cy, int type)
+{
+    int x, y, top = 0;
+    for (y = cy - 2; y <= cy + 2; y++)
+        for (x = cx - 2; x <= cx + 2; x++)
+            if (s_kind[y][x] == K_GROUND && At(x, y)->floor > top)
+                top = At(x, y)->floor;
+    for (y = cy - 1; y <= cy + 1; y++)
+        for (x = cx - 1; x <= cx + 1; x++)
+        {
+            Plate(x, y, top + 32, FL_FLOOR0_5);
+            At(x, y)->side = At(x, y)->riser = TX_AQPANL05;
+        }
+    Prop(cx, cy, type, 0);
 }
 
 static void LandingPad(void)
@@ -426,12 +461,11 @@ static void Outpost(void)
         "                 o ",
         "                 o ",
         "                   ",
-        "22             s s s",
-        "21             s s s",
-        "               s s s",
-        "1              s s s",
+        "22                 ",
+        "21                 ",
+        "                   ",
+        "1                  ",
     };
-    static const char *const garden[] = { "ggg", "ggg", "ggg" };
     int x, y;
 
     // The hab: a wall one cell thick all round, 128 high.
@@ -467,10 +501,13 @@ static void Outpost(void)
         gh_map.exity = 48;
     }
     Stamp(yard, 7, 23, 43);
-    Stamp(garden, 3, 38, 48);
-    GH_MapAddThing(39, 47, 47, 0);
-    GH_MapAddThing(38, 46, 43, 0);
-    GH_MapAddThing(40, 48, 54, 0);
+    // A glass dome in the east and a round hab in the west, on their slabs.
+    OnSlab(39, 47, 9106);
+    OnSlab(22, 49, 9105);
+    for (y = 38; y <= 40; y += 2)
+        for (x = 36; x <= 40; x += 2)
+            if (s_kind[y][x] == K_GROUND)
+                Prop(x, y, 9104, 270);
     // The mast: a tall light on a drum.
     Block(24, 46, 'm');
     GH_MapAddThing(24, 46, 48, 0);
@@ -614,9 +651,9 @@ static void Things(void)
     static const short list[][4] = {        // x, y, editor number, angle
         // The way to the outpost.
         { 27, 24, 2007, 0 }, { 33, 29, 3004, 180 }, { 24, 33, 3004, 0 }, { 31, 37, 9, 270 }, { 28, 40, 3004, 270 },
-        { 36, 25, 3001, 180 }, { 22, 24, 2014, 0 },
+        { 36, 25, 9130, 180 }, { 22, 24, 2014, 0 },
         // Crater: the key by the wreck.
-        { 13, 28, 5, 0 }, { 11, 25, 3001, 90 }, { 16, 29, 3001, 0 }, { 10, 29, 3006, 0 }, { 15, 24, 3006, 0 },
+        { 13, 28, 5, 0 }, { 11, 25, 3001, 90 }, { 16, 29, 9130, 0 }, { 10, 29, 3006, 0 }, { 15, 24, 3006, 0 },
         { 14, 25, 2035, 0 }, { 12, 24, 2008, 0 }, { 11, 27, 2012, 0 }, { 20, 27, 2001, 0 },
         // Mesa.
         { 9, 43, 9, 0 }, { 8, 45, 2003, 0 }, { 9, 41, 2010, 0 }, { 11, 45, 2010, 0 }, { 10, 40, 2045, 0 },
@@ -628,7 +665,7 @@ static void Things(void)
         { 7, 9, 47, 0 }, { 16, 12, 54, 0 }, { 15, 6, 47, 0 },
         // Outpost.
         { 26, 38, 2008, 0 }, { 25, 41, 2011, 0 }, { 36, 44, 2014, 0 }, { 36, 46, 2007, 0 }, { 39, 44, 9, 180 },
-        { 41, 41, 3001, 180 }, { 27, 46, 3001, 270 }, { 33, 46, 9, 270 }, { 34, 44, 2014, 0 }, { 26, 44, 2014, 0 },
+        { 41, 42, 9130, 180 }, { 27, 46, 3001, 270 }, { 33, 46, 9, 270 }, { 34, 44, 2014, 0 }, { 26, 44, 2014, 0 },
     };
     unsigned i;
     GH_MapAddThing(28, 14, 1, 90);
@@ -638,11 +675,65 @@ static void Things(void)
         GH_MapAddThing(list[i][0], list[i][1], list[i][2], list[i][3]);
 }
 
+// What the crew left, where it tells what happened.
+static void Leavings(void)
+{
+    static const short list[][4] = {
+        { 32, 21, 9100, 225 }, { 31, 19, 9107, 0 },                         // the rover by the pad
+        { 34, 39, 9101, 225 }, { 33, 38, 9122, 0 }, { 35, 41, 9107, 0 },    // the hauler that nearly got home
+        { 37, 43, 9102, 225 }, { 21, 43, 9107, 0 },                         // the outpost's dish
+        { 8, 42, 9103, 0 },                                                 // a mast on the lookout
+        { 12, 26, 9122, 0 }, { 42, 30, 9122, 0 }, { 46, 18, 9122, 0 },
+    };
+    unsigned i;
+    for (i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+        Prop(list[i][0], list[i][1], list[i][2], list[i][3]);
+}
+
+// Loose rock and dry plants over the open ground. What blocks the way only stands
+// where every cell round it is free, so it never closes a path.
+static void Litter(void)
+{
+    static const short rocks[] = { 9110, 9110, 9112, 9114, 9110, 9112 };
+    int x, y, i, pass;
+    for (i = 0; i < gh_map.nthings; i++)
+        s_prop[gh_map.things[i].y][gh_map.things[i].x] = 1;
+    for (pass = 0; pass < 2; pass++)
+        for (y = 3; y < N - 3; y++)
+            for (x = 3; x < N - 3; x++)
+            {
+                const gh_cell_t *c = At(x, y);
+                int n = Rnd(x, y, 21 + pass, 1000), clear = 1;
+                int green = Inside(x, y, 4, 5, 19, 18), pit = Dist(x, y, 13, 27) < 75, canyon = s_canyon[y][x];
+                if (s_kind[y][x] != K_GROUND || c->land != LAND_GROUND || s_prop[y][x] || c->cf != FL_F_SKY1
+                 || c->ff == FL_FWATER1 || Inside(x, y, 27, 16, 32, 42))
+                    continue;
+                if (pass)       // small things, stepped over
+                {
+                    if (n < 36)
+                        Prop(x, y, n & 1 ? 9111 : 9113, 0);
+                    else if (n < (green ? 270 : canyon ? 100 : 62) && !pit)
+                        Prop(x, y, n % 3 ? 9121 : 9120, 0);
+                    continue;
+                }
+                for (i = 0; i < 9; i++)
+                {
+                    const gh_cell_t *o = At(x + i % 3 - 1, y + i / 3 - 1);
+                    if (o->land != LAND_GROUND || o->peak || s_prop[y + i / 3 - 1][x + i % 3 - 1]
+                     || o->ff == FL_FWATER1 || o->floor > c->floor + 24 || o->floor < c->floor - 24)
+                        clear = 0;
+                }
+                if (n < 45 && clear)
+                    Prop(x, y, pit || (canyon && n < 30) ? 9115 : rocks[n % 6], 0);
+            }
+}
+
 void GH_OutdoorLevel(void)
 {
     static const char *const wreck[] = { "x ", "xy", " y" };
 
     GH_MapClear(N, N);
+    memset(s_prop, 0, sizeof(s_prop));
     gh_map.outdoor = 1;
     gh_map.sky = SKY_OUTDOOR;
     gh_map.door_tex = TX_DOOR3;
@@ -660,4 +751,6 @@ void GH_OutdoorLevel(void)
     Steepen();
     Roofs();
     Things();
+    Leavings();
+    Litter();
 }

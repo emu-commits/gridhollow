@@ -251,6 +251,15 @@ static int FineOf(int v)
     return v < 0 ? -1 : v / 64 * 3 + (r < 24 ? 0 : r < 40 ? 1 : 2);
 }
 
+// The same with whatever stands in that cell, unless it is the cell asking.
+static int ShadeAt(int fx, int fy, int cx, int cy)
+{
+    int top = TopAt(fx, fy);
+    if (top > -32768 && (fx / 3 != cx || fy / 3 != cy))
+        top += gh_map.c[fy / 3][fx / 3].stands;
+    return top;
+}
+
 // One low sun in the south-west: what stands in the way of it leaves a shadow,
 // and ground that leans away from it is a little darker.
 static void LightGround(void)
@@ -274,7 +283,7 @@ static void LightGround(void)
                 if (lean <= -16 && lean >= -48) l += 16;
             }
             for (k = 1; k <= REACH; k++)
-                if (TopAt(FineOf(px + SUNX * k), FineOf(py + SUNY * k)) > p->floor + SUNZ * k + 12)
+                if (ShadeAt(FineOf(px + SUNX * k), FineOf(py + SUNY * k), x / 3, y / 3) > p->floor + SUNZ * k + 12)
                 {
                     l = p->light - (p->land == LAND_CRAG ? DARK - 16 : DARK);
                     break;

@@ -20,7 +20,7 @@ ENGINE_SRC = dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loo
   i_input i_video doomgeneric
 
 GAME_SRC = gh_turn gh_monster gh_rpg gh_level gh_gen gh_outdoor gh_ui gh_save
-GAME_HDR = $(wildcard game/*.h) game/gh_assets.def
+GAME_HDR = $(wildcard game/*.h) game/gh_assets.def game/gh_things.def
 
 OBJS = $(addprefix $(OBJDIR)/engine/,$(addsuffix .o,$(ENGINE_SRC))) $(OBJDIR)/platform/gh_web.o $(OBJDIR)/platform/gh_sound.o \
   $(addprefix $(OBJDIR)/game/,$(addsuffix .o,$(GAME_SRC)))
@@ -42,7 +42,7 @@ $(OUTDIR)/index.html: $(OBJS) web/shell.html web/sw.js web/manifest.webmanifest 
 $(FREEDOOM):
 	tools/fetch-freedoom.sh build
 
-$(WAD): $(FREEDOOM) tools/build_wad.py game/gh_assets.def
+$(WAD): $(FREEDOOM) tools/build_wad.py game/gh_assets.def $(wildcard art/spacekit/*.png)
 	python3 tools/build_wad.py $(FREEDOOM) $@
 
 $(OBJDIR)/engine/%.o: engine/%.c $(GAME_HDR)

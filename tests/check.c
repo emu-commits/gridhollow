@@ -553,6 +553,8 @@ static void Open(void)
         for (d = 0; d < NUMMOBJTYPES; d++)
             if (mobjinfo[d].doomednum == t->type && GH_MonsterInfo(d)) who = 1;
         if ((pick || who) && walk[t->y][t->x] < 0) { lost++; printf("thing %d at %d,%d is cut off\n", t->type, t->x, t->y); }
+        // Our own sprites stand on ground or a slab, never up on a rock.
+        if (t->type >= 9100 && t->type < 9200 && gh_map.c[t->y][t->x].land == LAND_CRAG) { wrong++; printf("thing %d at %d,%d stands on a crag\n", t->type, t->x, t->y); }
         if (gh_map.c[t->y][t->x].solid || used[t->y][t->x]++) { wrong++; printf("thing %d at %d,%d shares its cell\n", t->type, t->x, t->y); }
     }
     Check(lost == 0 && wrong == 0, "open air: every item and creature can be reached and has a cell of its own");

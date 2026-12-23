@@ -17,6 +17,12 @@ Gridhollow is free software under the GNU General Public License, version 2
   time by `tools/fetch-freedoom.sh`, checked against a pinned SHA-256, and
   `tools/build_wad.py` copies out the parts the game uses together with
   Freedoom's license text (lump `COPYING`). Neither is stored in this repository.
+- `art/spacekit/` holds sprites made from the **Ultimate Space Kit** by **Quaternius**
+  (https://quaternius.com/packs/ultimatespacekit.html), public domain (CC0). The model
+  files were taken from https://github.com/trebeljahr/quaternius-showcase (commit
+  `e47a86c`), which lists the kit as CC0-1.0, and checked against the author's own
+  pictures. `tools/spacekit/` turns them into sprites, using Freedoom textures for
+  their grain. The models are not stored in this repository.
 - Levels, rules, screens and the 5x7 font are Gridhollow's own.
 - Gridhollow does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

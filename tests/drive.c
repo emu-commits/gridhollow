@@ -1,7 +1,8 @@
 // Drive the native build from the command line, for looking at things.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 //
-//   drive gridhollow.wad [small] [seed=N] command...
+//   drive gridhollow.wad [small] [seed=N] [save=DIR] command...
+//     save=DIR   keep the saved run there, to open it with another build
 //     w a s d q e f z i ... enter esc up down   press a key and let the turn finish
 //     +N         run N tics            tap=X,Y      tap a screen row
 //     shot=FILE  write the frame as PPM            op=N,ARG / st=N   test hooks
@@ -35,6 +36,7 @@ int main(int argc, char **argv)
     {
         if (!strcmp(argv[i], "small")) gh_small = 1;
         else if (!strncmp(argv[i], "seed=", 5)) ghn_seed = atoi(argv[i] + 5);
+        else if (!strncmp(argv[i], "save=", 5)) ghn_savedir = argv[i] + 5;
         else break;
     }
     ghn_start(argv[1]);

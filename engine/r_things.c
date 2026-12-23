@@ -21,6 +21,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 
 
 #include "deh_main.h"
@@ -839,8 +840,44 @@ void R_SortVisSprites (void)
 //
 static short		clipbot[SCREENWIDTH];
 static short		cliptop[SCREENWIDTH];
+
+// Gridhollow: open ground gives thousands of drawsegs and a hundred or more
+// sprites, and each sprite used to walk the whole of every drawseg. This short
+// list holds only what that walk needs to turn one down, and only the drawsegs
+// that can hide a sprite or carry a masked texture.
+typedef struct
+{
+    short		x1;
+    short		x2;
+    fixed_t		scale;	// the nearer end; never turned down if masked
+    drawseg_t*		ds;
+} clipseg_t;
+
+static clipseg_t	clipsegs[MAXDRAWSEGS];
+static int		numclipsegs;
+
+static void R_ListClipSegs (void)
+{
+    drawseg_t*		ds;
+    clipseg_t*		c = clipsegs;
+
+    for (ds=drawsegs ; ds < ds_p ; ds++)
+    {
+	if (!ds->silhouette && !ds->maskedtexturecol)
+	    continue;
+	c->x1 = ds->x1;
+	c->x2 = ds->x2;
+	c->scale = ds->maskedtexturecol ? INT_MAX
+	    : ds->scale1 > ds->scale2 ? ds->scale1 : ds->scale2;
+	c->ds = ds;
+	c++;
+    }
+    numclipsegs = c - clipsegs;
+}
+
 void R_DrawSprite (vissprite_t* spr)
 {
+    clipseg_t*		c;
     drawseg_t*		ds;
     int			x;
     int			r1;
@@ -855,17 +892,17 @@ void R_DrawSprite (vissprite_t* spr)
     // Scan drawsegs from end to start for obscuring segs.
     // The first drawseg that has a greater scale
     //  is the clip seg.
-    for (ds=ds_p-1 ; ds >= drawsegs ; ds--)
+    for (c=clipsegs+numclipsegs-1 ; c >= clipsegs ; c--)
     {
 	// determine if the drawseg obscures the sprite
-	if (ds->x1 > spr->x2
-	    || ds->x2 < spr->x1
-	    || (!ds->silhouette
-		&& !ds->maskedtexturecol) )
+	if (c->x1 > spr->x2
+	    || c->x2 < spr->x1
+	    || c->scale < spr->scale)
 	{
 	    // does not cover sprite
 	    continue;
 	}
+	ds = c->ds;
 			
 	r1 = ds->x1 < spr->x1 ? spr->x1 : ds->x1;
 	r2 = ds->x2 > spr->x2 ? spr->x2 : ds->x2;
@@ -959,6 +996,7 @@ void R_DrawMasked (void)
     drawseg_t*		ds;
 	
     R_SortVisSprites ();
+    R_ListClipSegs ();
 
     if (vissprite_p > vissprites)
     {

@@ -13,11 +13,15 @@ this engine go outdoors. December 2026.
   `tools/build_wad.py` builds one 1024 wide from those two pictures and a cloud floor
   (now a ringed planet), so the view tells you which way you face.
 
-## What it lacks
-- **Things to stand on the ground.** Two dead trees, one green tree, a lamp and a
-  pillar. No rocks, plants, vehicles or antennas, so boulders here are little hills.
-- **Creatures and people.** All of them are from a horror game. A survey crew or
-  wildlife needs new sprites.
+## What it lacked, and now has
+- **Things to stand on the ground.** Freedoom has two dead trees, a green one, a lamp
+  and a pillar. Seventeen pieces of the Ultimate Space Kit now fill the gap: rovers, a
+  dish, a mast, solar panels, a dome, a round hab, crates, five rocks, stone columns,
+  dry plants and a dead surveyor (`tools/spacekit/README.md`).
+- **Something that isn't a demon.** One walking machine, from the same kit.
+
+## What it still lacks
+- **People and wildlife.** The kit's are cartoon animals, so they were left out.
 - **Water.** One deep blue floor, no shore or foam.
 - **Far-off detail.** Rough textures shimmer and flicker at a distance, because the
   engine always draws them at full detail.
@@ -36,8 +40,19 @@ this engine go outdoors. December 2026.
   no overhangs, bridges, or ship on legs. An enterable building hides hills behind it,
   so it has to stand where nothing taller is behind it.
 
+## How the props work
+- A prop is a flat picture with one to five drawn views. It turns in steps of 45 degrees
+  as you walk round it, and it stops you but not a bullet, as Doom's own lamps do.
+- It takes up one cell. The dome and the hab are wider than that, so each stands on a
+  raised slab of three by three cells that nobody can climb.
+- `gh_cell_t.stands` gives a prop's height, so it throws a shadow when the level is built.
+- Rocks and plants are scattered from the level's own numbers, the same on every visit,
+  and never where they would shut a path (`make check` walks them all).
+- The engine draws at most 256 sprites in a view. The busiest view here has about 160.
+  Each sprite is checked against every wall piece that may hide it, so
+  `engine/r_things.c` keeps a short list of those.
+
 ## What would improve it most
-1. A small set of outdoor sprites: three rocks, two plants, an antenna, a rover.
-2. Softer far textures (smaller copies of each picture for distance).
-3. People and wildlife in place of demons.
-4. Weather or drifting dust, drawn over the view.
+1. Softer far textures (smaller copies of each picture for distance).
+2. People and wildlife in place of demons.
+3. Weather or drifting dust, drawn over the view.

@@ -1,0 +1,55 @@
+// Gridhollow: things of our own, added to Doom's tables (engine/info.h, info.c).
+// Read several times with different macros. New lines go at the end of a group:
+// saves keep the numbers. Pictures: art/spacekit/, made by tools/spacekit/.
+//
+// GH_PROP(name, editor number, radius, height, flags)
+//   A thing that stands still. Its sprite is SPR_name, its type MT_name.
+// GH_SPRITE(name)                    a sprite with states of its own
+// GH_STATE(name, sprite, frame, tics, action, next)
+
+#ifdef GH_PROP
+// Machines.
+GH_PROP(GKRV, 9100, 30, 56, MF_SOLID)       // rover
+GH_PROP(GKHR, 9101, 30, 56, MF_SOLID)       // six-wheeled hauler
+GH_PROP(GKDS, 9102, 24, 80, MF_SOLID)       // dish on a stand
+GH_PROP(GKAN, 9103, 20, 100, MF_SOLID)      // antenna mast
+GH_PROP(GKSO, 9104, 28, 48, MF_SOLID)       // solar panel
+GH_PROP(GKTK, 9105, 30, 100, MF_SOLID)      // round hab; stands on a raised slab
+GH_PROP(GKDO, 9106, 30, 100, MF_SOLID)      // glass dome; stands on a raised slab
+GH_PROP(GKCR, 9107, 20, 28, MF_SOLID)       // supply case
+// Rock.
+GH_PROP(GKKA, 9110, 28, 56, MF_SOLID)       // boulder
+GH_PROP(GKKB, 9111, 20, 40, 0)              // stone, walked past
+GH_PROP(GKKC, 9112, 28, 76, MF_SOLID)       // split rock
+GH_PROP(GKKD, 9113, 20, 20, 0)              // flat stones, walked over
+GH_PROP(GKKE, 9114, 30, 96, MF_SOLID)       // standing rocks
+GH_PROP(GKCO, 9115, 30, 60, MF_SOLID)       // basalt columns
+// Things that grow, and one that doesn't any more.
+GH_PROP(GKTW, 9120, 20, 56, 0)              // dead brush
+GH_PROP(GKGR, 9121, 20, 24, 0)              // dry blades
+GH_PROP(GKBO, 9122, 20, 16, 0)              // a surveyor's body
+#endif
+
+#ifdef GH_SPRITE
+GH_SPRITE(GKWK)     // the walker: a survey machine that shoots
+#endif
+
+#ifdef GH_STATE
+GH_STATE(GKWK_STND, GKWK, 4, 10, A_Look, GKWK_STND)
+GH_STATE(GKWK_RUN1, GKWK, 0, 4, A_Chase, GKWK_RUN2)
+GH_STATE(GKWK_RUN2, GKWK, 0, 4, A_Chase, GKWK_RUN3)
+GH_STATE(GKWK_RUN3, GKWK, 1, 4, A_Chase, GKWK_RUN4)
+GH_STATE(GKWK_RUN4, GKWK, 1, 4, A_Chase, GKWK_RUN5)
+GH_STATE(GKWK_RUN5, GKWK, 2, 4, A_Chase, GKWK_RUN6)
+GH_STATE(GKWK_RUN6, GKWK, 2, 4, A_Chase, GKWK_RUN7)
+GH_STATE(GKWK_RUN7, GKWK, 3, 4, A_Chase, GKWK_RUN8)
+GH_STATE(GKWK_RUN8, GKWK, 3, 4, A_Chase, GKWK_RUN1)
+GH_STATE(GKWK_ATK1, GKWK, 4, 8, A_FaceTarget, GKWK_ATK2)
+GH_STATE(GKWK_ATK2, GKWK, 5 | 0x8000, 6, A_PosAttack, GKWK_ATK3)
+GH_STATE(GKWK_ATK3, GKWK, 4, 6, NULL, GKWK_RUN1)
+GH_STATE(GKWK_PAIN, GKWK, 6, 3, NULL, GKWK_PAIN2)
+GH_STATE(GKWK_PAIN2, GKWK, 6, 3, A_Pain, GKWK_RUN1)
+GH_STATE(GKWK_DIE1, GKWK, 7, 5, A_Scream, GKWK_DIE2)
+GH_STATE(GKWK_DIE2, GKWK, 8, 6, A_Fall, GKWK_DIE3)
+GH_STATE(GKWK_DIE3, GKWK, 9, -1, NULL, GKWK_DIE3)
+#endif

@@ -15,6 +15,7 @@
 
 #include "doomkeys.h"
 #include "doomgeneric.h"
+#include "gh_turn.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -31,6 +32,10 @@ static unsigned int s_key_read = 0;
 static uint32_t *s_rgba = NULL;
 static double s_start_ms = 0.0;
 static int s_last_tic = -1;
+static double s_paused_ms = 0.0;   // time spent asleep; the game clock skips it
+static double s_sleep_start = 0.0;
+static int s_sleeping = 0;
+static int s_idle_tics = 0;
 
 // Called from JavaScript. doomkey is already a Doom key code (see web/keys.js).
 EMSCRIPTEN_KEEPALIVE
@@ -43,6 +48,26 @@ void gh_key(int pressed, int doomkey)
     }
     s_key_queue[s_key_write] = (unsigned short)(((pressed ? 1 : 0) << 8) | (doomkey & 0xFF));
     s_key_write = next;
+
+    if (s_sleeping)
+    {
+        // Wake up: the world was paused, so the game clock skips the gap.
+        s_sleeping = 0;
+        s_idle_tics = 0;
+        s_paused_ms += emscripten_get_now() - s_sleep_start;
+        emscripten_resume_main_loop();
+    }
+}
+
+// Test read-out of the turn engine (see game/gh_turn.c GH_DebugState).
+EMSCRIPTEN_KEEPALIVE
+int gh_state(int what)
+{
+    if (what == 100)
+    {
+        return s_sleeping;
+    }
+    return GH_DebugState(what);
 }
 
 void DG_Init(void)
@@ -86,24 +111,28 @@ void DG_SleepMs(uint32_t ms)
 
 uint32_t DG_GetTicksMs(void)
 {
-    return (uint32_t)(emscripten_get_now() - s_start_ms);
+    return (uint32_t)(emscripten_get_now() - s_start_ms - s_paused_ms);
 }
 
 int DG_GetKey(int *pressed, unsigned char *doomKey)
 {
     unsigned short data;
 
-    if (s_key_read == s_key_write)
+    while (s_key_read != s_key_write)
     {
-        return 0;
+        data = s_key_queue[s_key_read];
+        s_key_read = (s_key_read + 1) % KEYQUEUE_SIZE;
+
+        // Movement keys become grid actions; the engine never sees them.
+        if (GH_FilterKey(data >> 8, data & 0xFF))
+        {
+            continue;
+        }
+        *pressed = data >> 8;
+        *doomKey = data & 0xFF;
+        return 1;
     }
-
-    data = s_key_queue[s_key_read];
-    s_key_read = (s_key_read + 1) % KEYQUEUE_SIZE;
-
-    *pressed = data >> 8;
-    *doomKey = data & 0xFF;
-    return 1;
+    return 0;
 }
 
 void DG_SetWindowTitle(const char *title)
@@ -113,7 +142,8 @@ void DG_SetWindowTitle(const char *title)
 
 // Run the engine only when a new 35 Hz tic is due. Without this the engine
 // spins inside TryRunTics waiting for the next tic, which burns battery on
-// phones. This is also the hook for the paused-world turn loop later.
+// phones. In a level, once the player's action has played out and the world is
+// paused, draw two more tics and then stop the loop until the next key event.
 static void gh_frame(void)
 {
     int tic = (int)(DG_GetTicksMs() * 35 / 1000);
@@ -123,6 +153,20 @@ static void gh_frame(void)
     }
     s_last_tic = tic;
     doomgeneric_Tick();
+
+    if (GH_CanSleep() && s_key_read == s_key_write)
+    {
+        if (++s_idle_tics >= 2)
+        {
+            s_sleeping = 1;
+            s_sleep_start = emscripten_get_now();
+            emscripten_pause_main_loop();
+        }
+    }
+    else
+    {
+        s_idle_tics = 0;
+    }
 }
 
 int main(int argc, char **argv)

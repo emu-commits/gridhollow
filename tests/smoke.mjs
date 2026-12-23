@@ -1,5 +1,6 @@
 // Headless smoke test: runs the engine in Node with a fake <canvas>, presses
-// Enter a few times to start a new game, and writes the last frame as a PNG.
+// Enter a few times to start a new game, checks grid steps, turning and the
+// paused world, and writes the last frame as a PNG.
 // Usage: node tests/smoke.mjs build/test/index.js out.png
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -48,14 +49,90 @@ globalThis.Module = {
 };
 const M = require(absJs);
 const mod = typeof M === 'function' ? await M(globalThis.Module) : globalThis.Module;
-const press = (code, at) => { setTimeout(() => mod._gh_key(1, code), at); setTimeout(() => mod._gh_key(0, code), at + 120); };
-// Title -> menu -> New Game -> episode -> skill, then walk forward.
-[1500, 2200, 2900, 3600, 4300].forEach((t) => press(13, t));
-setTimeout(() => mod._gh_key(1, 0xad), 6000);
-setTimeout(() => {
-  if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }
-  let lit = 0; for (let i = 0; i < last.data.length; i += 4) if (last.data[i] | last.data[i + 1] | last.data[i + 2]) lit++;
-  writeFileSync(absPng, png(last));
-  console.log(`frames=${frames} size=${last.width}x${last.height} litPixels=${lit} sfxPlays=${sfx.plays} sfxKinds=${sfx.lumps.size} badSfx=${sfx.bad} -> ${outPng}`);
-  process.exit(lit > 1000 && sfx.plays > 0 && sfx.bad === 0 ? 0 : 1);
-}, 8000);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tap = async (code) => { mod._gh_key(1, code); await sleep(80); mod._gh_key(0, code); };
+const st = () => ({
+  active: mod._gh_state(0), x: mod._gh_state(1), y: mod._gh_state(2), facing: mod._gh_state(3),
+  leveltime: mod._gh_state(4), turns: mod._gh_state(5), bumps: mod._gh_state(7), asleep: mod._gh_state(100),
+});
+const fails = [];
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
+const waitFor = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(50); } return fn(); };
+
+// Title -> menu -> New Game -> episode -> skill.
+await sleep(1500);
+for (let i = 0; i < 5; i++) { await tap(13); await sleep(620); }
+check(await waitFor(() => st().active, 10000), 'grid mode is on once E1M1 starts');
+
+// Paused world: once the player is idle the loop stops, nothing moves or draws.
+check(await waitFor(() => st().asleep, 4000), 'loop goes to sleep while the player is idle');
+let a = st(), f0 = frames;
+await sleep(1000);
+let b = st();
+check(b.leveltime === a.leveltime && frames === f0, `idle 1 s: world paused (leveltime ${a.leveltime}->${b.leveltime}) and no frames drawn (${frames - f0})`);
+
+// Turning glides the view 90 degrees and costs no world time.
+await tap('q'.charCodeAt(0));
+await sleep(600);
+let c = st();
+check(c.facing === (b.facing + 1) % 4 && c.leveltime === b.leveltime, `turn left: facing ${b.facing}->${c.facing}, leveltime unchanged`);
+check(mod._gh_state(8) === c.facing * 64, `view angle snapped to facing (${mod._gh_state(8)})`);
+
+// Step forward one cell; turn and retry if a wall is in the way.
+const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+let stepped = false;
+for (let tries = 0; tries < 4 && !stepped; tries++) {
+  const s0 = st();
+  await tap('w'.charCodeAt(0));
+  await sleep(700);
+  const s1 = st();
+  if (s1.x !== s0.x || s1.y !== s0.y) {
+    stepped = true;
+    check(s1.x - s0.x === 64 * DX[s0.facing] && s1.y - s0.y === 64 * DY[s0.facing],
+      `step: moved (${s1.x - s0.x}, ${s1.y - s0.y}) facing ${s0.facing}`);
+    check(s1.leveltime - s0.leveltime === 8 && s1.turns === s0.turns + 1, `step took one turn of 8 tics (${s1.leveltime - s0.leveltime})`);
+    check(s1.asleep === 1, 'world paused again after the step');
+  } else {
+    check(s1.bumps > s0.bumps && s1.leveltime === s0.leveltime, `blocked step costs no time (facing ${s0.facing})`);
+    await tap('q'.charCodeAt(0));
+    await sleep(500);
+  }
+}
+check(stepped, 'made at least one grid step');
+
+// Wait passes one turn without moving.
+const w0 = st();
+await tap('z'.charCodeAt(0));
+await sleep(600);
+const w1 = st();
+check(w1.leveltime - w0.leveltime === 8 && w1.x === w0.x && w1.y === w0.y, `wait: one turn, no move (${w1.leveltime - w0.leveltime} tics)`);
+
+// Fire and Use each take a turn, then the world pauses again.
+for (const [name, code] of [['fire', 0xa3], ['use', 0xa2]]) {
+  const u0 = st();
+  await tap(code);
+  await waitFor(() => st().asleep && st().turns > u0.turns, 4000);
+  const u1 = st();
+  check(u1.turns === u0.turns + 1 && u1.leveltime > u0.leveltime && u1.asleep === 1,
+    `${name}: one turn (${u1.leveltime - u0.leveltime} tics), then paused`);
+}
+
+// Holding forward keeps stepping until something blocks the way.
+const h0 = st();
+mod._gh_key(1, 'w'.charCodeAt(0)); await sleep(900); mod._gh_key(0, 'w'.charCodeAt(0)); await sleep(500);
+const h1 = st();
+console.log(`hold forward 0.9 s: ${h1.turns - h0.turns} turns, moved (${h1.x - h0.x}, ${h1.y - h0.y}), bumps ${h1.bumps - h0.bumps}, at (${h1.x}, ${h1.y})`);
+
+// Turn right twice (180 degrees) so the saved frame looks back down the way we came.
+const r0 = st();
+await tap('e'.charCodeAt(0)); await sleep(350); await tap('e'.charCodeAt(0)); await sleep(500);
+const r1 = st();
+check(r1.facing === (r0.facing + 2) % 4 && r1.leveltime === r0.leveltime, `turn right twice: facing ${r0.facing}->${r1.facing}`);
+
+if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }
+let lit = 0; for (let i = 0; i < last.data.length; i += 4) if (last.data[i] | last.data[i + 1] | last.data[i + 2]) lit++;
+writeFileSync(absPng, png(last));
+console.log(`frames=${frames} size=${last.width}x${last.height} litPixels=${lit} sfxPlays=${sfx.plays} sfxKinds=${sfx.lumps.size} badSfx=${sfx.bad} -> ${outPng}`);
+check(lit > 1000, 'frame has a picture');
+check(sfx.plays > 0 && sfx.bad === 0, 'sound effects play');
+process.exit(fails.length ? 1 : 0);

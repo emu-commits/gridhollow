@@ -23,6 +23,8 @@
 
 #include "doomstat.h"
 
+#include "gh_turn.h" // Gridhollow: paused world between turns
+
 
 int	leveltime;
 
@@ -136,8 +138,11 @@ void P_Ticker (void)
     {
 	return;
     }
-    
-		
+
+    // Gridhollow: the world only advances while a player action plays out.
+    if (!GH_TurnTic())
+	return;
+
     for (i=0 ; i<MAXPLAYERS ; i++)
 	if (playeringame[i])
 	    P_PlayerThink (&players[i]);

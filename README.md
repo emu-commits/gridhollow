@@ -12,7 +12,17 @@ whole thing runs in a phone browser from GitHub Pages.
 ## Status
 Milestone 0: the stock engine runs in the browser with Freedoom: Phase 1 data,
 keyboard and on-screen touch controls, sound effects through Web Audio, and a
-35 Hz loop that only runs the engine when a tic is due. Music is not in yet. The turn-based grid layer comes next.
+35 Hz loop that only runs the engine when a tic is due. Music is not in yet.
+
+Grid movement (plan milestone 3, [game/gh_turn.c](game/gh_turn.c)): in a level
+the player stands on the centre of a 64x64-unit cell (one floor flat), faces one
+of four directions and moves one cell per action. Each action (step, back,
+strafe, wait, use, fire) runs the world for one turn of 8 tics (about 0.23 s)
+while the view glides to the next cell; then monsters, projectiles, doors and
+the level clock stop, and the page stops drawing until the next input. Turning
+90 degrees glides the view and costs no time. A blocked step costs no time
+either. Menus, the title screen and the death screen stay real-time. Monsters
+still use Doom's own AI during a turn; grid-based monster turns come next.
 
 ## Targets
 - **Minimum hardware reference:** M5Stack CardputerZero class (4x Cortex-A53 @ 1 GHz,
@@ -25,16 +35,20 @@ Details in [docs/targets.md](docs/targets.md).
 ## Cloud-only workflow
 Everything is done from Claude Duet and Claude Code cloud sessions, with no
 local PC. A push to `main` runs [the Pages workflow](.github/workflows/pages.yml):
-it builds with Emscripten, runs a headless smoke test that boots the game and
-starts the first map, and deploys `dist/` to GitHub Pages. See
+it builds with Emscripten, runs a headless smoke test that boots the game,
+starts the first map and checks grid steps, turning and the paused world, and deploys `dist/` to GitHub Pages. See
 [CLAUDE.md](CLAUDE.md) for how a cloud session builds and checks changes.
 
 ## Controls
-- Touch: ▲▼ move, ◀▶ turn, Fire, Use, OK (Enter), Menu (Esc).
-- Keyboard: arrow keys, Ctrl fire, Space use, Enter, Esc.
+Each tap is one action; hold a button or key to repeat it.
+- Touch: ▲▼ step forward/back, ⇦⇨ step left/right, ↺↻ turn 90°, Wait, Fire,
+  Use, OK (Enter), Menu (Esc), Map.
+- Keyboard: W/S or ↑/↓ step, A/D (or , and .) strafe, Q/E or ←/→ turn, Z wait,
+  Space use, Ctrl fire, Enter, Esc, Tab map.
 
 ## Layout
 - `engine/` portable doomgeneric core (kept close to upstream)
+- `game/` Gridhollow game code (turn engine and grid movement)
 - `platform/web/` browser platform layer (canvas, keys, loop)
 - `web/` page shell, manifest, icon
 - `tools/` asset fetch scripts

@@ -95,9 +95,72 @@
     b.addEventListener('pointerleave', up);
     b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   });
+  // ---- Sound effects through Web Audio (see platform/web/gh_sound.c) ----
+  // Phone browsers only allow audio after a tap or key press, so the
+  // AudioContext is created and unlocked on the first user gesture.
+  var ghAudio = (function () {
+    var ctx = null, buffers = {}, chans = {};
+    function unlock() {
+      try {
+        // iOS 17+: play even when the ring/silent switch is set to silent.
+        if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      } catch (e) {}
+      if (!ctx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        ctx = new AC();
+      }
+      if (ctx.state !== 'running') ctx.resume();
+      // A one-sample silent buffer started inside the gesture unlocks older iOS.
+      var b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource();
+      s.buffer = b; s.connect(ctx.destination); s.start(0);
+    }
+    ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (ev) {
+      window.addEventListener(ev, unlock, { capture: true, passive: true });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!ctx) return;
+      if (document.hidden) ctx.suspend(); else ctx.resume();
+    });
+    function setParams(c, vol, sep) {
+      c.gain.gain.value = Math.max(0, Math.min(127, vol)) / 127;
+      if (c.pan) c.pan.pan.value = Math.max(-1, Math.min(1, (sep - 127) / 127));
+    }
+    function stop(ch) {
+      var c = chans[ch];
+      if (c) { c.alive = false; try { c.src.stop(); } catch (e) {} delete chans[ch]; }
+    }
+    return {
+      play: function (ch, lump, pcm, rate, vol, sep) {
+        if (!ctx || ctx.state !== 'running') return;
+        stop(ch);
+        var buf = buffers[lump];
+        if (!buf) {
+          buf = ctx.createBuffer(1, pcm.length, rate || 11025);
+          var d = buf.getChannelData(0);
+          for (var i = 0; i < pcm.length; i++) d[i] = (pcm[i] - 128) / 128;
+          buffers[lump] = buf;
+        }
+        var src = ctx.createBufferSource(), gain = ctx.createGain();
+        var pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        src.buffer = buf;
+        src.connect(gain);
+        if (pan) { gain.connect(pan); pan.connect(ctx.destination); } else gain.connect(ctx.destination);
+        var c = { src: src, gain: gain, pan: pan, alive: true };
+        setParams(c, vol, sep);
+        src.onended = function () { c.alive = false; if (chans[ch] === c) delete chans[ch]; };
+        chans[ch] = c;
+        src.start();
+      },
+      update: function (ch, vol, sep) { var c = chans[ch]; if (c) setParams(c, vol, sep); },
+      stop: stop,
+      playing: function (ch) { var c = chans[ch]; return !!(c && c.alive); }
+    };
+  })();
   var statusEl = document.getElementById('status');
   var Module = {
     canvas: document.getElementById('screen'),
+    ghAudio: ghAudio,
     print: function (t) { console.log(t); },
     printErr: function (t) { console.warn(t); },
     setStatus: function (t) { statusEl.textContent = t || ''; statusEl.style.display = t ? 'flex' : 'none'; },

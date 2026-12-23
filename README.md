@@ -11,8 +11,8 @@ whole thing runs in a phone browser from GitHub Pages.
 
 ## Status
 Milestone 0: the stock engine runs in the browser with Freedoom: Phase 1 data,
-keyboard and on-screen touch controls, and a 35 Hz loop that only runs the
-engine when a tic is due. The turn-based grid layer comes next.
+keyboard and on-screen touch controls, sound effects through Web Audio, and a
+35 Hz loop that only runs the engine when a tic is due. Music is not in yet. The turn-based grid layer comes next.
 
 ## Targets
 - **Minimum hardware reference:** M5Stack CardputerZero class (4x Cortex-A53 @ 1 GHz,

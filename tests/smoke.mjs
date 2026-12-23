@@ -8,6 +8,7 @@ import path from 'node:path';
 
 const [jsPath, outPng = 'smoke.png'] = process.argv.slice(2);
 let last = null, frames = 0, w = 0, h = 0;
+const sfx = { plays: 0, lumps: new Set(), bad: 0 };
 const canvas = {
   set width(v) { w = v; }, get width() { return w; },
   set height(v) { h = v; }, get height() { return h; },
@@ -36,6 +37,14 @@ const absPng = path.resolve(outPng);
 process.chdir(path.dirname(absJs)); // the .data loader reads relative to cwd
 globalThis.Module = {
   print: () => {}, printErr: () => {},
+  // Stand-in for the browser's Web Audio player: record what the engine asks to play.
+  ghAudio: {
+    play: (ch, lump, pcm, rate, vol, sep) => {
+      sfx.plays++; sfx.lumps.add(lump);
+      if (!(pcm.length > 0 && rate >= 8000 && rate <= 48000 && vol >= 0 && vol <= 127 && sep >= 0 && sep <= 254)) sfx.bad++;
+    },
+    update: () => {}, stop: () => {}, playing: () => false,
+  },
 };
 const M = require(absJs);
 const mod = typeof M === 'function' ? await M(globalThis.Module) : globalThis.Module;
@@ -47,6 +56,6 @@ setTimeout(() => {
   if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }
   let lit = 0; for (let i = 0; i < last.data.length; i += 4) if (last.data[i] | last.data[i + 1] | last.data[i + 2]) lit++;
   writeFileSync(absPng, png(last));
-  console.log(`frames=${frames} size=${last.width}x${last.height} litPixels=${lit} -> ${outPng}`);
-  process.exit(lit > 1000 ? 0 : 1);
+  console.log(`frames=${frames} size=${last.width}x${last.height} litPixels=${lit} sfxPlays=${sfx.plays} sfxKinds=${sfx.lumps.size} badSfx=${sfx.bad} -> ${outPng}`);
+  process.exit(lit > 1000 && sfx.plays > 0 && sfx.bad === 0 ? 0 : 1);
 }, 8000);

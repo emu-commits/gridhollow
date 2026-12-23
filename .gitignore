@@ -1,0 +1,4 @@
+build/
+dist/
+emsdk-cache/
+*.wad

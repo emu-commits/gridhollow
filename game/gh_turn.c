@@ -459,6 +459,8 @@ static fixed_t Ease(int t, int n)
 static void TurnStep(mobj_t *mo, player_t *p)
 {
     s_turn_tic++;
+    if (mo->z > mo->floorz)
+        mo->momz = -6 * FRACUNIT; // down a step within the turn
 
     switch (s_turn)
     {
@@ -529,6 +531,11 @@ static void TurnStep(mobj_t *mo, player_t *p)
 static void AfterTurn(player_t *p)
 {
     s_turn_over = 0;
+    if (p->health > 0)
+    {
+        p->mo->z = p->mo->floorz;
+        p->mo->momz = 0;
+    }
     GH_EndTurn();
     if (gameaction != ga_nothing || p->health <= 0)
         return; // on the way to the next floor, or dying
@@ -564,6 +571,12 @@ static int Cosmetics(void)
     extern int prndindex;
     int keep = prndindex, busy = 0;     // death cries must not shift the dice
     thinker_t *th, *next;
+    player_t *p = Player();
+    if (p->viewheight != 41 * FRACUNIT && p->health > 0)
+    {
+        P_CalcHeight(p);                // the eyes finish coming up a step
+        busy = 1;
+    }
     for (th = thinkercap.next; th != &thinkercap; th = next)
     {
         mobj_t *mo = (mobj_t *)th;

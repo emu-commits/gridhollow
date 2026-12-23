@@ -3,6 +3,7 @@
 //   play gridhollow.wad mode(0|1) firstseed runs [verbose]
 #include <stdio.h>
 #include "bot.c.inc"
+extern boolean nodrawers;
 int main(int argc, char **argv)
 {
     int mode = atoi(argv[2]), seed = atoi(argv[3]), runs = atoi(argv[4]), i, bad = 0, wins = 0;
@@ -10,6 +11,7 @@ int main(int argc, char **argv)
     long turns = 0;
     bot_verbose = argc > 5 ? atoi(argv[5]) : 0;
     ghn_start(argv[1]);
+    nodrawers = true; // rules only, about ten times faster
     ghn_settle(100);
     for (i = 0; i < runs; i++)
     {

@@ -51,7 +51,8 @@ int  I_GetTime (void)
 
     ticks -= basetime;
 
-    return (ticks * TICRATE) / 1000;
+    // Gridhollow: 64 bits, or the game stops after 34 hours on one page
+    return (int) (((uint64_t) ticks * TICRATE) / 1000);
 }
 
 

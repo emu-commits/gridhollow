@@ -172,7 +172,7 @@ static int BLoot(mobj_t *mo)
 
 int BotFloor(int max)
 {
-    int depth = gh_run.depth, stuck = 0, lastturn = -1;
+    int depth = gh_run.depth, stuck = 0, retries = 0, lastturn = -1;
     memset(b_skip, 0, sizeof(b_skip));
     while (max-- > 0)
     {
@@ -253,6 +253,8 @@ int BotFloor(int max)
             if (b_dist[gh_map.exity][gh_map.exitx] < 0) BMap(1);
             if (b_dist[gh_map.exity][gh_map.exitx] < 0)
             {
+                // Something left behind earlier (a key with a monster on it, say)?
+                if (retries++ < 5) { memset(b_skip, 0, sizeof(b_skip)); continue; }
                 if (bot_verbose) printf("no way to the exit from %d,%d\n", BX(), BY());
                 return -2;
             }
@@ -263,6 +265,7 @@ int BotFloor(int max)
         if (bot_verbose && stuck > 57) printf("  going to %d,%d dist %d from %d,%d -> %d\n", bx, by, bd, x, y, r);
         if (r == -3) return r;
         (void)wait;
+        if (BX() == bx && BY() == by) b_skip[by][bx] = 1; // took it, or can't
         if (BX() == x && BY() == y && r == -2)
         {
             if (bot_verbose) printf("blocked at %d,%d going to %d,%d\n", x, y, bx, by);

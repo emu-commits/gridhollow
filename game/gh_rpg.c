@@ -269,6 +269,8 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
     const gh_monster_t *src = source && !source->player ? GH_MonsterInfo(source->type) : NULL;
     int blast = inflictor && inflictor != source && !(inflictor->flags & MF_MISSILE);
     int missile = inflictor && inflictor != source && (inflictor->flags & MF_MISSILE);
+    if (missile && t == source)
+        missile = 0, blast = 1; // too close to your own rocket
 
     if (damage >= 1000 || s_raw)
         return damage; // telefrag, tests
@@ -348,11 +350,14 @@ void GH_GiveXp(int n)
         gh_run.level++;
         gh_run.points++;
         gh_run.maxhp += 6;
-        p->health += 6 + gh_run.maxhp / 5;
-        if (p->health > gh_run.maxhp)
-            p->health = gh_run.maxhp;
-        if (p->mo)
-            p->mo->health = p->health;
+        if (p->health > 0) // a last blast can kill both sides; the dead don't heal
+        {
+            p->health += 6 + gh_run.maxhp / 5;
+            if (p->health > gh_run.maxhp)
+                p->health = gh_run.maxhp;
+            if (p->mo)
+                p->mo->health = p->health;
+        }
         GH_Log("You are now level %d.", gh_run.level);
         S_StartSound(NULL, sfx_getpow);
     }

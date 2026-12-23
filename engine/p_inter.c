@@ -342,8 +342,9 @@ P_TouchSpecialThing
 		
     delta = special->z - toucher->z;
 
-    if (delta > toucher->height
-	|| delta < -8*FRACUNIT)
+    // Gridhollow: whoever walks into the cell takes it, also from a step up.
+    if (!GH_GridActive() && (delta > toucher->height
+	|| delta < -8*FRACUNIT))
     {
 	// out of reach
 	return;
@@ -826,7 +827,8 @@ P_DamageMobj
     // Some close combat weapons should not
     // inflict thrust and push the victim out of reach,
     // thus kick away unless using the chainsaw.
-    if (inflictor
+    // Gridhollow: blows don't push the player out of the middle of the cell.
+    if (inflictor && !(target->player && GH_GridActive())
 	&& !(target->flags & MF_NOCLIP)
 	&& (!source
 	    || !source->player

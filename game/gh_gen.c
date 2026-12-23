@@ -535,8 +535,8 @@ static const short s_who[GH_LAST_FLOOR + 1][20] = {
     { 3004, 35, 9, 25, 3001, 30, 3002, 25, 3006, 10, 0 },
     { 3004, 15, 9, 30, 3001, 35, 3002, 30, 3006, 15, 58, 10, 0 },
     { 9, 30, 3001, 35, 3002, 30, 58, 20, 3006, 15, 3005, 12, 0 },
-    { 9, 25, 3001, 35, 3002, 25, 58, 25, 3005, 20, 3003, 10, 0 },
-    { 9, 20, 3001, 30, 3002, 25, 58, 25, 3005, 25, 3003, 15, 0 },
+    { 9, 25, 3001, 35, 3002, 25, 58, 25, 3005, 20, 3003, 12, 0 },
+    { 9, 20, 3001, 30, 3002, 25, 58, 25, 3005, 25, 3003, 12, 0 },
 };
 
 // Bag items: stimpack, medkit, rage, blur, ward, suit, sight, map, fire, frost, blink
@@ -554,7 +554,7 @@ static void Fill(int depth)
 
     // Monsters: marked spots first, never near the start.
     Walk(gh_map.startx, gh_map.starty, ~0, 1);
-    n = 5 + depth * 2 + GRnd(3);
+    n = 7 + depth * 3 - depth / 4 + GRnd(3);
     for (tries = 0; n > 0 && tries < 400; tries++)
     {
         int r = 1 + GRnd(s_nrooms - 1), angle = GRnd(4) * 90;
@@ -594,7 +594,7 @@ static void Fill(int depth)
         for (i = 0; i < 3 + depth / 3; i++) list[k++] = 2014;           // potions
         for (i = 0; i < 2; i++) list[k++] = 2015;                       // armor scraps
         list[k++] = 2011;
-        list[k++] = depth & 1 ? 2011 : 2012;
+        if (depth & 1) list[k++] = 2012;
         if (depth == 1 || depth == 3 || depth == 5) list[k++] = depth == 5 ? 2019 : 2018;
         for (i = 0; i < 2; i++) list[k++] = Weighted(s_bagitems);
         for (i = 0; i < 2; i++)
@@ -774,6 +774,12 @@ static int Generate(int depth, unsigned int seed)
 }
 
 int GH_GenTries;    // for tests
+
+int GH_GenPickup(int t)
+{
+    return t == 5 || t == 13 || t == 6 || t == 8 || t == 17 || t == 38 || t == 39 || t == 40
+        || (t >= 2001 && t <= 2049 && t != 2028 && t != 2035);
+}
 
 void GH_MakeFloor(int mode, int depth, unsigned int seed)
 {

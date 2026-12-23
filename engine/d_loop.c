@@ -130,7 +130,8 @@ static int GetAdjustedTime(void)
         time_ms += (offsetms / FRACUNIT);
     }
 
-    return (time_ms * TICRATE) / 1000;
+    // Gridhollow: 64 bits, or the game stops after 17 hours on one page
+    return (int) ((long long) time_ms * TICRATE / 1000);
 }
 
 static boolean BuildNewTic(void)

@@ -35,6 +35,7 @@ int main(int argc, char **argv)
             }
         }
         turns += gh_run.turns;
+        if (r == -1 && bot_verbose) printf("KILLED on %d by %s, potions bag %d %d\n", gh_run.depth, gh_run.killer, gh_run.bag[IT_STIM], gh_run.bag[IT_MEDKIT]);
         if (gh_run.over == 2) wins++;
         else if (r == -1) died[gh_run.depth]++;
         else { bad++; printf("seed %d: bot ended with %d on floor %d\n", seed + i, r, gh_run.depth); }

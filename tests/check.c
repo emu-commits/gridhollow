@@ -1,7 +1,7 @@
 // Native checks: levels, rules, monsters, screens and saves. Runs the real
 // engine on a clock that jumps, so the whole set takes seconds.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   check gridhollow.wad [group]      groups: rules save levels monsters small
+//   check gridhollow.wad [group]      groups: rules save levels monsters small floors views
 #include <stdarg.h>
 #include <stdio.h>
 #include "bot.c.inc"
@@ -330,6 +330,163 @@ static void Monsters(void)
     Check(GH_DebugState(31) == 0, "no attack started off a row or column (%d)", GH_DebugState(31));
 }
 
+// Walk gh_map from the start with the given keys, over the things' own list,
+// without help from the generator's code. Fills b_dist.
+static int WalkFloor(int keys, int burns)
+{
+    static short qx[4096], qy[4096];
+    static const short solid[] = { 30, 31, 32, 33, 35, 36, 37, 41, 42, 43, 44, 45, 46, 47, 48, 54, 55, 56, 57, 70, 2028, 2035 };
+    static unsigned char block[GH_MAP_MAX][GH_MAP_MAX];
+    int h = 0, t = 0, i, k, d, n = 0;
+    memset(block, 0, sizeof(block));
+    memset(b_dist, -1, sizeof(b_dist));
+    for (i = 0; i < gh_map.nthings; i++)
+        for (k = 0; k < (int)(sizeof(solid) / sizeof(solid[0])); k++)
+            if (gh_map.things[i].type == solid[k]) block[gh_map.things[i].y][gh_map.things[i].x] = 1;
+    qx[t] = gh_map.startx; qy[t++] = gh_map.starty;
+    b_dist[gh_map.starty][gh_map.startx] = 0;
+    while (h < t)
+    {
+        int cx = qx[h], cy = qy[h++];
+        n++;
+        for (d = 0; d < 4; d++)
+        {
+            int nx = cx + bdx[d], ny = cy + bdy[d];
+            const gh_cell_t *a = &gh_map.c[cy][cx], *b = &gh_map.c[ny][nx];
+            if (b->solid || block[ny][nx] || b_dist[ny][nx] >= 0 || abs(a->floor - b->floor) > 24) continue;
+            if (b->door > DOOR_PLAIN && !(keys >> b->door & 1)) continue;
+            if (b->feat == FEAT_HAZARD && !burns) continue;
+            b_dist[ny][nx] = b_dist[cy][cx] + 1;
+            qx[t] = nx; qy[t++] = ny;
+        }
+    }
+    return n;
+}
+
+static void Floors(void)
+{
+    int seed, d, i, floors = 0, noway = 0, open = 0, inrock = 0, lost = 0, twice = 0, tries = 0, big = 0, same = 1;
+    int minrooms = 99, boss = 0;
+    unsigned int hash = 0;
+    for (seed = 1; seed <= 250; seed++)
+        for (d = 1; d <= GH_LAST_FLOOR; d++)
+        {
+            int keys = 0, before, rooms = 0;
+            static unsigned char used[GH_MAP_MAX][GH_MAP_MAX];
+            GH_MakeFloor(MODE_DESCENT, d, seed * 7717);
+            floors++;
+            if (GH_GenTries > tries) tries = GH_GenTries;
+            WalkFloor(0, 1);
+            open += b_dist[gh_map.exity][gh_map.exitx] >= 0;    // reached without the key
+            do
+            {
+                before = keys;
+                WalkFloor(keys, 0);
+                for (i = 0; i < gh_map.nthings; i++)
+                    if (b_dist[gh_map.things[i].y][gh_map.things[i].x] >= 0)
+                        keys |= gh_map.things[i].type == 5 ? 1 << DOOR_BLUE : gh_map.things[i].type == 13 ? 1 << DOOR_RED : 0;
+            } while (keys != before);
+            noway += b_dist[gh_map.exity][gh_map.exitx] < 0;    // can't be finished
+            WalkFloor(keys, 1);
+            memset(used, 0, sizeof(used));
+            for (i = 0; i < gh_map.nthings; i++)
+            {
+                const gh_thing_t *t = &gh_map.things[i];
+                if (gh_map.c[t->y][t->x].solid || gh_map.c[t->y][t->x].door) inrock++;
+                if (used[t->y][t->x]++) twice++;
+                if (GH_GenPickup(t->type) && b_dist[t->y][t->x] < 0) lost++;
+                boss += t->type == 16;
+            }
+            for (i = 0; i < gh_map.w * gh_map.h; i++)
+                if (gh_map.c[i / gh_map.w][i % gh_map.w].room > rooms) rooms = gh_map.c[i / gh_map.w][i % gh_map.w].room;
+            if (rooms < minrooms) minrooms = rooms;
+            if (seed % 10 == 0)
+            {
+                if (!GH_BuildLumps()) noway++;
+                for (i = 0; i < 5; i++) if (GH_LumpCounts(i) > big) big = GH_LumpCounts(i);
+                hash = GH_LumpsHash();
+                GH_MakeFloor(MODE_DESCENT, d, seed * 7717);
+                GH_BuildLumps();
+                same &= hash == GH_LumpsHash();
+            }
+        }
+    Check(noway == 0, "%d floors made, every one can be finished with its keys", floors);
+    Check(open == 0, "none can be finished without the key");
+    Check(lost == 0, "every item on them can be reached (%d can't)", lost);
+    Check(inrock == 0 && twice == 0, "nothing stands in rock, in a doorway or in the same cell as something else");
+    Check(tries < 20, "at most %d tries for one floor", tries);
+    Check(minrooms >= 7, "at least %d rooms on a floor", minrooms);
+    Check(boss == 250, "the last floor always has its boss, and no other floor does");
+    Check(same, "the same seed always makes the same floor");
+    Check(big < 32768, "level tables stay in range (largest %d)", big);
+}
+
+// Load generated floors in the engine and look around in them.
+static int s_step = 3;
+static void Views(int from, int to)
+{
+    int seed, d, bad = 0, holes = 0, n = 0;
+    for (seed = from; seed <= to; seed++)
+        for (d = 1; d <= GH_LAST_FLOOR; d++)
+        {
+            int b, h;
+            Start(MODE_DESCENT, seed * 131);
+            if (d > 1) { GH_DebugOp(21, d); ghn_settle(300); }
+            b = BadCells();
+            h = Undrawn(s_step);
+            if (b || h) printf("seed %d floor %d: %d bad cells, %d views with holes\n", seed * 131, d, b, h);
+            bad += b; holes += h; n++;
+        }
+    Check(bad == 0, "generated floors: every cell of %d floors sits in the right sector", n);
+    Check(holes == 0, "generated floors: no view leaves an undrawn pixel");
+}
+
+static void Descent(void)
+{
+    int i, hp, n;
+    Start(MODE_DESCENT, 31);
+    KillAll();
+    BP()->cards[it_bluecard] = true;
+    gh_run.bag[IT_MEDKIT] = 2;
+    BP()->ammo[am_clip] = 77;
+    Go(gh_map.exitx + 1, gh_map.exity); GH_DebugOp(15, 2);
+    if (BX() != gh_map.exitx + 1) { Go(gh_map.exitx, gh_map.exity + 1); GH_DebugOp(15, 3); }
+    PressN("w");
+    ghn_settle(300);
+    Check(gh_run.depth == 2 && GH_UiScreen() == UI_NONE, "the red pad leads down to floor %d", gh_run.depth);
+    Check(gh_run.bag[IT_MEDKIT] == 2 && BP()->ammo[am_clip] == 77, "the bag and bullets come along");
+    Check(!BP()->cards[it_bluecard], "the key stays behind");
+    PressN("z");
+    Check(GH_SaveExists(), "the run is saved");
+    // Blink never lands behind a locked door.
+    for (i = n = 0; i < 40; i++)
+    {
+        GH_Blink();
+        BMap(1);
+        n += b_dist[gh_map.starty][gh_map.startx] < 0;
+        ghn_settle(100);
+    }
+    Check(n == 0, "40 blinks, never cut off from the start");
+    GH_DebugOp(13, 0);
+    for (i = 0; i < 200 && GH_UiScreen() != UI_DEAD; i++) ghn_tic();
+    Check(GH_UiScreen() == UI_DEAD && !GH_SaveExists(), "death ends the run and deletes its save");
+    // Two blasts at once: the player dies and gains a level in the same turn.
+    Start(MODE_DESCENT, 32);
+    BP()->health = BP()->mo->health = 1;
+    GH_DebugOp(13, 0);
+    GH_GiveXp(500);
+    hp = BP()->health;
+    for (i = 0; i < 200 && GH_UiScreen() != UI_DEAD; i++) ghn_tic();
+    Check(hp <= 0 && GH_UiScreen() == UI_DEAD, "a level gained while dying doesn't undo the death");
+    // An open page for days: the engine's clock must not wrap.
+    Start(MODE_DESCENT, 33);
+    KillAll();
+    for (i = 0; i < 4; i++) { ghn_ms += 40000000; ghn_settle(300); }
+    i = gh_run.turns;
+    PressN("zz");
+    Check(gh_run.turns == i + 2, "turns still work after 44 hours on one page");
+}
+
 int main(int argc, char **argv)
 {
     const char *g = argc > 2 ? argv[2] : "";
@@ -341,6 +498,14 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "save")) Saves();
     if (!*g || !strcmp(g, "monsters")) Monsters();
     if (!*g || !strcmp(g, "levels") || gh_small) Levels();
+    if (!*g || !strcmp(g, "floors")) { Floors(); Descent(); }
+    if (!*g || !strncmp(g, "views", 5))
+    {
+        // views, views2: twelve seeds each. views FROM TO: your own range, every cell.
+        int from = argc > 4 ? atoi(argv[3]) : !strcmp(g, "views2") ? 13 : 1;
+        if (argc > 4) s_step = 1;
+        Views(from, argc > 4 ? atoi(argv[4]) : from + 11);
+    }
     printf("%d ok, %d failed\n", s_ok, s_fail);
     return s_fail != 0;
 }

@@ -305,6 +305,7 @@ static void BuildRows(void)
             break;
         case UI_MODE:
             Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level. Start here.");
+            Row(ROW_DESCENT, "The Descent", "Six new floors every run. Death is final.");
             Row(ROW_BACK, "Back", "");
             break;
         case UI_PAUSE:
@@ -529,8 +530,10 @@ void GH_Drawer(void)
     char buf[80];
 
     Palette();
-    if (gamestate == GS_LEVEL && s_ui != UI_DEAD && s_ui != UI_WON)
+    if (gamestate == GS_LEVEL && s_ui == UI_NONE)
         DrawHud();
+    else if (gamestate == GS_LEVEL)
+        Fill(0, GH_ViewRows(), SCREENWIDTH, GH_ScreenRows() - GH_ViewRows(), 0);
     if (gamestate == GS_DEMOSCREEN && s_ui == UI_NONE)
         GH_UiOpen(UI_TITLE);
     if (s_ui == UI_NONE)
@@ -552,8 +555,8 @@ void GH_Drawer(void)
             break;
         case UI_BAG:
             Panel("Bag", C_GOLD);
-            snprintf(buf, sizeof(buf), "Level %d   Might %d   Aim %d   Toughness %d", gh_run.level,
-                     gh_run.might, gh_run.aim, gh_run.tough);
+            snprintf(buf, sizeof(buf), "HP %d/%d  Level %d  Might %d  Aim %d  Toughness %d",
+                     players[consoleplayer].health, gh_run.maxhp, gh_run.level, gh_run.might, gh_run.aim, gh_run.tough);
             Centre(gh_small ? 28 : 33, buf, C_GREY, 1);
             DrawRows(60, 200, gh_small ? 40 : 46, GH_ScreenRows() - 14);
             break;

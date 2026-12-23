@@ -84,6 +84,7 @@ static int BFace(int dir)
     while (GH_GetFacing() != dir)
     {
         int diff = (dir - GH_GetFacing()) & 3;
+        if (GH_UiScreen() != UI_NONE) return -1; // a screen came up: the caller looks again
         if (ghn_press(diff == 3 ? 'e' : 'q') < 0) return -3;
     }
     return 0;
@@ -107,7 +108,7 @@ static int BStep(int x, int y)
     for (d = 0; d < 4; d++)
         if (ox + bdx[d] == x && oy + bdy[d] == y) break;
     if (d == 4) return -2;
-    if (BFace(d) < 0) return -3;
+    { int f = BFace(d); if (f < 0) return f; }
     if (GH_DoorClosed(x, y))
         return ghn_press(' ') < 0 ? -3 : GH_DoorClosed(x, y) ? -2 : 0;
     if (ghn_press('w') < 0) return -3;
@@ -220,7 +221,7 @@ int BotFloor(int max)
             BWeapon(dist);
             if (weaponinfo[p->readyweapon].ammo != am_noammo || dist == 1)
             {
-                if (BFace(dir) < 0) return -3;
+                { int f = BFace(dir); if (f == -3) return -3; if (f < 0) continue; }
                 if (bot_verbose > 1) printf("  fire at %s dist %d hp %d\n", GH_NameOf(t), dist, t->health);
                 if (ghn_press('f') < 0) return -3;
                 continue;

@@ -95,7 +95,7 @@ $(NATDIR)/gridhollow: $(NATOBJ) platform/native/gh_native.c platform/native/gh_n
 $(NATDIR)/%: tests/%.c tests/bot.c.inc tests/bot.h $(NATOBJ) platform/native/gh_native.c platform/native/gh_native.h
 	$(HOSTCC) $(NATFLAGS) -DGH_NO_MAIN $< $(NATOBJ) platform/native/gh_native.c -lm -o $@
 
-check: $(NATDIR)/check $(WAD)
+check: $(NATDIR)/check $(NATDIR)/play $(WAD)
 	tests/run_checks.sh $(NATDIR) $(WAD)
 .PHONY: check
 

@@ -2,13 +2,18 @@
 # Run the native check groups side by side. Usage: run_checks.sh dir wad
 # Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 DIR="$1"; WAD="$2"; fail=0; pids=""
-for g in rules save levels monsters small; do
+for g in rules save levels monsters small floors views views2; do
   "$DIR/check" "$WAD" $g > "$DIR/check-$g.txt" 2>&1 &
   pids="$pids $g:$!"
 done
+# Whole runs by the test player: fails if one gets stuck or never ends.
+"$DIR/play" "$WAD" 0 1 20 > "$DIR/check-play0.txt" 2>&1 &
+pids="$pids play0:$!"
+"$DIR/play" "$WAD" 1 1 40 > "$DIR/check-play1.txt" 2>&1 &
+pids="$pids play1:$!"
 for p in $pids; do
   g="${p%%:*}"
   if ! wait "${p##*:}"; then fail=1; echo "== $g: FAILED"; else echo "== $g"; fi
-  grep -E "^(ok  |FAIL|[0-9]+ ok)" "$DIR/check-$g.txt" || tail -5 "$DIR/check-$g.txt"
+  grep -E "^(ok  |FAIL|[0-9]+ ok|RESULT|seed)" "$DIR/check-$g.txt" || tail -5 "$DIR/check-$g.txt"
 done
 exit $fail

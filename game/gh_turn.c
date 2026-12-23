@@ -915,6 +915,7 @@ int GH_DebugOp(int op, int arg)
         case 16: return arg < NUM_FX ? gh_run.fx[arg] : 0;
         case 17: return gh_map.c[y][x].solid ? -1 : gh_map.c[y][x].door * 16 + gh_map.c[y][x].feat;
         case 18: return GH_DoorClosed(x, y);
+        case 21: gh_run.depth = arg - 1; GH_NextFloor(); return 1; // straight to a floor
         case 19: GH_SaveNow(); return GH_SaveExists();
         case 20: // give weapon arg with ammo
             p->weaponowned[arg] = true;

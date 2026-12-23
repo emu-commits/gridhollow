@@ -123,8 +123,8 @@ static const gh_monster_t s_monsters[] = {
     { MT_SHADOWS,   "stealth worm",    30, 5, 3,   2, 6,  0, 0,  -1,            10,  40,  50, 0, 58 },
     { MT_SKULL,     "deadflare",       16, 4, 3,   2, 4,  0, 0,  -1,            12,  20,  90, 0, 3006 },
     { MT_HEAD,      "trilobite",       60, 3, 3,   2, 8,  3, 5,  MT_HEADSHOT,    8,  60,  40, 0, 3005 },
-    { MT_BRUISER,   "pain lord",      110, 5, 5,   3, 7,  3, 7,  MT_BRUISERSHOT, 8, 130,  25, 1, 3003 },
-    { MT_CYBORG,    "assault tripod", 200, 4, 5,   3, 8,  3, 6,  MT_ROCKET,      8, 400,  10, 0, 16 },
+    { MT_BRUISER,   "pain lord",       95, 5, 4,   3, 6,  3, 6,  MT_BRUISERSHOT, 8, 130,  25, 1, 3003 },
+    { MT_CYBORG,    "assault tripod", 190, 4, 4,   2, 8,  2, 7,  MT_ROCKET,      8, 400,  10, 0, 16 },
 };
 #define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))
 
@@ -250,7 +250,7 @@ static int MonsterHits(mobj_t *mo, int bonus)
 static int DepthDamage(int d)
 {
     int extra = gh_run.mode == MODE_DESCENT ? gh_run.depth - 1 : 0;
-    return d + d * extra / 10;
+    return d + d * extra * 20 / 100;
 }
 
 static void SayHit(mobj_t *t, int dmg, int crit)
@@ -352,7 +352,7 @@ void GH_GiveXp(int n)
         gh_run.maxhp += 6;
         if (p->health > 0) // a last blast can kill both sides; the dead don't heal
         {
-            p->health += 6 + gh_run.maxhp / 5;
+            p->health += 6 + gh_run.maxhp / 8;
             if (p->health > gh_run.maxhp)
                 p->health = gh_run.maxhp;
             if (p->mo)

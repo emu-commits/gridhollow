@@ -24,6 +24,7 @@ typedef struct
 extern const gh_theme_t gh_themes[];
 
 // Fill gh_map for one floor. The same arguments always give the same floor.
+int GH_GenPickup(int ednum); // something the player picks up
 extern int GH_GenTries; // floors tried for the last one built
 
 void GH_MakeFloor(int mode, int depth, unsigned int seed);

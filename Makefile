@@ -99,5 +99,15 @@ check: $(NATDIR)/check $(NATDIR)/play $(WAD)
 	tests/run_checks.sh $(NATDIR) $(WAD)
 .PHONY: check
 
+# The small-screen binary itself, fed key events and drawing to a 320x170 file.
+check-device: $(NATDIR)/gridhollow $(WAD)
+	python3 tests/device.py $(NATDIR)/gridhollow $(WAD)
+.PHONY: check-device
+
+# Processor time per turn on the small screen (see docs/targets.md).
+cost: $(NATDIR)/cost $(WAD)
+	$(NATDIR)/cost $(WAD)
+.PHONY: cost
+
 native: $(NATDIR)/gridhollow
 .PHONY: native

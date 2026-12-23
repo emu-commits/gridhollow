@@ -41,7 +41,9 @@ jobs:
         run: make -j"$(nproc)"
 
       - name: Native checks (rules, levels, monsters, saves)
-        run: make -j"$(nproc)" check
+        run: |
+          make -j"$(nproc)" check
+          make check-device
 
       - name: Headless smoke test of the web build
         run: make test NODE=node
@@ -55,6 +57,33 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
+  # The same checks on a real ARM machine, and the program for small ARM boards.
+  arm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Freedoom download
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/freedoom1.wad
+            build/FREEDOOM-COPYING.txt
+          key: freedoom-0.13.0-with-licence
+
+      - name: Build and check
+        run: |
+          make -j"$(nproc)" check native
+          make check-device cost
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gridhollow-linux-arm64
+          path: |
+            build/native/gridhollow
+            build/gridhollow.wad
+            docs/small-devices.md
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

@@ -534,7 +534,8 @@ void GH_Drawer(void)
         DrawHud();
     else if (gamestate == GS_LEVEL)
         Fill(0, GH_ViewRows(), SCREENWIDTH, GH_ScreenRows() - GH_ViewRows(), 0);
-    if (gamestate == GS_DEMOSCREEN && s_ui == UI_NONE)
+    // A chosen level loads on the next tic; until then this is not the title.
+    if (gamestate == GS_DEMOSCREEN && s_ui == UI_NONE && gameaction == ga_nothing)
         GH_UiOpen(UI_TITLE);
     if (s_ui == UI_NONE)
         return;

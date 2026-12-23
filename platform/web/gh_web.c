@@ -25,6 +25,10 @@
 
 #include <emscripten.h>
 
+extern unsigned char *I_VideoBuffer; // engine/i_video.c
+extern uint32_t gh_pal32[256];
+extern int gh_direct;
+
 #define KEYQUEUE_SIZE 64
 
 static unsigned short s_key_queue[KEYQUEUE_SIZE];
@@ -142,6 +146,7 @@ unsigned int GH_PlatSeed(void)
 void DG_Init(void)
 {
     int rows;
+    gh_direct = 1; // DG_DrawFrame reads the game's picture itself
     // Small layout: 320x170 with square pixels (page address with ?screen=small).
     gh_small = EM_ASM_INT({ return Module.ghSmall ? 1 : 0; });
     rows = GH_ScreenRows();
@@ -158,15 +163,20 @@ void DG_Init(void)
 
 void DG_DrawFrame(void)
 {
+    // Straight from the game's 8-bit picture; canvas wants bytes R,G,B,A.
     const int n = DOOMGENERIC_RESX * GH_ScreenRows();
-    const uint32_t *src = (const uint32_t *)DG_ScreenBuffer;
+    const unsigned char *src = I_VideoBuffer;
+    uint32_t pal[256];
     int i;
 
-    // doomgeneric gives 0x00RRGGBB; canvas wants bytes R,G,B,A.
+    for (i = 0; i < 256; i++)
+    {
+        uint32_t p = gh_pal32[i];
+        pal[i] = 0xFF000000u | ((p & 0xFFu) << 16) | (p & 0xFF00u) | ((p >> 16) & 0xFFu);
+    }
     for (i = 0; i < n; i++)
     {
-        uint32_t p = src[i];
-        s_rgba[i] = 0xFF000000u | ((p & 0xFFu) << 16) | (p & 0xFF00u) | ((p >> 16) & 0xFFu);
+        s_rgba[i] = pal[src[i]];
     }
 
     EM_ASM({

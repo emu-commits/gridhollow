@@ -478,6 +478,16 @@ static void Descent(void)
     hp = BP()->health;
     for (i = 0; i < 200 && GH_UiScreen() != UI_DEAD; i++) ghn_tic();
     Check(hp <= 0 && GH_UiScreen() == UI_DEAD, "a level gained while dying doesn't undo the death");
+    // Picking a level, with a frame drawn before the level loads: once sent
+    // you back to the title.
+    GH_UiOpen(UI_TITLE);
+    gamestate = GS_DEMOSCREEN;
+    ghn_settle(100);
+    GH_UiKey(1, 13);
+    GH_UiKey(1, 13);
+    GH_Drawer();
+    Check(GH_UiScreen() == UI_NONE, "a picked level starts even if a frame is drawn first");
+    ghn_settle(300);
     // An open page for days: the engine's clock must not wrap.
     Start(MODE_DESCENT, 33);
     KillAll();

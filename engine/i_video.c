@@ -153,55 +153,6 @@ void cmap_to_rgb565(uint16_t * out, uint8_t * in, int in_pixels)
     }
 }
 
-void cmap_to_fb(uint8_t *out, uint8_t *in, int in_pixels)
-{
-    int i, k;
-    struct color c;
-    uint32_t pix;
-
-    for (i = 0; i < in_pixels; i++)
-    {
-        c = colors[*in];  // R:8 G:8 B:8
-
-        if (s_Fb.bits_per_pixel == 16)
-        {
-            // RGB565 packing
-            uint16_t p = ((c.r & 0xF8) << 8) |
-                         ((c.g & 0xFC) << 3) |
-                         (c.b >> 3);
-
-#ifdef SYS_BIG_ENDIAN
-            p = swapeLE16(p); // can't use SHORT() because this needs to stay unsigned
-#endif
-            for (k = 0; k < fb_scaling; k++) {
-                *(uint16_t *)out = p;
-                out += 2;
-            }
-        }
-        else if (s_Fb.bits_per_pixel == 32)
-        {
-            // Assuming RGBA8888
-            pix = (c.r << s_Fb.red.offset) |
-                  (c.g << s_Fb.green.offset) |
-                  (c.b << s_Fb.blue.offset);
-
-#ifdef SYS_BIG_ENDIAN
-            pix = swapLE32(pix);
-#endif
-            for (k = 0; k < fb_scaling; k++) {
-                *(uint32_t *)out = pix;
-                out += 4;
-            }
-        }
-        else {
-            // no clue how to convert this
-            I_Error("No idea how to convert %d bpp pixels", s_Fb.bits_per_pixel);
-        }
-
-        in++;
-    }
-}
-
 void I_InitGraphics (void)
 {
     int i, gfxmodeparm;
@@ -318,55 +269,24 @@ void I_UpdateNoBlit (void)
 // I_FinishUpdate
 //
 
+// Gridhollow: the palette as ready 0x00RRGGBB pixels. A platform that copies
+// I_VideoBuffer to the screen itself sets gh_direct and nothing is converted here.
+uint32_t gh_pal32[256];
+int gh_direct = 0;
+
 void I_FinishUpdate (void)
 {
-    int y;
-    int x_offset, y_offset, x_offset_end;
-    unsigned char *line_in, *line_out;
+    extern int GH_ScreenRows(void);
+    const byte *in = I_VideoBuffer;
+    uint32_t *out = (uint32_t *) DG_ScreenBuffer;
+    int n = SCREENWIDTH * GH_ScreenRows();
 
-    /* Offsets in case FB is bigger than DOOM */
-    /* 600 = s_Fb heigt, 200 screenheight */
-    /* 600 = s_Fb heigt, 200 screenheight */
-    /* 2048 =s_Fb width, 320 screenwidth */
-    y_offset     = (((s_Fb.yres - (SCREENHEIGHT * fb_scaling)) * s_Fb.bits_per_pixel/8)) / 2;
-    x_offset     = (((s_Fb.xres - (SCREENWIDTH  * fb_scaling)) * s_Fb.bits_per_pixel/8)) / 2; // XXX: siglent FB hack: /4 instead of /2, since it seems to handle the resolution in a funny way
-    //x_offset     = 0;
-    x_offset_end = ((s_Fb.xres - (SCREENWIDTH  * fb_scaling)) * s_Fb.bits_per_pixel/8) - x_offset;
-
-    /* DRAW SCREEN */
-    line_in  = (unsigned char *) I_VideoBuffer;
-    line_out = (unsigned char *) DG_ScreenBuffer;
-
-    y = SCREENHEIGHT;
-
-    while (y--)
+    if (!gh_direct)
     {
-        int i;
-        for (i = 0; i < fb_scaling; i++) {
-            line_out += x_offset;
-#ifdef CMAP256
-            if (fb_scaling == 1) {
-                memcpy(line_out, line_in, SCREENWIDTH); /* fb_width is bigger than Doom SCREENWIDTH... */
-            } else {
-                int j;
-
-                for (j = 0; j < SCREENWIDTH; j++) {
-                    int k;
-                    for (k = 0; k < fb_scaling; k++) {
-                        line_out[j * fb_scaling + k] = line_in[j];
-                    }
-                }
-            }
-#else
-            //cmap_to_rgb565((void*)line_out, (void*)line_in, SCREENWIDTH);
-            cmap_to_fb((void*)line_out, (void*)line_in, SCREENWIDTH);
-#endif
-            line_out += (SCREENWIDTH * fb_scaling * (s_Fb.bits_per_pixel/8)) + x_offset_end;
-        }
-        line_in += SCREENWIDTH;
+        while (n--)
+            *out++ = gh_pal32[*in++];
     }
-
-	DG_DrawFrame();
+    DG_DrawFrame();
 }
 
 //
@@ -410,6 +330,7 @@ void I_SetPalette (byte* palette)
         colors[i].r = gammatable[usegamma][*palette++];
         colors[i].g = gammatable[usegamma][*palette++];
         colors[i].b = gammatable[usegamma][*palette++];
+        gh_pal32[i] = (uint32_t) colors[i].r << 16 | (uint32_t) colors[i].g << 8 | colors[i].b;
     }
 
 #ifdef CMAP256

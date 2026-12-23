@@ -33,6 +33,7 @@
 #include "m_menu.h"
 
 #include "r_local.h"
+#include "gh_ui.h" // Gridhollow: view size
 #include "r_sky.h"
 
 
@@ -59,6 +60,7 @@ int			centery;
 fixed_t			centerxfrac;
 fixed_t			centeryfrac;
 fixed_t			projection;
+fixed_t			projectiony; // Gridhollow: up-down scale, larger on square-pixel screens
 
 // just for profiling purposes
 int			framecount;	
@@ -479,7 +481,7 @@ fixed_t R_ScaleFromGlobalAngle (angle_t visangle)
     // both sines are allways positive
     sinea = finesine[anglea>>ANGLETOFINESHIFT];	
     sineb = finesine[angleb>>ANGLETOFINESHIFT];
-    num = FixedMul(projection,sineb)<<detailshift;
+    num = FixedMul(projectiony,sineb)<<detailshift; // Gridhollow: projectiony
     den = FixedMul(rw_distance,sinea);
 
     if (den > num>>16)
@@ -684,6 +686,8 @@ void R_ExecuteSetViewSize (void)
     {
 	scaledviewwidth = setblocks*32;
 	viewheight = (setblocks*168/10)&~7;
+	if (setblocks == 10)
+	    viewheight = GH_ViewRows(); // Gridhollow: 160, or 136 on small screens
     }
     
     detailshift = setdetail;
@@ -694,6 +698,7 @@ void R_ExecuteSetViewSize (void)
     centerxfrac = centerx<<FRACBITS;
     centeryfrac = centery<<FRACBITS;
     projection = centerxfrac;
+    projectiony = gh_small ? projection/5*6 : projection; // Gridhollow
 
     if (!detailshift)
     {
@@ -727,7 +732,7 @@ void R_ExecuteSetViewSize (void)
     {
 	dy = ((i-viewheight/2)<<FRACBITS)+FRACUNIT/2;
 	dy = abs(dy);
-	yslope[i] = FixedDiv ( (viewwidth<<detailshift)/2*FRACUNIT, dy);
+	yslope[i] = FixedDiv ( projectiony<<detailshift, dy); // Gridhollow: projectiony
     }
 	
     for (i=0 ; i<viewwidth ; i++)

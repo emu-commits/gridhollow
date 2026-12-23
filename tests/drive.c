@@ -1,0 +1,61 @@
+// Drive the native build from the command line, for looking at things.
+// Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
+//
+//   drive gridhollow.wad [small] [seed=N] command...
+//     w a s d q e f z i ... enter esc up down   press a key and let the turn finish
+//     +N         run N tics            tap=X,Y      tap a screen row
+//     shot=FILE  write the frame as PPM            op=N,ARG / st=N   test hooks
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "doomgeneric.h"
+#include "gh_native.h"
+#include "gh_rpg.h"
+#include "gh_turn.h"
+#include "gh_ui.h"
+
+static void Shot(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    const uint32_t *p = (uint32_t *)DG_ScreenBuffer;
+    int i, rows = GH_ScreenRows();
+    fprintf(f, "P6 %d %d 255\n", DOOMGENERIC_RESX, rows);
+    for (i = 0; i < DOOMGENERIC_RESX * rows; i++)
+    {
+        unsigned char c[3] = { p[i] >> 16, p[i] >> 8, p[i] };
+        fwrite(c, 1, 3, f);
+    }
+    fclose(f);
+}
+
+int main(int argc, char **argv)
+{
+    int i = 2;
+    for (; i < argc; i++)
+    {
+        if (!strcmp(argv[i], "small")) gh_small = 1;
+        else if (!strncmp(argv[i], "seed=", 5)) ghn_seed = atoi(argv[i] + 5);
+        else break;
+    }
+    ghn_start(argv[1]);
+    ghn_settle(100);
+    for (; i < argc; i++)
+    {
+        const char *c = argv[i];
+        int a = 0, b = 0;
+        if (!strncmp(c, "shot=", 5)) Shot(c + 5);
+        else if (sscanf(c, "op=%d,%d", &a, &b) == 2) { printf("op %d,%d -> %d\n", a, b, GH_DebugOp(a, b)); ghn_settle(300); }
+        else if (sscanf(c, "st=%d", &a) == 1) printf("st %d = %d\n", a, GH_DebugState(a));
+        else if (sscanf(c, "tap=%d,%d", &a, &b) == 2) { GH_UiTap(a, b); ghn_settle(300); }
+        else if (c[0] == '+') { for (a = atoi(c + 1); a > 0; a--) ghn_tic(); }
+        else if (!strcmp(c, "log")) { for (a = 11; a >= 0; a--) if (GH_LogLine(a, &b)) printf("%4d %s\n", b, GH_LogLine(a, NULL)); }
+        else
+        {
+            int k = !strcmp(c, "enter") ? 13 : !strcmp(c, "esc") ? 27 : !strcmp(c, "tab") ? 9
+                  : !strcmp(c, "up") ? 0xad : !strcmp(c, "down") ? 0xaf : c[0];
+            int n = ghn_press(k);
+            if (n < 0) printf("%s: never settled\n", c);
+        }
+    }
+    return 0;
+}

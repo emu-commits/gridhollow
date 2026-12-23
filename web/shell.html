@@ -6,11 +6,14 @@
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Gridhollow">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Gridhollow (prototype)</title>
 <style>
-  :root { color-scheme: dark; --btn: 46px; --side: 144px; }
+  :root { color-scheme: dark; --btn: 46px; --side: 144px; --ar: 1.3333; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #000; color: #ccc;
     font: 14px/1.3 system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
@@ -25,7 +28,7 @@
   /* The stage is a size container; the view inside is the largest 4:3 box that fits. */
   #stage { grid-area: stage; container-type: size; height: min(72vw, 58dvh);
     display: flex; align-items: center; justify-content: center; min-width: 0; }
-  #view { position: relative; width: min(100cqw, 100cqh * 4 / 3); aspect-ratio: 4 / 3; }
+  #view { position: relative; width: min(100cqw, 100cqh * var(--ar)); aspect-ratio: var(--ar); }
   #screen { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
     image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -51,8 +54,8 @@
   .left { grid-area: 2 / 1; } .wait { grid-area: 2 / 2; } .right { grid-area: 2 / 3; }
   .menu { grid-area: 3 / 1; } .down { grid-area: 3 / 2; } .map { grid-area: 3 / 3; }
   .fire { grid-area: 1 / 1 / 3 / 3; } .use { grid-area: 3 / 1; } .arms { grid-area: 3 / 2; }
-  .ok { grid-area: 4 / 1 / 5 / 3; }
-  .menu, .map, .wait, .arms, .ok, .use { font-size: 14px !important; }
+  .bag { grid-area: 4 / 1; } .ok { grid-area: 4 / 2; }
+  .menu, .map, .wait, .arms, .ok, .use, .bag { font-size: 14px !important; }
   footer { font-size: 11px; color: #777; padding: 4px 8px 8px; text-align: center; }
   footer a { color: #999; }
   /* Landscape: pads beside the view, never on top of it. */
@@ -65,6 +68,10 @@
     #rpad { grid-template-rows: repeat(4, var(--btn)); }
     footer { display: none; }
   }
+  /* New version ready */
+  #update { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 6px);
+    z-index: 20; font: inherit; color: #111; background: #c9a227; border: 0; border-radius: 10px; padding: 10px 14px; }
+  #update[hidden] { display: none; }
   /* Weapon picker */
   #arms { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.65);
     display: flex; align-items: center; justify-content: center; }
@@ -114,9 +121,11 @@
     <button class="fire" data-key="163">Fire</button>
     <button class="use" data-key="162">Use</button>
     <button class="arms" id="armsbtn">Weapons</button>
+    <button class="bag" data-key="105">Bag</button>
     <button class="ok" data-key="13">OK</button>
   </div>
 </div>
+<button id="update" hidden>New version ready. Tap to load it.</button>
 <div id="arms" hidden role="dialog" aria-modal="true" aria-labelledby="armstitle">
   <div class="sheet">
     <h2 id="armstitle">Weapons</h2>
@@ -125,7 +134,7 @@
   </div>
 </div>
 <footer>Tap the view: middle top steps forward, middle bottom steps back, the top quarter of each side steps sideways, the rest of each side turns.<br>
-  Keys: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, Z wait, Space use, Ctrl fire, 1-7 or R weapons, Tab map.<br>
+  Keys: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, F or Ctrl fire, Space use, Z wait, I bag, 1-7 or R weapons, M or Tab map, L messages, Esc menu.<br>
   Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
   <a href="https://freedoom.github.io/">Freedoom</a> assets (BSD). Not affiliated with id Software.
   Source: <a href="https://github.com/emu-commits/gridhollow">emu-commits/gridhollow</a></footer>
@@ -138,7 +147,6 @@
     { wp: 7, slot: 1, name: 'Angle grinder', ammo: -1 },
     { wp: 1, slot: 2, name: 'Pistol', ammo: 0 },
     { wp: 2, slot: 3, name: 'Shotgun', ammo: 1 },
-    { wp: 8, slot: 3, name: 'Double-barrel shotgun', ammo: 1, doom2: true },
     { wp: 3, slot: 4, name: 'Minigun', ammo: 0 },
     { wp: 4, slot: 5, name: 'Missile launcher', ammo: 3 },
     { wp: 5, slot: 6, name: 'Polaric energy weapon', ammo: 2 },
@@ -196,9 +204,23 @@
   window.addEventListener('keyup', function (e) {
     var k = doomKey(e); if (k) { e.preventDefault(); send(0, k); }
   });
+  // While one of the game's own screens is open (title, bag, menus), a tap on
+  // the picture picks the row under the finger instead of moving.
+  var viewEl = document.getElementById('view');
+  function tapScreen(e) {
+    if (!ready || !Module._gh_state(40)) return false;
+    var r = viewEl.getBoundingClientRect(), rows = Module.ghSmall ? 170 : 200;
+    Module._gh_tap(Math.floor((e.clientX - r.left) / r.width * 320),
+                   Math.floor((e.clientY - r.top) / r.height * rows));
+    return true;
+  }
   document.querySelectorAll('.pad button[data-key], #zones div').forEach(function (b) {
-    var code = parseInt(b.dataset.key, 10);
-    function down(e) { e.preventDefault(); b.classList.add('on'); send(1, code); }
+    var code = parseInt(b.dataset.key, 10), zone = b.parentNode.id === 'zones';
+    function down(e) {
+      e.preventDefault();
+      if (zone && tapScreen(e)) return;
+      b.classList.add('on'); send(1, code);
+    }
     function up(e) { e.preventDefault(); if (b.classList.contains('on')) { b.classList.remove('on'); send(0, code); } }
     b.addEventListener('pointerdown', down);
     b.addEventListener('pointerup', up);
@@ -268,15 +290,106 @@
       playing: function (ch) { var c = chans[ch]; return !!(c && c.alive); }
     };
   })();
+  // ---- Saves (see platform/web/gh_web.c) ----
+  // Two slots: 0 the run, 1 the settings. Kept in IndexedDB; if the browser
+  // refuses it (some private windows), in localStorage. Both are read before
+  // the game starts. The game writes the run after every turn.
+  var ghStore = (function () {
+    var mem = {}, db = null, busy = {}, next = {};
+    function local(slot, val) {
+      try {
+        if (val === undefined) {
+          var s = localStorage.getItem('gridhollow-' + slot);
+          return s ? Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }) : null;
+        }
+        if (val === null) localStorage.removeItem('gridhollow-' + slot);
+        else {
+          var t = '';
+          for (var i = 0; i < val.length; i += 4096) t += String.fromCharCode.apply(null, val.subarray(i, i + 4096));
+          localStorage.setItem('gridhollow-' + slot, btoa(t));
+        }
+      } catch (e) {}
+      return null;
+    }
+    // One write at a time per slot; only the newest waiting one is kept.
+    function flush(slot) {
+      if (busy[slot] || !(slot in next)) return;
+      var val = next[slot];
+      delete next[slot];
+      if (!db) { local(slot, val); return; }
+      busy[slot] = true;
+      try {
+        var t = db.transaction('saves', 'readwrite'), s = t.objectStore('saves');
+        if (val === null) s.delete(slot); else s.put(val, slot);
+        t.oncomplete = t.onerror = t.onabort = function () { busy[slot] = false; flush(slot); };
+      } catch (e) { busy[slot] = false; db = null; local(slot, val); }
+    }
+    return {
+      load: function (done) {
+        var over = false;
+        function finish() { if (!over) { over = true; done(); } }
+        function fallback() { if (!over) { mem[0] = local(0); mem[1] = local(1); finish(); } }
+        setTimeout(fallback, 3000); // never let a stuck database stop the game
+        try {
+          var q = indexedDB.open('gridhollow', 1);
+          q.onupgradeneeded = function () { q.result.createObjectStore('saves'); };
+          q.onerror = fallback;
+          q.onsuccess = function () {
+            if (over) return;
+            db = q.result;
+            var s = db.transaction('saves').objectStore('saves'), left = 2;
+            [0, 1].forEach(function (slot) {
+              var g = s.get(slot);
+              g.onsuccess = function () { mem[slot] = g.result || null; if (!--left) finish(); };
+              g.onerror = function () { if (!--left) finish(); };
+            });
+          };
+        } catch (e) { fallback(); }
+      },
+      read: function (slot) { return mem[slot] || null; },
+      write: function (slot, data) { mem[slot] = data; next[slot] = data; flush(slot); },
+      remove: function (slot) { mem[slot] = null; next[slot] = null; flush(slot); }
+    };
+  })();
+  var params = new URLSearchParams(location.search);
+  var small = params.get('screen') === 'small';
+  if (small) document.documentElement.style.setProperty('--ar', 320 / 170);
   var statusEl = document.getElementById('status');
   var Module = {
     canvas: document.getElementById('screen'),
     ghAudio: ghAudio,
+    ghStore: ghStore,
+    ghSmall: small,
+    ghSeed: parseInt(params.get('seed'), 10) || 0,
+    preRun: [function () {
+      Module.addRunDependency('saves');
+      ghStore.load(function () { Module.removeRunDependency('saves'); });
+    }],
     print: function (t) { console.log(t); },
     printErr: function (t) { console.warn(t); },
     setStatus: function (t) { statusEl.textContent = t || ''; statusEl.style.display = t ? 'flex' : 'none'; },
     onRuntimeInitialized: function () { ready = true; Module.setStatus(''); }
   };
+  // ---- Offline and home screen (see web/sw.js) ----
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    var updateEl = document.getElementById('update'), wanted = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (wanted) location.reload(); });
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      function offer(w) {
+        if (!navigator.serviceWorker.controller) return; // first visit: nothing to replace
+        function load() { wanted = true; w.postMessage('load'); }
+        // On the title screen just load it; mid-run, ask. The run is saved either way.
+        if (!ready || Module._gh_state(40) === 1) { load(); return; }
+        updateEl.hidden = false;
+        updateEl.onclick = load;
+      }
+      function watch(w) { if (w) w.addEventListener('statechange', function () { if (w.state === 'installed') offer(w); }); }
+      if (reg.waiting) offer(reg.waiting);
+      watch(reg.installing);
+      reg.addEventListener('updatefound', function () { watch(reg.installing); });
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+    }).catch(function () {});
+  }
   window.onerror = function (msg) { statusEl.style.display = 'flex'; statusEl.textContent = 'Error: ' + msg; };
 </script>
 {{{ SCRIPT }}}

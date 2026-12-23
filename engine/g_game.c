@@ -71,6 +71,7 @@
 
 
 #include "g_game.h"
+#include "gh_turn.h" // Gridhollow
 
 
 #define SAVEGAMESIZE	0x2c000
@@ -1006,9 +1007,8 @@ void G_Ticker (void)
     { 
       case GS_LEVEL: 
 	P_Ticker (); 
-	ST_Ticker (); 
 	AM_Ticker (); 
-	HU_Ticker ();            
+	GH_Ticker (); // Gridhollow: replaces ST_Ticker and HU_Ticker
 	break; 
 	 
       case GS_INTERMISSION: 

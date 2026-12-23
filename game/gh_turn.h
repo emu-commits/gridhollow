@@ -17,8 +17,9 @@
 #define GH_TURNING_COSTS_TIME 0 // 0: turning on the spot is free and the world stays paused
 
 // Platform input hook. Call for every key event before the engine sees it.
-// Returns 1 if the turn engine took the event (the engine must not see it).
-int GH_FilterKey(int pressed, int doomkey);
+// Returns 1 if the game took the event (the engine must not see it). May change
+// the key to the one the engine knows it by.
+int GH_FilterKey(int pressed, int *doomkey);
 
 // Engine hook, called from P_Ticker each tic in a level. Returns nonzero if
 // the world (player, monsters, projectiles, doors) should advance this tic.
@@ -27,6 +28,14 @@ int GH_TurnTic(void);
 // Switch to weapon wp (weapontype_t) if the player owns it; takes one turn.
 // Returns 1 if the switch was queued.
 int GH_SelectWeapon(int wp);
+
+void GH_Ticker(void);            // engine hook: every tic in a level, after the world
+void GH_LevelComing(void);       // a level is about to load; the old body is gone
+void GH_QueueItem(int item);     // use a bag item as the next action
+int GH_BetweenTurns(void);       // the world is at rest and may be saved
+int GH_GetFacing(void);
+void GH_Resume(int facing);      // gh_save.c has put a saved world back
+int GH_Blink(void);              // jump the player to a random far cell
 
 // Platform hook: nonzero when nothing will change until the next key event,
 // so the platform can stop running tics and stop drawing.

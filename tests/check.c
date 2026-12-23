@@ -1,0 +1,346 @@
+// Native checks: levels, rules, monsters, screens and saves. Runs the real
+// engine on a clock that jumps, so the whole set takes seconds.
+// Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
+//   check gridhollow.wad [group]      groups: rules save levels monsters small
+#include <stdarg.h>
+#include <stdio.h>
+#include "bot.c.inc"
+#include "gh_gen.h"
+#include "gh_save.h"
+#include "i_video.h"
+#include "r_main.h"
+#include "tables.h"
+
+static int s_fail, s_ok;
+static void Check(int ok, const char *fmt, ...)
+{
+    char b[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(b, sizeof(b), fmt, ap);
+    va_end(ap);
+    printf("%s %s\n", ok ? "ok  " : "FAIL", b);
+    if (ok) s_ok++; else s_fail++;
+}
+
+static void Start(int mode, int seed)
+{
+    GH_UiOpen(UI_NONE);
+    GH_NewRun(mode, seed);
+    ghn_settle(300);
+}
+
+static int PressN(const char *keys)
+{
+    int r = 0;
+    for (; *keys; keys++)
+        if (ghn_press(*keys) < 0) r = -1;
+    return r;
+}
+
+static int Go(int x, int y) { return GH_DebugOp(14, x * 100 + y); }
+
+static void KillAll(void)
+{
+    thinker_t *th;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        mobj_t *mo = (mobj_t *)th;
+        if (th->function.acp1 == (actionf_p1)P_MobjThinker && GH_MonsterInfo(mo->type) && mo->health > 0)
+            P_RemoveMobj(mo);
+    }
+    ghn_settle(300);
+}
+
+// ---------------------------------------------------------------------------
+
+// Every cell's centre must land in a sector with that cell's heights, and no
+// view may leave a pixel undrawn.
+static int BadCells(void)
+{
+    int x, y, bad = 0;
+    for (y = 0; y < gh_map.h; y++)
+        for (x = 0; x < gh_map.w; x++)
+        {
+            const gh_cell_t *c = &gh_map.c[y][x];
+            static const int off[9][2] = { {32,32}, {4,4}, {60,4}, {4,60}, {60,60}, {32,4}, {32,60}, {4,32}, {60,32} };
+            int k;
+            if (c->solid) continue;
+            for (k = 0; k < 9; k++)
+            {
+                sector_t *s = R_PointInSubsector((x * 64 + off[k][0]) << FRACBITS, (y * 64 + off[k][1]) << FRACBITS)->sector;
+                if (s->floorheight >> FRACBITS != c->floor) { bad++; break; }
+                if (!c->door && s->ceilingheight >> FRACBITS != c->ceil) { bad++; break; }
+            }
+        }
+    return bad;
+}
+
+static int Undrawn(int step)
+{
+    int x, y, f, holes = 0, n = 0;
+    player_t *p = BP();
+    fixed_t ox = p->mo->x, oy = p->mo->y, oz = p->mo->z;
+    int rows = GH_ViewRows();
+    for (y = 1; y < gh_map.h - 1; y++)
+        for (x = 1; x < gh_map.w - 1; x++)
+        {
+            if (gh_map.c[y][x].solid || gh_map.c[y][x].door || (n++ % step)) continue;
+            GH_Place(p->mo, GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1));
+            p->mo->z = p->mo->floorz;
+            p->viewz = p->mo->z + 41 * FRACUNIT;
+            for (f = 0; f < 4; f++)
+            {
+                int i, h = 0;
+                p->mo->angle = (angle_t)f << 30;
+                memset(I_VideoBuffer, 251, 320 * rows); // a pink no texture uses
+                R_RenderPlayerView(p);
+                for (i = 0; i < 320 * rows; i++) h += I_VideoBuffer[i] == 251;
+                if (h) holes++;
+            }
+        }
+    GH_Place(p->mo, ox, oy);
+    p->mo->z = oz;
+    P_CalcHeight(p);
+    return holes;
+}
+
+static void Levels(void)
+{
+    Start(MODE_GATEHOUSE, 7);
+    Check(BadCells() == 0, "gatehouse: every cell sits in the right sector (%d lines, %d sectors, %d nodes)",
+          GH_LumpCounts(0), GH_LumpCounts(1), GH_LumpCounts(4));
+    Check(Undrawn(3) == 0, "gatehouse: no view leaves an undrawn pixel");
+    BMap(1);
+    Check(b_dist[gh_map.exity][gh_map.exitx] < 0, "gatehouse: the way down is locked away without the key");
+    BP()->cards[it_bluecard] = true;
+    BMap(0);
+    Check(b_dist[gh_map.exity][gh_map.exitx] > 20, "gatehouse: with the key it is %d steps away", b_dist[gh_map.exity][gh_map.exitx]);
+    BP()->cards[it_bluecard] = false;
+    KillAll();
+    Go(17, 14); GH_DebugOp(15, 0);
+    PressN(" ");
+    Check(GH_DoorClosed(18, 14), "the blue door stays shut without the key: \"%s\"", GH_LogLine(0, NULL));
+    BP()->cards[it_bluecard] = true;
+    PressN(" ");
+    Check(!GH_DoorClosed(18, 14), "and opens with it");
+    PressN("ww");
+    Check(BX() == 19 && BY() == 14, "the player walks through");
+    Go(gh_map.exitx, gh_map.exity - 1); GH_DebugOp(15, 1);
+    PressN("w");
+    Check(GH_UiScreen() == UI_WON && gh_run.over == 2, "stepping on the red pad wins");
+    Check(!GH_SaveExists(), "a finished run leaves no save");
+}
+
+static void Rules(void)
+{
+    int i, n, hits = 0, turns, hp;
+    mobj_t *t = NULL;
+    thinker_t *th;
+
+    Start(MODE_GATEHOUSE, 11);
+    Check(BP()->health == 80 && gh_run.level == 1 && BP()->ammo[am_clip] == 40, "a new run starts at level 1 with 80 health and 40 bullets");
+    turns = gh_run.turns;
+    PressN("qe");
+    Check(gh_run.turns == turns, "turning costs no turn");
+    PressN("w");
+    Check(gh_run.turns == turns + 1, "a step costs one turn");
+    KillAll();
+    GH_DebugOp(1, 2);
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->function.acp1 == (actionf_p1)P_MobjThinker && ((mobj_t *)th)->type == MT_TROOP && ((mobj_t *)th)->health > 0) t = (mobj_t *)th;
+    n = GH_HitChance(t);
+    Check(n > 40 && n < 90, "chance to hit a serpentipede with the pistol is %d%%", n);
+    gh_run.aim += 3;
+    Check(GH_HitChance(t) > n, "more aim, better chance (%d%%)", GH_HitChance(t));
+    gh_run.aim -= 3;
+    for (i = 0; i < 20000; i++) hits += GH_Dice(2, 6);
+    Check(hits > 20000 * 6.9 && hits < 20000 * 7.1, "2d6 averages %.2f", hits / 20000.0);
+
+    GH_GiveXp(GH_XpFor(1));
+    PressN("z");
+    Check(gh_run.level == 2 && GH_UiScreen() == UI_STAT, "enough XP raises the level and opens the pick");
+    turns = gh_run.turns;
+    PressN("s");
+    ghn_press(13);
+    Check(gh_run.aim == 4 && gh_run.points == 0 && GH_UiScreen() == UI_NONE && gh_run.turns == turns, "picking the second row raises aim");
+
+    KillAll();
+    hp = BP()->health = BP()->mo->health = 30;
+    gh_run.bag[IT_MEDKIT] = 1;
+    PressN("i");
+    Check(GH_UiScreen() == UI_BAG && GH_UiRows() == 2, "the bag lists the medkit");
+    turns = gh_run.turns;
+    ghn_press(13);
+    Check(BP()->health >= hp + 40 && gh_run.bag[IT_MEDKIT] == 0 && gh_run.turns == turns + 1, "using it heals %d and takes a turn", BP()->health - hp);
+    gh_run.bag[IT_STIM] = 1;
+    BP()->health = BP()->mo->health = gh_run.maxhp;
+    PressN("i"); ghn_press(13);
+    Check(gh_run.bag[IT_STIM] == 1, "a stimpack isn't wasted at full health");
+
+    GH_DebugOp(1, 1); GH_DebugOp(5, 42);
+    gh_run.bag[IT_FROST] = 1;
+    PressN("i"); ghn_press('s'); ghn_press(13);
+    n = GH_DebugState(23);
+    PressN("zz");
+    Check(GH_DebugState(23) == n, "frost holds a monster in sight still");
+    KillAll();
+    gh_run.bag[IT_BLINK] = 1;
+    { int x = BX(), y = BY(); GH_QueueItem(IT_BLINK); ghn_settle(300);
+      Check(abs(BX() - x) + abs(BY() - y) >= 4 && !gh_map.c[BY()][BX()].solid, "blink jumps from %d,%d to %d,%d", x, y, BX(), BY()); }
+    Check(P_CheckPosition(BP()->mo, BP()->mo->x, BP()->mo->y), "and lands somewhere with room");
+
+    // Armor soaks part of a hit; a ward halves it.
+    { int plain = 0, armor = 0;
+      for (i = 0; i < 400; i++) { int h; BP()->health = BP()->mo->health = 500; BP()->armortype = 0; BP()->armorpoints = 0; h = 500;
+        GH_DebugOp(1, 0); P_DamageMobj(BP()->mo, NULL, NULL, 12); plain += h - BP()->health;
+        BP()->health = BP()->mo->health = 500; BP()->armortype = 2; BP()->armorpoints = 100;
+        P_DamageMobj(BP()->mo, NULL, NULL, 12); armor += 500 - BP()->health; KillAll(); if (i == 20) break; }
+      Check(armor < plain * 7 / 10, "red armor takes about half of a hit (%d against %d)", armor, plain); }
+    Start(MODE_GATEHOUSE, 11);
+    GH_DebugOp(13, 0);
+    ghn_settle(400);
+    Check(GH_UiScreen() == UI_DEAD && gh_run.over == 1, "at zero health the death screen opens");
+    Check(!GH_SaveExists(), "and the save is gone");
+    ghn_press(13);
+    Check(GH_DebugState(0) && BP()->health == 80 && gh_run.turns == 0, "Play again starts a fresh run (%d, %d health, %d turns)", GH_DebugState(0), BP()->health, gh_run.turns);
+    PressN("`");
+    Check(GH_UiScreen() == UI_PAUSE, "Esc or ` pauses");
+    for (i = 0; i < 6; i++) PressN("s");
+    ghn_press(13);
+    Check(GH_UiScreen() == UI_TITLE && GH_SaveExists(), "Save and leave goes to the title (\"%s\")", GH_SaveSummary());
+}
+
+static void Saves(void)
+{
+    // Play some turns, save, note where a fixed set of moves leads; load the
+    // save, make the same moves, and compare the whole world.
+    static const char moves[] = "wwfzwfqwwfewwfzffwwqwwzzf";
+    static unsigned char copy[512 * 1024];
+    int kept;
+    int seed, same = 0, tried = 0, exact = 0, i;
+    for (seed = 1; seed <= 12; seed++)
+    {
+        unsigned int before, after1, after2, back;
+        Start(seed & 1 ? MODE_GATEHOUSE : MODE_DESCENT, seed * 77);
+        gh_run.maxhp = 400;
+        BP()->health = BP()->mo->health = 400;
+        BP()->ammo[am_clip] = 150;
+        BotFloor(20 + seed * 9);
+        if (gh_run.over || GH_UiScreen() != UI_NONE || !GH_BetweenTurns()) continue;
+        tried++;
+        GH_SaveNow();
+        before = GH_WorldHash();
+        kept = GH_PlatRead(0, copy, sizeof(copy)); // playing on overwrites the slot
+        PressN(moves);
+        after1 = GH_WorldHash();
+        GH_PlatWrite(0, copy, kept);
+        GH_SaveExists();
+        GH_UiOpen(UI_TITLE);
+        gamestate = GS_DEMOSCREEN;
+        ghn_settle(100);
+        ghn_press(13); // Continue
+        back = GH_WorldHash();
+        exact += back == before;
+        PressN(moves);
+        after2 = GH_WorldHash();
+        same += after1 == after2;
+    }
+    Check(tried >= 8 && exact == tried, "%d of %d saves come back exactly as they were", exact, tried);
+    Check(same == tried, "%d of %d replay the next %d moves identically", same, tried, (int)strlen(moves));
+    i = ghn_writes;
+    Start(MODE_GATEHOUSE, 5);
+    KillAll();
+    i = ghn_writes;
+    PressN("zzz");
+    Check(ghn_writes == i + 3, "the run is saved after every turn");
+    {
+        // A damaged save must not break the title screen.
+        unsigned char junk[4000];
+        int k;
+        GH_PlatRead(0, junk, sizeof(junk));
+        for (k = 8; k < 200; k++) junk[k] ^= 0x5a;
+        GH_PlatWrite(0, junk, sizeof(junk));
+        Check(GH_SaveLoad() == 0 && !GH_SaveExists(), "a damaged save is dropped, not loaded");
+    }
+}
+
+static void Monsters(void)
+{
+    int i, opened = 0, ok = 1, d;
+    // Behind a plain door: a zombie opens it, a worm can't.
+    Start(MODE_GATEHOUSE, 21);
+    KillAll();
+    Go(5, 5);
+    BP()->health = BP()->mo->health = 5000; gh_run.maxhp = 5000;
+    {
+        extern mobj_t *P_SpawnMobj(fixed_t, fixed_t, fixed_t, mobjtype_t);
+        mobj_t *z = P_SpawnMobj(GH_CellCentreOf(12, 0), GH_CellCentreOf(5, 1), ONFLOORZ, MT_SERGEANT);
+        z->target = BP()->mo; z->gh.lastx = 5; z->gh.lasty = 5;
+        P_SetMobjState(z, z->info->seestate);
+        for (i = 0; i < 8; i++) { z->gh.lost = 0; PressN("z"); }
+        Check(GH_DoorClosed(9, 4) && GH_CellOf(z->x, 0) > 9, "a flesh worm can't open the door");
+        P_RemoveMobj(z);
+        z = P_SpawnMobj(GH_CellCentreOf(12, 0), GH_CellCentreOf(5, 1), ONFLOORZ, MT_POSSESSED);
+        z->target = BP()->mo; z->gh.lastx = 5; z->gh.lasty = 5;
+        P_SetMobjState(z, z->info->seestate);
+        for (i = 0; i < 8 && !opened; i++) { z->gh.lost = 0; PressN("z"); opened = !GH_DoorClosed(9, 4); }
+        Check(opened, "a zombie opens it on turn %d", i);
+        for (i = 0; i < 6; i++) PressN("z");
+        Check(GH_CellOf(z->x, 0) <= 9 || z->gh.attacks > 0, "and comes through or shoots");
+    }
+    // Losing sight of the player: goes to the last place, then gives up.
+    Start(MODE_GATEHOUSE, 22);
+    KillAll();
+    {
+        mobj_t *z;
+        Go(5, 5);
+        z = P_SpawnMobj(GH_CellCentreOf(5, 0), GH_CellCentreOf(8, 1), ONFLOORZ, MT_SERGEANT);
+        z->target = BP()->mo; z->gh.lastx = 5; z->gh.lasty = 7; z->gh.lost = 3;
+        P_SetMobjState(z, z->info->seestate);
+        Go(22, 3);
+        for (i = 0; i < 40 && z->target; i++) PressN("z");
+        Check(z->target == NULL && i >= 8, "a monster that lost the player sleeps again after %d turns", i);
+    }
+    // Many fights: nobody attacks off a row or column, and cells hold one each.
+    for (d = 0; d < 6 && ok; d++)
+    {
+        Start(MODE_GATEHOUSE, 30 + d);
+        BP()->health = BP()->mo->health = 9000; gh_run.maxhp = 9000;
+        for (i = 0; i < 5; i++) GH_DebugOp(1, 1 + i % 4);
+        for (i = 0; i < 25 && ok; i++)
+        {
+            thinker_t *a, *b;
+            PressN("z");
+            for (a = thinkercap.next; a != &thinkercap; a = a->next)
+            {
+                mobj_t *m = (mobj_t *)a;
+                if (a->function.acp1 != (actionf_p1)P_MobjThinker || !GH_MonsterInfo(m->type) || m->health <= 0) continue;
+                if (GH_CellOf(m->x, 0) == BX() && GH_CellOf(m->y, 1) == BY()) ok = 0;
+                for (b = a->next; b != &thinkercap; b = b->next)
+                {
+                    mobj_t *n = (mobj_t *)b;
+                    if (b->function.acp1 != (actionf_p1)P_MobjThinker || !GH_MonsterInfo(n->type) || n->health <= 0) continue;
+                    if (GH_CellOf(m->x, 0) == GH_CellOf(n->x, 0) && GH_CellOf(m->y, 1) == GH_CellOf(n->y, 1)) ok = 0;
+                }
+            }
+        }
+    }
+    Check(ok, "crowds: never two creatures in one cell");
+    Check(GH_DebugState(31) == 0, "no attack started off a row or column (%d)", GH_DebugState(31));
+}
+
+int main(int argc, char **argv)
+{
+    const char *g = argc > 2 ? argv[2] : "";
+    if (!strcmp(g, "small")) gh_small = 1;
+    ghn_seed = 100;
+    ghn_start(argv[1]);
+    ghn_settle(100);
+    if (!*g || !strcmp(g, "rules")) Rules();
+    if (!*g || !strcmp(g, "save")) Saves();
+    if (!*g || !strcmp(g, "monsters")) Monsters();
+    if (!*g || !strcmp(g, "levels") || gh_small) Levels();
+    printf("%d ok, %d failed\n", s_ok, s_fail);
+    return s_fail != 0;
+}

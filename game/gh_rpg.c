@@ -1,0 +1,897 @@
+// Gridhollow RPG rules: stats, dice, XP, items, effects and the message log.
+//
+// Copyright (C) 2026 Gridhollow contributors.
+//
+// This program is free software; you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the Free
+// Software Foundation; either version 2 of the License, or (at your option)
+// any later version. See LICENSE.
+//
+// How it works
+// - Doom's weapon and monster animations still play. The state table's attack
+//   functions are swapped for the ones here, which roll to hit and roll damage
+//   with our own dice, then call P_DamageMobj so pain and death still work.
+// - Every hit passes GH_OnDamage (called first thing in P_DamageMobj): it rolls
+//   projectile hits, scales explosions, applies armor and effects, and writes
+//   the message log.
+// - Pickups that go in the bag, and healing, pass GH_TouchItem.
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "gh_rpg.h"
+#include "gh_level.h"
+#include "gh_monster.h"
+#include "gh_turn.h"
+
+#include "doomdef.h"
+#include "doomstat.h"
+#include "gh_engine.h"
+#include "d_items.h"
+#include "d_player.h"
+#include "g_game.h"
+#include "info.h"
+#include "m_random.h"
+#include "p_local.h"
+#include "r_state.h"
+#include "s_sound.h"
+#include "sounds.h"
+#include "tables.h"
+
+gh_run_t gh_run;
+int gh_shot_done;
+
+// ---------------------------------------------------------------------------
+// Dice
+
+static unsigned int s_rng = 1;
+
+void GH_SeedRand(unsigned int seed) { s_rng = seed ? seed : 0x9E3779B9u; }
+unsigned int GH_RandState(void) { return s_rng; }
+
+unsigned int GH_Rand(void)
+{
+    // xorshift32
+    s_rng ^= s_rng << 13;
+    s_rng ^= s_rng >> 17;
+    s_rng ^= s_rng << 5;
+    return s_rng;
+}
+
+int GH_Rnd(int n) { return n > 0 ? (int)((GH_Rand() >> 8) % (unsigned)n) : 0; }
+
+int GH_Dice(int count, int sides)
+{
+    int t = 0;
+    while (count-- > 0)
+        t += 1 + GH_Rnd(sides);
+    return t;
+}
+
+// ---------------------------------------------------------------------------
+// Message log
+
+#define LOG_LINES 48
+#define LOG_WIDTH 80
+static char s_log[LOG_LINES][LOG_WIDTH];
+static int s_logturn[LOG_LINES];
+static int s_logn = 0;
+
+void GH_LogClear(void) { s_logn = 0; }
+int GH_LogCount(void) { return s_logn < LOG_LINES ? s_logn : LOG_LINES; }
+
+void GH_LogRestore(const char *line, int turn)
+{
+    snprintf(s_log[s_logn % LOG_LINES], LOG_WIDTH, "%s", line);
+    s_logturn[s_logn % LOG_LINES] = turn;
+    s_logn++;
+}
+
+void GH_Log(const char *fmt, ...)
+{
+    char line[LOG_WIDTH];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    if (line[0] >= 'a' && line[0] <= 'z')
+        line[0] -= 32;
+    GH_LogRestore(line, gh_run.turns);
+}
+
+const char *GH_LogLine(int back, int *turn)
+{
+    int i = s_logn - 1 - back;
+    if (back < 0 || i < 0 || back >= LOG_LINES)
+        return NULL;
+    if (turn)
+        *turn = s_logturn[i % LOG_LINES];
+    return s_log[i % LOG_LINES];
+}
+
+// ---------------------------------------------------------------------------
+// Tables
+
+// Names follow Freedoom's own monsters, since that is the art we show.
+static const gh_monster_t s_monsters[] = {
+    // type         name               hp def atk  melee  ranged missile        spd  xp pain door ednum
+    { MT_POSSESSED, "zombie",          14, 1, 1,   1, 4,  1, 6,  -1,             8,  10,  70, 1, 3004 },
+    { MT_SHOTGUY,   "shotgunner",      20, 2, 1,   1, 4,  2, 5,  -1,             8,  20,  60, 1, 9 },
+    { MT_TROOP,     "serpentipede",    26, 3, 2,   1, 8,  2, 5,  MT_TROOPSHOT,   8,  25,  50, 1, 3001 },
+    { MT_SERGEANT,  "flesh worm",      34, 2, 3,   2, 6,  0, 0,  -1,            10,  30,  50, 0, 3002 },
+    { MT_SHADOWS,   "stealth worm",    30, 5, 3,   2, 6,  0, 0,  -1,            10,  40,  50, 0, 58 },
+    { MT_SKULL,     "deadflare",       16, 4, 3,   2, 4,  0, 0,  -1,            12,  20,  90, 0, 3006 },
+    { MT_HEAD,      "trilobite",       60, 3, 3,   2, 8,  3, 5,  MT_HEADSHOT,    8,  60,  40, 0, 3005 },
+    { MT_BRUISER,   "pain lord",      110, 5, 5,   3, 7,  3, 7,  MT_BRUISERSHOT, 8, 130,  25, 1, 3003 },
+    { MT_CYBORG,    "assault tripod", 200, 4, 5,   3, 8,  3, 6,  MT_ROCKET,      8, 400,  10, 0, 16 },
+};
+#define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))
+
+const gh_monster_t *GH_MonsterInfo(int type)
+{
+    int i;
+    for (i = 0; i < NUM_MONSTERS; i++)
+        if (s_monsters[i].type == type)
+            return &s_monsters[i];
+    return NULL;
+}
+
+const char *GH_NameOf(mobj_t *mo)
+{
+    const gh_monster_t *m;
+    if (mo == NULL)
+        return "something";
+    if (mo->player)
+        return "you";
+    if (mo->type == MT_BARREL)
+        return "barrel";
+    m = GH_MonsterInfo(mo->type);
+    return m ? m->name : "creature";
+}
+
+typedef struct
+{
+    const char *name;
+    int dice, sides;
+    int hit;        // to-hit bonus, percent
+    int falloff;    // percent lost per cell beyond the third
+    int melee;
+} gh_weapon_t;
+
+// By weapontype_t.
+static const gh_weapon_t s_weapons[9] = {
+    { "fists",            1, 4, 10, 0, 1 },
+    { "pistol",           2, 4, 5, 2, 0 },
+    { "shotgun",          3, 6, 10, 6, 0 },
+    { "minigun",          2, 4, -5, 3, 0 },   // two rounds a turn, each rolled
+    { "missile launcher", 5, 8, 0, 0, 0 },
+    { "polaric weapon",   4, 6, 5, 1, 0 },
+    { "SKAG 1337",        8, 8, 20, 0, 0 },
+    { "angle grinder",    2, 6, 5, 0, 1 },
+    { "double shotgun",   5, 6, 10, 8, 0 },
+};
+
+const char *GH_WeaponName(int wp) { return wp >= 0 && wp < 9 ? s_weapons[wp].name : "weapon"; }
+
+static const struct { const char *name, *help; } s_items[NUM_IT] = {
+    { "stimpack",      "Heals 15 to 25 health." },
+    { "medkit",        "Heals 40 to 60 health." },
+    { "rage serum",    "Might +4 and faster fists, 20 turns." },
+    { "blur sphere",   "Monsters miss you far more, 20 turns." },
+    { "ward sphere",   "Halves all damage, 15 turns." },
+    { "hazard suit",   "Slime and lava can't hurt you, 60 turns." },
+    { "sight visor",   "Aim +25% and see in the dark, 30 turns." },
+    { "floor map",     "Shows this whole floor on the map." },
+    { "fire skull",    "Burns every monster you can see." },
+    { "frost skull",   "Freezes monsters you can see, 4 turns." },
+    { "blink skull",   "Jumps you to a far, empty spot." },
+};
+
+const char *GH_ItemName(int it) { return s_items[it].name; }
+const char *GH_ItemHelp(int it) { return s_items[it].help; }
+
+int GH_XpFor(int level) { return 30 + 25 * level + 5 * level * level; }
+
+// ---------------------------------------------------------------------------
+// Rolls
+
+static player_t *Pl(void) { return &players[consoleplayer]; }
+
+static int CellDist(mobj_t *a, mobj_t *b)
+{
+    int dx = GH_CellOf(a->x, 0) - GH_CellOf(b->x, 0);
+    int dy = GH_CellOf(a->y, 1) - GH_CellOf(b->y, 1);
+    return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+}
+
+static int Clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+int GH_HitChance(mobj_t *t)
+{
+    player_t *p = Pl();
+    const gh_weapon_t *w = &s_weapons[p->readyweapon];
+    const gh_monster_t *m = GH_MonsterInfo(t->type);
+    int might = gh_run.might + (gh_run.fx[FX_RAGE] > 0 ? 4 : 0);
+    int c = 60 + 5 * (w->melee ? might : gh_run.aim) + w->hit + 5 * gh_run.mod[p->readyweapon];
+    int d = CellDist(p->mo, t);
+    if (m)
+        c -= 5 * m->def;
+    if (d > 3)
+        c -= w->falloff * (d - 3);
+    if (gh_run.fx[FX_SIGHT] > 0 && !w->melee)
+        c += 25;
+    if (t->target == NULL)
+        c += 15; // unaware
+    return Clamp(c, 10, 97);
+}
+
+static int PlayerDamage(int wp, int *crit)
+{
+    const gh_weapon_t *w = &s_weapons[wp];
+    int might = gh_run.might + (gh_run.fx[FX_RAGE] > 0 ? 4 : 0);
+    int d = GH_Dice(w->dice, w->sides) + (w->melee ? might : gh_run.aim / 2) + gh_run.mod[wp];
+    if (w->melee && gh_run.fx[FX_RAGE] > 0)
+        d += GH_Dice(1, 8);
+    *crit = GH_Rnd(100) < 5 + gh_run.aim;
+    return *crit ? d * 2 : d;
+}
+
+static int MonsterHits(mobj_t *mo, int bonus)
+{
+    const gh_monster_t *m = GH_MonsterInfo(mo->type);
+    int c = 60 + 5 * (m ? m->atk : 1) + bonus - 2 * gh_run.tough;
+    if (gh_run.fx[FX_BLUR] > 0)
+        c -= 35;
+    return GH_Rnd(100) < Clamp(c, 5, 95);
+}
+
+// Deeper floors hit harder.
+static int DepthDamage(int d)
+{
+    int extra = gh_run.mode == MODE_DESCENT ? gh_run.depth - 1 : 0;
+    return d + d * extra / 10;
+}
+
+static void SayHit(mobj_t *t, int dmg, int crit)
+{
+    int left = t->health - dmg;
+    if (left > 0)
+        GH_Log("%s %s for %d%s", crit ? "You hit hard! The" : "You hit the", GH_NameOf(t), dmg,
+               crit ? "." : left * 4 <= t->info->spawnhealth ? ". It is badly hurt." : ".");
+}
+
+static int s_raw; // damage already final: hazard floors
+
+int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
+{
+    player_t *p = t->player;
+    const gh_monster_t *src = source && !source->player ? GH_MonsterInfo(source->type) : NULL;
+    int blast = inflictor && inflictor != source && !(inflictor->flags & MF_MISSILE);
+    int missile = inflictor && inflictor != source && (inflictor->flags & MF_MISSILE);
+
+    if (damage >= 1000 || s_raw)
+        return damage; // telefrag, tests
+    if (blast)
+    {
+        // Rocket or barrel explosion; Doom gives 128 at the centre.
+        damage = damage * (p ? 14 : 34) / 128;
+        if (damage <= 0)
+            return 0;
+        damage = 1 + GH_Dice(1, damage) + damage / 2;
+        if (!p)
+            GH_Log("The blast hits the %s for %d.", GH_NameOf(t), damage);
+    }
+    else if (missile && source && source->player)
+    {
+        // The player's rockets and plasma: the shot flew true, so only armor
+        // of scales can save it.
+        int crit;
+        int wp = inflictor->type == MT_ROCKET ? wp_missile
+               : inflictor->type == MT_PLASMA ? wp_plasma : wp_bfg;
+        if (t->type != MT_BARREL && GH_Rnd(100) >= GH_HitChance(t) + 15)
+        {
+            GH_Log("Your shot glances off the %s.", GH_NameOf(t));
+            return 0;
+        }
+        damage = PlayerDamage(wp, &crit);
+        SayHit(t, damage, crit);
+    }
+    else if (missile && src)
+    {
+        if (p && !MonsterHits(source, 15))
+        {
+            GH_Log("The %s's shot grazes past you.", src->name);
+            return 0;
+        }
+        damage = DepthDamage(GH_Dice(src->rdice, src->rsides));
+    }
+
+    if (p)
+    {
+        int saved = 0;
+        if (gh_run.fx[FX_WARD] > 0)
+            damage = (damage + 1) / 2;
+        damage -= gh_run.tough / 3;
+        if (damage < 1)
+            damage = 1;
+        if (p->armortype)
+        {
+            saved = p->armortype == 1 ? (damage + 1) / 3 : (damage + 1) / 2;
+            if (saved >= p->armorpoints)
+            {
+                saved = p->armorpoints;
+                p->armortype = 0;
+                GH_Log("Your armor falls apart.");
+            }
+            p->armorpoints -= saved;
+            damage -= saved;
+        }
+        if (blast)
+            GH_Log("The blast hits you for %d.", damage);
+        else if (src)
+            GH_Log("The %s hits you for %d.", src->name, damage);
+        if (damage >= p->health)
+            snprintf(gh_run.killer, sizeof(gh_run.killer), "%s",
+                     blast && !src ? "an explosion" : src ? src->name : "the floor");
+    }
+    return damage;
+}
+
+void GH_GiveXp(int n)
+{
+    gh_run.xp += n;
+    while (gh_run.xp >= GH_XpFor(gh_run.level))
+    {
+        player_t *p = Pl();
+        gh_run.xp -= GH_XpFor(gh_run.level);
+        gh_run.level++;
+        gh_run.points++;
+        gh_run.maxhp += 6;
+        p->health += 6 + gh_run.maxhp / 5;
+        if (p->health > gh_run.maxhp)
+            p->health = gh_run.maxhp;
+        if (p->mo)
+            p->mo->health = p->health;
+        GH_Log("You are now level %d.", gh_run.level);
+        S_StartSound(NULL, sfx_getpow);
+    }
+}
+
+void GH_OnKill(mobj_t *source, mobj_t *target)
+{
+    const gh_monster_t *m = GH_MonsterInfo(target->type);
+    (void)source;
+    if (target->player)
+        return;
+    // Doom clears this partway through the fall; with the world paused the
+    // body would block the cell until some turns had passed.
+    target->flags &= ~MF_SOLID;
+    if (target->type == MT_BARREL)
+    {
+        GH_Log("The barrel blows up.");
+        return;
+    }
+    if (m == NULL)
+        return;
+    gh_run.kills++;
+    GH_Log("The %s dies. +%d XP", m->name, m->xp);
+    GH_GiveXp(m->xp);
+    // Now and then a monster was carrying something.
+    if (gh_run.mode == MODE_DESCENT && GH_Rnd(100) < 12)
+    {
+        static const mobjtype_t drops[] = { MT_CLIP, MT_MISC2, MT_MISC10, MT_MISC22 };
+        mobj_t *mo = P_SpawnMobj(target->x, target->y, ONFLOORZ, drops[GH_Rnd(4)]);
+        mo->flags |= MF_DROPPED;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Player attacks: replacements for Doom's weapon functions
+
+extern fixed_t bulletslope;
+void P_BulletSlope(mobj_t *mo);
+void P_SetPsprite(player_t *player, int position, statenum_t stnum);
+
+// Flesh in the way is hit; a miss flies on past it and strikes the wall.
+static void Strike(player_t *p, int wp, fixed_t range)
+{
+    mobj_t *mo = p->mo, *t;
+    fixed_t slope;
+
+    gh_shot_done = 1;
+    GH_Noise(wp == wp_fist ? 3 : wp == wp_chainsaw ? 8 : 14);
+    if (s_weapons[wp].melee)
+    {
+        slope = P_AimLineAttack(mo, mo->angle, range);
+    }
+    else
+    {
+        P_BulletSlope(mo);
+        slope = bulletslope;
+    }
+    t = linetarget;
+    if (t == NULL)
+    {
+        P_LineAttack(mo, mo->angle, range, slope, 0);
+        return;
+    }
+    if (t->type == MT_BARREL || GH_Rnd(100) < GH_HitChance(t))
+    {
+        int crit, dmg = PlayerDamage(wp, &crit);
+        if (t->type != MT_BARREL)
+            SayHit(t, dmg, crit);
+        P_LineAttack(mo, mo->angle, range, slope, dmg);
+        if (s_weapons[wp].melee)
+            S_StartSound(mo, wp == wp_chainsaw ? sfx_sawhit : sfx_punch);
+    }
+    else
+    {
+        int flags = t->flags;
+        GH_Log("You miss the %s.", GH_NameOf(t));
+        t->flags &= ~MF_SHOOTABLE;
+        P_LineAttack(mo, mo->angle + (GH_Rand() & 1 ? 1 : -1) * (ANG45 / 9), range, slope, 0);
+        t->flags = flags;
+        if (wp == wp_chainsaw)
+            S_StartSound(mo, sfx_sawful);
+    }
+}
+
+static void Flash(player_t *p, int offset)
+{
+    P_SetMobjState(p->mo, S_PLAY_ATK2);
+    P_SetPsprite(p, ps_flash, weaponinfo[p->readyweapon].flashstate + offset);
+}
+
+static void UseAmmo(player_t *p, int n)
+{
+    int a = weaponinfo[p->readyweapon].ammo;
+    p->ammo[a] = p->ammo[a] > n ? p->ammo[a] - n : 0;
+}
+
+static void GHA_Punch(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    Strike(p, wp_fist, MELEERANGE);
+}
+
+static void GHA_Saw(player_t *p, pspdef_t *psp)
+{
+    // The grinder's animation bites twice; only the first one counts.
+    if (psp->state != &states[S_SAW1])
+        return;
+    Strike(p, wp_chainsaw, MELEERANGE + 1);
+}
+
+static void GHA_FirePistol(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    S_StartSound(p->mo, sfx_pistol);
+    UseAmmo(p, 1);
+    Flash(p, 0);
+    Strike(p, wp_pistol, MISSILERANGE);
+}
+
+static void GHA_FireShotgun(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    S_StartSound(p->mo, sfx_shotgn);
+    UseAmmo(p, 1);
+    Flash(p, 0);
+    Strike(p, wp_shotgun, MISSILERANGE);
+}
+
+static void GHA_FireCGun(player_t *p, pspdef_t *psp)
+{
+    if (!p->ammo[am_clip])
+        return;
+    S_StartSound(p->mo, sfx_pistol);
+    UseAmmo(p, 1);
+    Flash(p, psp->state - &states[S_CHAIN1]);
+    Strike(p, wp_chaingun, MISSILERANGE);
+}
+
+static void GHA_FireMissile(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    UseAmmo(p, 1);
+    P_SpawnPlayerMissile(p->mo, MT_ROCKET);
+    GH_Noise(20);
+    gh_shot_done = 1;
+}
+
+static void GHA_FirePlasma(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    UseAmmo(p, 1);
+    P_SetPsprite(p, ps_flash, weaponinfo[p->readyweapon].flashstate + (GH_Rand() & 1));
+    P_SpawnPlayerMissile(p->mo, MT_PLASMA);
+    GH_Noise(12);
+    gh_shot_done = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Monster attacks: one replacement for all of Doom's attack functions
+
+static void GHA_MonsterAttack(mobj_t *mo)
+{
+    mobj_t *t = mo->target;
+    const gh_monster_t *m = GH_MonsterInfo(mo->type);
+    int d;
+
+    if (t == NULL || m == NULL || t->health <= 0)
+        return;
+    A_FaceTarget(mo);
+    d = CellDist(mo, t);
+    // The tripod's animation fires three times: one kick, or two rockets.
+    if (++mo->gh.shots > (m->mdice && d <= 1 ? 1 : 2))
+        return;
+    if (m->mdice && d <= 1)
+    {
+        int bite = mo->type == MT_SERGEANT || mo->type == MT_SHADOWS;
+        if (!bite)
+            S_StartSound(mo, sfx_claw);
+        if (t->player && !MonsterHits(mo, 5))
+        {
+            GH_Log("The %s misses you.", m->name);
+            return;
+        }
+        P_DamageMobj(t, mo, mo, DepthDamage(GH_Dice(m->mdice, m->msides)));
+        return;
+    }
+    if (!m->rdice)
+        return;
+    if (m->missile >= 0)
+    {
+        P_SpawnMissile(mo, t, m->missile);
+        return;
+    }
+    S_StartSound(mo, mo->type == MT_SHOTGUY ? sfx_shotgn : sfx_pistol);
+    if (!t->player || MonsterHits(mo, d > 4 ? -3 * (d - 4) : 0))
+    {
+        P_DamageMobj(t, mo, mo, DepthDamage(GH_Dice(m->rdice, m->rsides)));
+    }
+    else
+    {
+        int flags = t->flags;
+        fixed_t slope = P_AimLineAttack(mo, mo->angle, MISSILERANGE);
+        GH_Log("The %s misses you.", m->name);
+        t->flags &= ~MF_SHOOTABLE;
+        P_LineAttack(mo, mo->angle + (GH_Rand() & 1 ? 1 : -1) * (ANG45 / 9), MISSILERANGE, slope, 0);
+        t->flags = flags;
+    }
+}
+
+// Sleeping monsters wake through GH_MonstersWake (gh_monster.c), not Doom's A_Look.
+static void GHA_Look(mobj_t *mo) { (void)mo; }
+
+int GH_IsLookState(mobj_t *mo)
+{
+    return mo->state && mo->state->action.acp1 == (actionf_p1)GHA_Look;
+}
+
+// ---------------------------------------------------------------------------
+// Patch Doom's tables
+
+void A_Punch(); void A_Saw(); void A_FirePistol(); void A_FireShotgun(); void A_FireCGun();
+void A_FireMissile(); void A_FirePlasma(); void A_Look();
+void A_PosAttack(); void A_SPosAttack(); void A_TroopAttack(); void A_SargAttack();
+void A_HeadAttack(); void A_BruisAttack(); void A_CyberAttack(); void A_SkullAttack();
+
+void GH_InitRules(void)
+{
+    static const struct { void *from, *to; } swap[] = {
+        { A_Punch, GHA_Punch }, { A_Saw, GHA_Saw }, { A_FirePistol, GHA_FirePistol },
+        { A_FireShotgun, GHA_FireShotgun }, { A_FireCGun, GHA_FireCGun },
+        { A_FireMissile, GHA_FireMissile }, { A_FirePlasma, GHA_FirePlasma },
+        { A_Look, GHA_Look },
+        { A_PosAttack, GHA_MonsterAttack }, { A_SPosAttack, GHA_MonsterAttack },
+        { A_TroopAttack, GHA_MonsterAttack }, { A_SargAttack, GHA_MonsterAttack },
+        { A_HeadAttack, GHA_MonsterAttack }, { A_BruisAttack, GHA_MonsterAttack },
+        { A_CyberAttack, GHA_MonsterAttack }, { A_SkullAttack, GHA_MonsterAttack },
+    };
+    static int done = 0;
+    int i, j;
+
+    if (done)
+        return;
+    done = 1;
+    for (i = 0; i < NUMSTATES; i++)
+        for (j = 0; j < (int)(sizeof(swap) / sizeof(swap[0])); j++)
+            if ((void *)states[i].action.acv == swap[j].from)
+            {
+                states[i].action.acv = (actionf_v)swap[j].to;
+                break;
+            }
+    for (i = 0; i < NUM_MONSTERS; i++)
+    {
+        mobjinfo_t *mi = &mobjinfo[s_monsters[i].type];
+        mi->spawnhealth = s_monsters[i].hp;
+        mi->painchance = s_monsters[i].pain;
+        // Monsters with a claw but no Doom melee state use their ranged pose.
+        if (s_monsters[i].mdice && mi->meleestate == S_NULL)
+            mi->meleestate = mi->missilestate;
+        if (!s_monsters[i].rdice)
+            mi->missilestate = S_NULL;
+    }
+    mobjinfo[MT_BARREL].spawnhealth = 6;
+}
+
+// ---------------------------------------------------------------------------
+// Items
+
+int GH_TouchItem(mobj_t *special, player_t *p)
+{
+    int it = -1, wp = -1;
+
+    switch (special->sprite)
+    {
+        case SPR_STIM: it = IT_STIM; break;
+        case SPR_MEDI: it = IT_MEDKIT; break;
+        case SPR_PSTR: it = IT_RAGE; break;
+        case SPR_PINS: it = IT_BLUR; break;
+        case SPR_PINV: it = IT_WARD; break;
+        case SPR_SUIT: it = IT_SUIT; break;
+        case SPR_PVIS: it = IT_SIGHT; break;
+        case SPR_PMAP: it = IT_MAP; break;
+        case SPR_RSKU: it = IT_FIRE; break;
+        case SPR_BSKU: it = IT_FROST; break;
+        case SPR_YSKU: it = IT_BLINK; break;
+        case SPR_BON1:
+            if (p->health >= gh_run.maxhp)
+                return -1;
+            p->health += 6;
+            if (p->health > gh_run.maxhp)
+                p->health = gh_run.maxhp;
+            p->mo->health = p->health;
+            GH_Log("You drink a health potion.");
+            return 1;
+        case SPR_SOUL:
+            gh_run.maxhp += 10;
+            p->health = p->mo->health = gh_run.maxhp;
+            GH_Log("A soul orb! Health restored, and +10 for good.");
+            return 1;
+        case SPR_ARM1: case SPR_ARM2:
+        {
+            int cls = special->sprite == SPR_ARM1 ? 1 : 2, pts = cls == 1 ? 60 : 100;
+            if (p->armorpoints >= pts)
+                return -1;
+            p->armortype = cls;
+            p->armorpoints = pts;
+            GH_Log(cls == 1 ? "You put on a green vest." : "You put on red plate armor.");
+            return 1;
+        }
+        case SPR_BON2:
+            if (p->armorpoints >= 100)
+                return -1;
+            p->armorpoints += 5;
+            if (!p->armortype)
+                p->armortype = 1;
+            GH_Log("You strap on an armor scrap.");
+            return 1;
+        case SPR_SHOT: wp = wp_shotgun; break;
+        case SPR_MGUN: wp = wp_chaingun; break;
+        case SPR_LAUN: wp = wp_missile; break;
+        case SPR_PLAS: wp = wp_plasma; break;
+        case SPR_CSAW: wp = wp_chainsaw; break;
+        default: return 0;
+    }
+    if (it >= 0)
+    {
+        gh_run.bag[it]++;
+        GH_Log("You pack a %s.", s_items[it].name);
+        return 1;
+    }
+    // A second copy of a weapon is parts for the first, if it wasn't dropped.
+    if (p->weaponowned[wp] && !(special->flags & MF_DROPPED) && gh_run.mod[wp] < 5)
+    {
+        gh_run.mod[wp]++;
+        P_GiveAmmo(p, weaponinfo[wp].ammo, 2);
+        GH_Log("You upgrade your %s to +%d.", s_weapons[wp].name, gh_run.mod[wp]);
+        return 1;
+    }
+    return 0; // Doom's own weapon pickup
+}
+
+static int Visible(mobj_t *mo)
+{
+    return mo->health > 0 && P_CheckSight(Pl()->mo, mo);
+}
+
+static int Heal(int n)
+{
+    player_t *p = Pl();
+    int before = p->health;
+    if (before >= gh_run.maxhp)
+        return 0;
+    p->health = before + n > gh_run.maxhp ? gh_run.maxhp : before + n;
+    p->mo->health = p->health;
+    return p->health - before;
+}
+
+int GH_UseItem(int it)
+{
+    player_t *p = Pl();
+    thinker_t *th;
+    int n = 0;
+
+    if (it < 0 || it >= NUM_IT || gh_run.bag[it] <= 0 || !GH_GridActive())
+        return 0;
+    switch (it)
+    {
+        case IT_STIM: case IT_MEDKIT:
+            n = Heal(it == IT_STIM ? 14 + GH_Dice(1, 11) : 39 + GH_Dice(1, 21));
+            if (!n)
+            {
+                GH_Log("You are not hurt.");
+                return 0;
+            }
+            GH_Log("The %s heals you for %d.", s_items[it].name, n);
+            break;
+        case IT_RAGE:  gh_run.fx[FX_RAGE] += 20; GH_Log("Your blood boils."); break;
+        case IT_BLUR:  gh_run.fx[FX_BLUR] += 20; GH_Log("Your outline blurs."); break;
+        case IT_WARD:  gh_run.fx[FX_WARD] += 15; GH_Log("A ward settles over you."); break;
+        case IT_SUIT:  gh_run.fx[FX_SUIT] += 60; GH_Log("You seal the hazard suit."); break;
+        case IT_SIGHT: gh_run.fx[FX_SIGHT] += 30; GH_Log("Everything sharpens."); break;
+        case IT_MAP:
+            if (p->powers[pw_allmap])
+            {
+                GH_Log("You already have a map of this floor.");
+                return 0;
+            }
+            p->powers[pw_allmap] = 1;
+            GH_Log("You study the map of this floor.");
+            break;
+        case IT_FIRE: case IT_FROST:
+            for (th = thinkercap.next; th != &thinkercap; th = th->next)
+            {
+                mobj_t *mo = (mobj_t *)th;
+                if (th->function.acp1 != (actionf_p1)P_MobjThinker
+                 || GH_MonsterInfo(mo->type) == NULL || !Visible(mo))
+                    continue;
+                n++;
+                if (it == IT_FROST)
+                {
+                    mo->gh.frozen = 4;
+                    continue;
+                }
+                {
+                    int dmg = GH_Dice(4, 6) + 2 * gh_run.depth;
+                    P_ExplodeMissile(P_SpawnMobj(mo->x, mo->y, mo->z + 32 * FRACUNIT, MT_TROOPSHOT));
+                    GH_Log("Fire burns the %s for %d.", GH_NameOf(mo), dmg);
+                    P_DamageMobj(mo, p->mo, p->mo, dmg);
+                }
+            }
+            if (!n)
+            {
+                GH_Log("There is no monster in sight.");
+                return 0;
+            }
+            if (it == IT_FROST)
+                GH_Log("Frost holds %d monster%s in place.", n, n == 1 ? "" : "s");
+            S_StartSound(p->mo, it == IT_FIRE ? sfx_firxpl : sfx_getpow);
+            break;
+        case IT_BLINK:
+            if (!GH_Blink())
+            {
+                GH_Log("There is nowhere to jump to.");
+                return 0;
+            }
+            GH_Log("The world folds. You are somewhere else.");
+            break;
+    }
+    gh_run.bag[it]--;
+    if (it != IT_FIRE && it != IT_FROST && it != IT_BLINK)
+        S_StartSound(p->mo, sfx_itemup);
+    return 1;
+}
+
+// ---------------------------------------------------------------------------
+// The run
+
+void GH_NewRun(int mode, unsigned int seed)
+{
+    memset(&gh_run, 0, sizeof(gh_run));
+    gh_run.active = 1;
+    gh_run.mode = mode;
+    gh_run.depth = 1;
+    gh_run.seed = seed ? seed : 1;
+    gh_run.level = 1;
+    gh_run.might = gh_run.aim = gh_run.tough = 3;
+    gh_run.maxhp = 80;
+    GH_SeedRand(seed * 2654435761u + 12345);
+    GH_LogClear();
+    // The level itself is built when the engine asks for it (GH_PrepareLevel).
+    G_DeferedInitNew(sk_medium, 1, 1);
+}
+
+void GH_FloorStarted(void)
+{
+    player_t *p = Pl();
+    if (!gh_run.active)
+        return;
+    if (gh_run.turns == 0 && gh_run.depth == 1)
+    {
+        p->health = p->mo->health = gh_run.maxhp;
+        p->ammo[am_clip] = 40;
+        GH_Log(gh_run.mode == MODE_GATEHOUSE
+               ? "The gatehouse. Find the blue key, then the way down."
+               : "You climb down into the hollow.");
+    }
+    else
+    {
+        p->mo->health = p->health;
+        GH_Log("Floor %d.", gh_run.depth);
+    }
+}
+
+void GH_NextFloor(void)
+{
+    if (gh_run.mode == MODE_GATEHOUSE || gh_run.depth >= GH_LAST_FLOOR)
+    {
+        gh_run.over = 2;
+        GH_Log("You made it out.");
+        return;
+    }
+    gh_run.depth++;
+    S_StartSound(NULL, sfx_telept);
+    G_PlayerFinishLevel(consoleplayer);
+    Heal(gh_run.maxhp / 8);
+    gamemap = gh_run.depth > 9 ? 9 : gh_run.depth;
+    gameaction = ga_loadlevel;
+}
+
+void GH_AddStat(int which)
+{
+    if (gh_run.points <= 0)
+        return;
+    gh_run.points--;
+    if (which == 0)
+        gh_run.might++;
+    else if (which == 1)
+        gh_run.aim++;
+    else
+    {
+        gh_run.tough++;
+        gh_run.maxhp += 8;
+        Pl()->health += 8;
+        Pl()->mo->health = Pl()->health;
+    }
+}
+
+void GH_EndTurn(void)
+{
+    player_t *p = Pl();
+    int cx = GH_CellOf(p->mo->x, 0), cy = GH_CellOf(p->mo->y, 1), i;
+    int feat = 0;
+
+    gh_run.turns++;
+    if (cx >= 0 && cy >= 0 && cx < gh_map.w && cy < gh_map.h)
+        feat = gh_map.c[cy][cx].feat;
+    if (feat == FEAT_HAZARD && gh_run.fx[FX_SUIT] <= 0 && p->health > 0)
+    {
+        int d = GH_Dice(1, 4) + gh_run.depth;
+        GH_Log("The floor burns you for %d.", d);
+        if (d >= p->health)
+            snprintf(gh_run.killer, sizeof(gh_run.killer), "the floor");
+        s_raw = 1;
+        P_DamageMobj(p->mo, NULL, NULL, d);
+        s_raw = 0;
+    }
+    for (i = 0; i < NUM_FX; i++)
+        if (gh_run.fx[i] > 0 && --gh_run.fx[i] == 0)
+        {
+            static const char *const over[NUM_FX] = {
+                "The rage leaves you.", "Your outline settles.", "The ward fades.",
+                "The hazard suit gives out.", "Your sight dims.", ""
+            };
+            GH_Log("%s", over[i]);
+        }
+    // Doom's own power timers only drive how things look.
+    p->powers[pw_infrared] = gh_run.fx[FX_SIGHT] > 0 ? 100000 : 0;
+    p->powers[pw_invisibility] = gh_run.fx[FX_BLUR] > 0 ? 100000 : 0;
+    if (p->health <= 0)
+        return;
+    if (feat == FEAT_EXIT)
+        GH_NextFloor();
+}

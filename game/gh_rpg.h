@@ -1,0 +1,104 @@
+// Gridhollow RPG rules: stats, dice, XP, items, effects and the message log.
+//
+// Copyright (C) 2026 Gridhollow contributors.
+//
+// This program is free software; you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the Free
+// Software Foundation; either version 2 of the License, or (at your option)
+// any later version. See LICENSE.
+
+#ifndef GH_RPG_H
+#define GH_RPG_H
+
+struct mobj_s;
+struct player_s;
+
+enum { MODE_GATEHOUSE, MODE_DESCENT };
+#define GH_LAST_FLOOR 6      // floors in a Descent run; the last one has the boss
+
+// Things carried in the bag. Pickup sprites are Freedoom's.
+enum
+{
+    IT_STIM, IT_MEDKIT, IT_RAGE, IT_BLUR, IT_WARD, IT_SUIT, IT_SIGHT, IT_MAP,
+    IT_FIRE, IT_FROST, IT_BLINK, NUM_IT
+};
+
+// Timed effects, in turns.
+enum { FX_RAGE, FX_BLUR, FX_WARD, FX_SUIT, FX_SIGHT, FX_FROST, NUM_FX };
+
+typedef struct
+{
+    int active;              // a run is in progress
+    int mode, depth;
+    unsigned int seed;
+    int level, xp, points;   // points: stat picks waiting
+    int might, aim, tough;
+    int maxhp;
+    int bag[NUM_IT];
+    int fx[NUM_FX];
+    int mod[9];              // weapon quality, by weapontype_t
+    int kills, turns, potions;
+    int over;                // 0 playing, 1 died, 2 won
+    int hp_at_floor;         // set when a floor starts, for the first tic
+    char killer[24];
+} gh_run_t;
+
+extern gh_run_t gh_run;
+
+// Randomness for rules: one seeded stream, saved with the run.
+unsigned int GH_Rand(void);
+void GH_SeedRand(unsigned int seed);
+unsigned int GH_RandState(void);
+int GH_Rnd(int n);                      // 0..n-1
+int GH_Dice(int count, int sides);
+
+// Monster table.
+typedef struct
+{
+    int type;                // mobjtype_t
+    const char *name;
+    int hp, def, atk;
+    int mdice, msides;       // melee damage, 0 = no melee
+    int rdice, rsides;       // ranged damage, 0 = no ranged attack
+    int missile;             // mobjtype_t of what it throws, -1 = bullets
+    int speed;               // energy per turn (8 = one action)
+    int xp, pain;            // pain: chance out of 256 to lose an action when hit
+    int doors;               // can open unlocked doors
+    int ednum;               // Doom editor number
+} gh_monster_t;
+
+const gh_monster_t *GH_MonsterInfo(int mobjtype);
+const char *GH_NameOf(struct mobj_s *mo);
+
+const char *GH_ItemName(int it);
+const char *GH_ItemHelp(int it);
+const char *GH_WeaponName(int wp);
+int GH_XpFor(int level);                // XP needed to go from level to level+1
+int GH_HitChance(struct mobj_s *target); // player's chance with the current weapon, percent
+
+void GH_InitRules(void);                // patch Doom's tables once at start-up
+void GH_NewRun(int mode, unsigned int seed);
+void GH_FloorStarted(void);             // the player stands on a new floor
+void GH_EndTurn(void);                  // a turn that took time is over
+void GH_AddStat(int which);             // 0 might, 1 aim, 2 toughness
+int GH_UseItem(int it);                 // 1 if used (takes a turn)
+void GH_GiveXp(int n);
+void GH_NextFloor(void);
+
+// Set when the player's weapon has gone off this turn; monsters act after it.
+extern int gh_shot_done;
+
+// Message log.
+void GH_Log(const char *fmt, ...);
+const char *GH_LogLine(int back, int *turn); // 0 = newest; NULL past the end
+int GH_LogCount(void);
+void GH_LogClear(void);
+void GH_LogRestore(const char *line, int turn);
+
+// Engine hooks (engine/p_inter.c).
+int GH_OnDamage(struct mobj_s *target, struct mobj_s *inflictor,
+                struct mobj_s *source, int damage);
+void GH_OnKill(struct mobj_s *source, struct mobj_s *target);
+int GH_TouchItem(struct mobj_s *special, struct player_s *player); // 1 taken, 0 not ours, -1 leave it
+
+#endif

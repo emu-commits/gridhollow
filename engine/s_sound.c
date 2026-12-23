@@ -634,6 +634,9 @@ void S_ChangeMusic(int musicnum, int looping)
     if (!music->lumpnum)
     {
         M_snprintf(namebuf, sizeof(namebuf), "d_%s", DEH_String(music->name));
+        // Gridhollow: no music yet, so our WAD has none.
+        if (W_CheckNumForName(namebuf) < 0)
+            return;
         music->lumpnum = W_GetNumForName(namebuf);
     }
 

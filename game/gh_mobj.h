@@ -19,6 +19,10 @@ typedef struct
     int fromx, fromy;    // fixed_t
     int tox, toy;        // fixed_t
     int attack_tic;      // >0 while an attack the grid brain started plays out
+    int shots;           // times the attack animation has gone off
+    int frozen;          // turns left held by frost
+    int lastx, lasty;    // cell where it last knew the player to be
+    int lost;            // turns since it last saw or heard the player
     int moves, attacks;  // counters, for the smoke test
 } gh_mobj_t;
 

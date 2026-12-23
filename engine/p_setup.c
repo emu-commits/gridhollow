@@ -29,6 +29,7 @@
 #include "m_bbox.h"
 
 #include "g_game.h"
+#include "gh_level.h" // Gridhollow
 
 #include "i_system.h"
 #include "w_wad.h"
@@ -789,6 +790,7 @@ P_SetupLevel
     }
 
     lumpnum = W_GetNumForName (lumpname);
+    GH_PrepareLevel (lumpnum); // Gridhollow: the level is built in memory
 	
     leveltime = 0;
 	

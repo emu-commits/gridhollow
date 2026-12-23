@@ -20,20 +20,29 @@
 // - Monsters act only during these windows (game/gh_monster.c): each one moves
 //   a cell or attacks, and the turn runs on until their moves and attack
 //   animations finish, so every turn ends with the world at rest.
+// - When the player fires, monsters hold still until the shot is away, so a
+//   kill never gets a last bite in.
+// - After each turn the rules run (gh_rpg.c: effects, hazard floors, the way
+//   down), monsters may notice the player, and the run is saved.
+// - Screens (gh_ui.c) pause everything while they are open.
 
 #include "gh_turn.h"
+#include "gh_level.h"
 #include "gh_monster.h"
+#include "gh_rpg.h"
+#include "gh_save.h"
+#include "gh_ui.h"
 
 #include "doomdef.h"
 #include "doomkeys.h"
 #include "doomstat.h"
+#include "gh_engine.h"
 #include "d_player.h"
 #include "d_items.h"
 #include "info.h"
 #include "m_fixed.h"
 #include "p_local.h"
 
-void P_CalcHeight(player_t *player);
 #include "p_spec.h"
 #include "s_sound.h"
 #include "sounds.h"
@@ -54,6 +63,7 @@ enum
     ACT_FIRE,   // the engine also sees the key: fires, then waits for the weapon
     ACT_USE,    // the engine also sees the key: opens doors, presses switches
     ACT_WEAPON, // weapon change: runs until the new weapon is up
+    ACT_ITEM,   // use s_item from the bag
     NUM_ACTS
 };
 
@@ -79,6 +89,12 @@ static int s_extra;                  // tics a turn ran on, waiting for monsters
 #define GH_MAX_EXTRA_TICS 48
 
 static int s_turns = 0, s_bumps = 0; // counters for the smoke test
+static int s_turn_over;              // a turn just ended
+static int s_item;                   // bag item for ACT_ITEM
+static int s_dead_tics;              // the fall after a death, then the end screen
+static int s_busy;                   // something is still falling or fading
+static int s_save_due;               // write the save once the world is at rest
+#define GH_DEATH_TICS 45
 
 static int ActionForKey(int key)
 {
@@ -105,7 +121,6 @@ static player_t *Player(void)
 }
 
 // Grid rules apply while the player is alive in a level they control.
-// Menus, the title loop, demos and the death screen stay real-time.
 static int GridActive(void);
 int GH_GridActive(void) { return GridActive(); }
 
@@ -129,13 +144,50 @@ static void ResetTurns(void)
     s_rot_tic = 0;
 }
 
-int GH_FilterKey(int pressed, int key)
+// Other names for the same keys, so every action has one within reach on a
+// small keyboard with no arrows or Ctrl.
+static int Alias(int key)
 {
-    int act = ActionForKey(key);
+    if (automapactive)
+        return key == KEY_ESCAPE || key == 'm' || key == '`' ? KEY_TAB : key;
+    switch (key)
+    {
+        case 'f': return KEY_FIRE;
+        case ' ': return KEY_USE;
+        case 'x': return 'z';
+        case 'm': return KEY_TAB;
+        default: return key;
+    }
+}
 
+int GH_FilterKey(int pressed, int *keyp)
+{
+    int key = *keyp, act;
+
+    if (GH_UiKey(pressed, key))
+        return 1;
+    key = Alias(key);
+    *keyp = key;
+    act = ActionForKey(key);
+    if (act == ACT_WEAPON)
+    {
+        // Pick the weapon here: a key for one you don't own costs no turn.
+        // Key 1 swaps between fists and the grinder.
+        static const int slot[] = { wp_fist, wp_pistol, wp_shotgun, wp_chaingun, wp_missile, wp_plasma, wp_bfg };
+        int wp = slot[key - '1'];
+        if (wp == wp_fist && Player()->weaponowned[wp_chainsaw] && Player()->readyweapon != wp_chainsaw)
+            wp = wp_chainsaw;
+        if (pressed)
+            GH_SelectWeapon(wp);
+        return 1;
+    }
     if (act == ACT_NONE)
     {
-        return 0;
+        // Only the map keys go on to the engine; Doom's own menus, cheats and
+        // save keys are not part of this game.
+        if (!pressed)
+            return 0;
+        return !(key == KEY_TAB || (automapactive && (key == '=' || key == '-' || key == '0')));
     }
     if (!pressed)
     {
@@ -144,14 +196,18 @@ int GH_FilterKey(int pressed, int key)
         s_bumped[act] = 0;
         return 0;
     }
-    if (!GridActive() || menuactive)
-    {
-        return 0;
-    }
-    s_held[act] = act != ACT_WEAPON; // weapon keys don't repeat
+    if (!GridActive())
+        return 1;
+    s_held[act] = 1;
     s_pending = act;
-    // Fire, use and weapon keys still go to the engine; they only start a turn.
-    return act == ACT_FIRE || act == ACT_USE || act == ACT_WEAPON ? 0 : 1;
+    // Fire and use keys still go to the engine; they only start a turn.
+    return act == ACT_FIRE || act == ACT_USE ? 0 : 1;
+}
+
+void GH_QueueItem(int item)
+{
+    s_item = item;
+    s_pending = ACT_ITEM;
 }
 
 static fixed_t CellCentre(fixed_t v, fixed_t off)
@@ -269,6 +325,8 @@ static void DirVector(int facing, fixed_t *dx, fixed_t *dy)
     *dy = vy[facing & 3] * (GH_CELL << FRACBITS);
 }
 
+static int BarrelBurning(void);
+
 static int AnyDoorOpening(void)
 {
     thinker_t *th;
@@ -280,6 +338,25 @@ static int AnyDoorOpening(void)
             return 1;
         }
     }
+    return 0;
+}
+
+// Doom's doors take two seconds; a turn shouldn't.
+static void HurryDoors(void)
+{
+    thinker_t *th;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->function.acp1 == (actionf_p1)T_VerticalDoor && ((vldoor_t *)th)->speed < 6 * FRACUNIT)
+            ((vldoor_t *)th)->speed = 6 * FRACUNIT;
+}
+
+static int PlayerShotFlying(void)
+{
+    thinker_t *th;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->function.acp1 == (actionf_p1)P_MobjThinker
+         && (((mobj_t *)th)->flags & MF_MISSILE) && ((mobj_t *)th)->target == Player()->mo)
+            return 1;
     return 0;
 }
 
@@ -295,6 +372,7 @@ static void BeginTurn(int kind, int len)
     s_turn_tic = 0;
     s_turn_len = len;
     s_extra = 0;
+    gh_shot_done = kind != TURN_FIRE;
     if (kind != TURN_STEP)
     {
         s_tox = s_mo->x;
@@ -340,6 +418,11 @@ static int StartAction(mobj_t *mo, int act, int repeat)
             return 1;
         case ACT_WEAPON:
             BeginTurn(TURN_WEAPON, 70);
+            return 1;
+        case ACT_ITEM:
+            if (!GH_UseItem(s_item))
+                return 0;
+            BeginTurn(TURN_WAIT, GH_STEP_TICS);
             return 1;
         default:
             return 0;
@@ -402,7 +485,8 @@ static void TurnStep(mobj_t *mo, player_t *p)
         }
         case TURN_FIRE:
             // Run until the weapon is ready again and the button is up.
-            if (s_turn_tic >= 4 && !s_held[ACT_FIRE] && WeaponReady(p))
+            // and until a rocket or plasma shot has landed.
+            if (s_turn_tic >= 4 && !s_held[ACT_FIRE] && WeaponReady(p) && !PlayerShotFlying())
             {
                 s_turn_tic = s_turn_len;
             }
@@ -416,6 +500,7 @@ static void TurnStep(mobj_t *mo, player_t *p)
             break;
         case TURN_USE:
             // Give a door time to open fully, so the next step can go through.
+            HurryDoors();
             if (s_turn_tic >= GH_STEP_TICS && !AnyDoorOpening())
             {
                 s_turn_tic = s_turn_len;
@@ -428,13 +513,85 @@ static void TurnStep(mobj_t *mo, player_t *p)
     if (s_turn_tic >= s_turn_len)
     {
         // Run on until monsters finish their steps and attacks.
-        if (!GH_MonstersSettled() && ++s_extra <= GH_MAX_EXTRA_TICS)
+        // and any door one of them opened is up.
+        HurryDoors();
+        if ((!GH_MonstersSettled() || AnyDoorOpening() || BarrelBurning()) && ++s_extra <= GH_MAX_EXTRA_TICS)
         {
             return;
         }
         s_turn = TURN_IDLE;
         s_turns++;
+        s_turn_over = 1; // the rules run once this tic's thinkers are done
     }
+}
+
+// The first tic after a turn: everything has come to rest.
+static void AfterTurn(player_t *p)
+{
+    s_turn_over = 0;
+    GH_EndTurn();
+    if (gameaction != ga_nothing || p->health <= 0)
+        return; // on the way to the next floor, or dying
+    if (gh_run.over)
+    {
+        GH_SaveDelete();
+        GH_UiOpen(UI_WON);
+        return;
+    }
+    GH_MonstersWake();
+    if (gh_run.points > 0)
+    {
+        ResetTurns();
+        GH_UiOpen(UI_STAT);
+    }
+    s_save_due = 1;
+}
+
+// Flashes for hits and pickups fade in real time even while the world waits.
+static int FadeFlash(player_t *p)
+{
+    if (p->damagecount > 0)
+        p->damagecount = p->damagecount > 6 ? p->damagecount - 3 : 0;
+    if (p->bonuscount > 0)
+        p->bonuscount--;
+    return p->damagecount > 0 || p->bonuscount > 0;
+}
+
+// Bodies finish falling, smoke clears and blasts fade in real time, even while
+// the world waits; none of it changes the game. Returns 1 while any is left.
+static int Cosmetics(void)
+{
+    extern int prndindex;
+    int keep = prndindex, busy = 0;     // death cries must not shift the dice
+    thinker_t *th, *next;
+    for (th = thinkercap.next; th != &thinkercap; th = next)
+    {
+        mobj_t *mo = (mobj_t *)th;
+        next = th->next;
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || mo->player || mo->tics < 0)
+            continue;
+        if (((mo->flags & MF_CORPSE) && mo->type != MT_BARREL)
+         || mo->type == MT_PUFF || mo->type == MT_BLOOD || mo->type == MT_TFOG
+         || (!(mo->flags & MF_MISSILE) && (mo->type == MT_ROCKET || mo->type == MT_PLASMA
+              || mo->type == MT_TROOPSHOT || mo->type == MT_HEADSHOT || mo->type == MT_BRUISERSHOT)))
+        {
+            P_MobjThinker(mo);
+            busy = 1;
+        }
+    }
+    prndindex = keep;
+    return busy;
+}
+
+// A barrel that was hit goes up before the turn ends.
+static int BarrelBurning(void)
+{
+    thinker_t *th;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->function.acp1 == (actionf_p1)P_MobjThinker && ((mobj_t *)th)->type == MT_BARREL
+         && ((mobj_t *)th)->health <= 0)
+            return 1;
+    return 0;
 }
 
 int GH_TurnTic(void)
@@ -443,20 +600,62 @@ int GH_TurnTic(void)
     mobj_t *mo = p->mo;
     int act;
 
+    if (demoplayback || gamestate != GS_LEVEL)
+        return 1;
+    if (GH_UiScreen() != UI_NONE && GH_UiScreen() != UI_DEAD)
+        return 0;
+    if (p->health <= 0 && mo != NULL)
+    {
+        // Let the body fall, then show how the run ended.
+        ResetTurns();
+        s_turn_over = 0;
+        if (++s_dead_tics < GH_DEATH_TICS)
+            return 1;
+        if (s_dead_tics == GH_DEATH_TICS)
+        {
+            gh_run.over = 1;
+            GH_SaveDelete();
+            GH_UiOpen(UI_DEAD);
+        }
+        return 0;
+    }
     if (!GridActive())
     {
-        s_mo = NULL; // dead, demo or no player: real-time; re-snap on respawn
+        s_mo = NULL;
         return 1;
     }
     if (mo != s_mo)
     {
         s_mo = mo;
+        s_dead_tics = 0;
+        s_turn_over = 0;
         SnapToGrid(mo);
         // The level starts with the camera at height 1 (P_SetupLevel), and
         // the player normally sets it on the first tic. The world is paused
         // from the start now, so set eye height here or the first view is
         // drawn from the floor and the floor is never painted.
         P_CalcHeight(p);
+        // Weapons come up before the first turn, not during it.
+        while (!WeaponReady(p))
+            P_MovePsprites(p);
+        // Doom swallows the first press after a spawn.
+        p->usedown = p->attackdown = false;
+        if (GH_SavePending())
+        {
+            GH_SaveApply();     // calls GH_Resume, which sets s_mo again
+            mo = p->mo;
+        }
+        else
+        {
+            GH_FloorStarted();
+        }
+        s_save_due = 1;
+    }
+    if (s_turn_over)
+    {
+        AfterTurn(p);
+        if (gameaction != ga_nothing || GH_UiScreen() != UI_NONE)
+            return 0;
     }
 
     // The engine never moves or turns the player on its own in grid mode.
@@ -505,8 +704,73 @@ int GH_TurnTic(void)
 
     if (s_turn != TURN_IDLE)
     {
-        GH_MonstersTic();
+        // Monsters wait for the player's shot to go off, up to a point.
+        GH_MonstersTic(!gh_shot_done && s_turn_tic < 14);
         TurnStep(mo, p);
+        return 1;
+    }
+    FadeFlash(p);
+    s_busy = Cosmetics();
+    if (s_save_due && s_rot_tic == 0 && !s_busy)
+    {
+        s_save_due = 0;
+        GH_SaveNow();
+    }
+    return 0;
+}
+
+void GH_Ticker(void)
+{
+    // Doom's own pickup and door messages join our log.
+    player_t *p = Player();
+    if (p->message)
+    {
+        GH_Log("%s", p->message);
+        p->message = NULL;
+    }
+}
+
+// The new body can land at the old one's address, so forget it by hand.
+void GH_LevelComing(void) { s_mo = NULL; }
+
+int GH_BetweenTurns(void)
+{
+    return GridActive() && s_mo == Player()->mo && s_turn == TURN_IDLE && !s_turn_over;
+}
+
+int GH_GetFacing(void) { return s_facing; }
+
+// A saved run has just been put back: take over its body as it stands.
+void GH_Resume(int facing)
+{
+    s_mo = Player()->mo;
+    ResetTurns();
+    s_facing = facing & 3;
+    s_mo->angle = (angle_t)s_facing << 30;
+    GH_MonstersNewLevel();
+}
+
+// Jump to a random empty cell a good walk away, on this side of locked doors.
+int GH_Blink(void)
+{
+    mobj_t *mo = Player()->mo;
+    int cx = GH_CellOf(mo->x, 0), cy = GH_CellOf(mo->y, 1), tries;
+
+    for (tries = 0; tries < 400; tries++)
+    {
+        int x = 1 + GH_Rnd(gh_map.w - 2), y = 1 + GH_Rnd(gh_map.h - 2);
+        const gh_cell_t *c = &gh_map.c[y][x];
+        int d;
+        if (c->solid || c->door || c->feat != FEAT_NONE || GH_CellHeld(x, y))
+            continue;
+        d = GH_WalkDistance(cx, cy, x, y);
+        if (d < (tries < 200 ? 12 : 5))
+            continue;
+        P_SpawnMobj(mo->x, mo->y, mo->z, MT_TFOG);
+        Place(mo, GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1));
+        mo->z = mo->floorz;
+        P_CalcHeight(Player());
+        S_StartSound(mo, sfx_telept);
         return 1;
     }
     return 0;
@@ -516,7 +780,7 @@ int GH_SelectWeapon(int wp)
 {
     player_t *p = Player();
 
-    if (!GridActive() || menuactive || wp < 0 || wp >= NUMWEAPONS
+    if (!GridActive() || GH_UiScreen() != UI_NONE || wp < 0 || wp >= NUMWEAPONS
      || !p->weaponowned[wp] || wp == p->readyweapon)
     {
         return 0;
@@ -534,14 +798,16 @@ int GH_CanSleep(void)
 {
     int i;
 
-    if (!GridActive() || menuactive || s_mo == NULL)
-    {
+    if (gameaction != ga_nothing)
         return 0;
-    }
-    if (s_turn != TURN_IDLE || s_rot_tic != 0 || s_pending != ACT_NONE)
-    {
+    if (GH_UiScreen() != UI_NONE)
+        return 1; // screens only change on a key or tap
+    if (!GridActive() || s_mo != Player()->mo)
         return 0;
-    }
+    if (s_turn != TURN_IDLE || s_rot_tic != 0 || s_pending != ACT_NONE || s_turn_over || s_save_due || s_busy)
+        return 0;
+    if (Player()->damagecount > 0 || Player()->bonuscount > 0)
+        return 0;
     for (i = 0; i < NUM_ACTS; i++)
     {
         if (s_held[i] && !s_bumped[i])
@@ -557,7 +823,7 @@ int GH_DebugState(int what)
     mobj_t *mo = Player()->mo;
     switch (what)
     {
-        case 0: return GridActive() && s_mo != NULL && !menuactive;
+        case 0: return GridActive() && s_mo != NULL && GH_UiScreen() == UI_NONE;
         case 1: return mo ? mo->x >> FRACBITS : 0;
         case 2: return mo ? mo->y >> FRACBITS : 0;
         case 3: return s_facing;
@@ -582,6 +848,26 @@ int GH_DebugState(int what)
                         ? Player()->pendingweapon : Player()->readyweapon;
         case 11: case 12: case 13: case 14: return Player()->ammo[what - 11];
         case 15: return Player()->health;
+        case 40: return GH_UiScreen();
+        case 41: return GH_UiSelection();
+        case 42: return GH_UiRows();
+        case 43: return gh_run.level;
+        case 44: return gh_run.xp;
+        case 45: return gh_run.depth;
+        case 46: return gh_run.maxhp;
+        case 47: return gh_run.kills;
+        case 48: return gh_run.over;
+        case 49: return gh_run.might * 10000 + gh_run.aim * 100 + gh_run.tough;
+        case 50: return GH_CellOf(mo->x, 0);
+        case 51: return GH_CellOf(mo->y, 1);
+        case 52: return gh_map.w * 100 + gh_map.h;
+        case 53: return gh_map.exitx * 100 + gh_map.exity;
+        case 54: return (int)GH_WorldHash();
+        case 55: return GH_LogCount();
+        case 56: return Player()->armorpoints;
+        case 57: return Player()->cards[0] | Player()->cards[1] << 1 | Player()->cards[2] << 2;
+        case 58: return GH_SaveExists();
+        case 59: return (int)gh_run.seed;
         case 16: return mo ? (Player()->viewz - mo->z) >> FRACBITS : 0; // eye height
         default: return GH_MonsterDebug(what);
     }
@@ -589,17 +875,42 @@ int GH_DebugState(int what)
 
 int GH_DebugOp(int op, int arg)
 {
-    if (op == 3) // heal the player
+    player_t *p = Player();
+    int x = arg / 100, y = arg % 100;
+
+    switch (op)
     {
-        if (!GridActive())
-        {
-            return 0;
-        }
-        Player()->health = 100;
-        Player()->mo->health = 100;
-        return 1;
+        case 3: // heal the player
+            if (!GridActive())
+                return 0;
+            p->health = p->mo->health = gh_run.maxhp;
+            return 1;
+        case 10: GH_GiveXp(arg); return gh_run.level;
+        case 11: gh_run.bag[arg]++; return gh_run.bag[arg];
+        case 12: return gh_run.bag[arg];
+        case 13: // hurt the player, straight through armor
+            P_DamageMobj(p->mo, NULL, NULL, 1000 + arg);
+            return p->health;
+        case 14: // stand in cell x*100+y
+            if (GH_CellHeld(x, y) || gh_map.c[y][x].solid)
+                return 0;
+            Place(p->mo, GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1));
+            p->mo->z = p->mo->floorz;
+            P_CalcHeight(p);
+            return 1;
+        case 15: s_facing = arg & 3; p->mo->angle = (angle_t)s_facing << 30; return 1;
+        case 16: return arg < NUM_FX ? gh_run.fx[arg] : 0;
+        case 17: return gh_map.c[y][x].solid ? -1 : gh_map.c[y][x].door * 16 + gh_map.c[y][x].feat;
+        case 18: return GH_DoorClosed(x, y);
+        case 19: GH_SaveNow(); return GH_SaveExists();
+        case 20: // give weapon arg with ammo
+            p->weaponowned[arg] = true;
+            for (x = 0; x < NUMAMMO; x++)
+                p->ammo[x] = p->maxammo[x];
+            return 1;
+        default:
+            return GH_MonsterTestOp(op, arg);
     }
-    return GH_MonsterTestOp(op, arg);
 }
 
 // Helpers shared with game/gh_monster.c.

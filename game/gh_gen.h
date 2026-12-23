@@ -1,0 +1,28 @@
+// Gridhollow levels: the hand-made gatehouse and the floor generator.
+//
+// Copyright (C) 2026 Gridhollow contributors.
+//
+// This program is free software; you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the Free
+// Software Foundation; either version 2 of the License, or (at your option)
+// any later version. See LICENSE.
+
+#ifndef GH_GEN_H
+#define GH_GEN_H
+
+typedef struct
+{
+    const char *name;
+    unsigned char wall, pillar, face;  // TX_*: walls, pillars, a carved face or panel
+    unsigned char floor, floor2, ceil, lamp, liquid; // FL_*
+    unsigned char door, frame, step;   // TX_*
+    unsigned char light, sky;
+    short torch, column;               // Doom editor numbers of the decor
+} gh_theme_t;
+
+extern const gh_theme_t gh_themes[];
+
+// Fill gh_map for one floor. The same arguments always give the same floor.
+void GH_MakeFloor(int mode, int depth, unsigned int seed);
+
+#endif

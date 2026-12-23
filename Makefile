@@ -1,11 +1,13 @@
 # Gridhollow web build (Emscripten). Runs in GitHub Actions; see .github/workflows/pages.yml.
 #   make            -> dist/index.html, index.js, index.wasm, index.data
-#   make WAD=path   -> use a different IWAD (default: build/freedoom1.wad from tools/fetch-freedoom.sh)
+#   make test       -> headless checks of the web build in Node
+#   make check      -> native checks: rules, levels, saves (gcc, runs in seconds)
 
 CC      = emcc
 RESX   ?= 320
 RESY   ?= 200
-WAD    ?= build/freedoom1.wad
+FREEDOOM ?= build/freedoom1.wad
+WAD     = build/gridhollow.wad
 OBJDIR  = build/obj
 OUTDIR  = dist
 
@@ -17,36 +19,41 @@ ENGINE_SRC = dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loo
   st_lib st_stuff s_sound tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc \
   i_input i_video doomgeneric
 
+GAME_SRC = gh_turn gh_monster gh_rpg gh_level gh_gen gh_ui gh_save
+GAME_HDR = $(wildcard game/*.h) game/gh_assets.def
+
 OBJS = $(addprefix $(OBJDIR)/engine/,$(addsuffix .o,$(ENGINE_SRC))) $(OBJDIR)/platform/gh_web.o $(OBJDIR)/platform/gh_sound.o \
-  $(OBJDIR)/game/gh_turn.o $(OBJDIR)/game/gh_monster.o
+  $(addprefix $(OBJDIR)/game/,$(addsuffix .o,$(GAME_SRC)))
 
 CFLAGS  += -O2 -Iengine -Igame -Iplatform/web/include -DFEATURE_SOUND -DDOOMGENERIC_RESX=$(RESX) -DDOOMGENERIC_RESY=$(RESY) \
 	       -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types \
 	       -Wno-unused-value -Wno-pointer-sign -Wno-parentheses -Wno-dangling-else
 LDFLAGS += -O2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sEXIT_RUNTIME=0 \
-	       -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test -sENVIRONMENT=web \
-	       --shell-file web/shell.html --preload-file $(WAD)@freedoom1.wad
+	       -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test,_gh_tap -sENVIRONMENT=web \
+	       --shell-file web/shell.html --preload-file $(WAD)@gridhollow.wad
 
 all: $(OUTDIR)/index.html
 
-$(OUTDIR)/index.html: $(OBJS) web/shell.html $(WAD)
+$(OUTDIR)/index.html: $(OBJS) web/shell.html web/sw.js web/manifest.webmanifest tools/finish_web.py $(WAD)
 	@mkdir -p $(OUTDIR)
 	$(CC) $(OBJS) $(LDFLAGS) -o $@
-	cp web/manifest.webmanifest web/icon.svg $(OUTDIR)/
-	touch $(OUTDIR)/.nojekyll
+	python3 tools/finish_web.py $(OUTDIR)
 
-$(WAD):
+$(FREEDOOM):
 	tools/fetch-freedoom.sh build
 
-$(OBJDIR)/engine/%.o: engine/%.c game/gh_mobj.h
+$(WAD): $(FREEDOOM) tools/build_wad.py game/gh_assets.def
+	python3 tools/build_wad.py $(FREEDOOM) $@
+
+$(OBJDIR)/engine/%.o: engine/%.c $(GAME_HDR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJDIR)/platform/%.o: platform/web/%.c
+$(OBJDIR)/platform/%.o: platform/web/%.c $(GAME_HDR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJDIR)/game/%.o: game/%.c game/gh_turn.h game/gh_monster.h game/gh_mobj.h
+$(OBJDIR)/game/%.o: game/%.c $(GAME_HDR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -61,9 +68,35 @@ NODE   ?= node
 $(TESTDIR)/index.js: $(OBJS) $(WAD)
 	@mkdir -p $(TESTDIR)
 	$(CC) $(OBJS) -O2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sEXIT_RUNTIME=0 \
-	  -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test -sENVIRONMENT=node -sMODULARIZE=1 --preload-file $(WAD)@freedoom1.wad -o $@
+	  -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test,_gh_tap -sENVIRONMENT=node -sMODULARIZE=1 --preload-file $(WAD)@gridhollow.wad -o $@
 
 test: $(TESTDIR)/index.js
 	$(NODE) tests/smoke.mjs $(TESTDIR)/index.js $(TESTDIR)/smoke.png
 
 .PHONY: test
+
+# Native build (Linux): the checks below, and the binary for small ARM devices.
+HOSTCC  ?= gcc
+NATDIR   = build/native$(NATSUFFIX)
+NATFLAGS = -O2 -g -Iengine -Igame -Iplatform/native -Iplatform/web/include -DFEATURE_SOUND -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 \
+	   -D_GNU_SOURCE -fcommon -w $(NATEXTRA)
+NATOBJ   = $(addprefix $(NATDIR)/engine/,$(addsuffix .o,$(ENGINE_SRC))) $(addprefix $(NATDIR)/game/,$(addsuffix .o,$(GAME_SRC)))
+
+$(NATDIR)/engine/%.o: engine/%.c $(GAME_HDR)
+	@mkdir -p $(dir $@)
+	$(HOSTCC) $(NATFLAGS) -c $< -o $@
+$(NATDIR)/game/%.o: game/%.c $(GAME_HDR)
+	@mkdir -p $(dir $@)
+	$(HOSTCC) $(filter-out -w,$(NATFLAGS)) -Wall -Wno-unknown-pragmas -c $< -o $@
+
+$(NATDIR)/gridhollow: $(NATOBJ) platform/native/gh_native.c platform/native/gh_native.h
+	$(HOSTCC) $(NATFLAGS) $(NATOBJ) platform/native/gh_native.c -lm -o $@
+$(NATDIR)/%: tests/%.c tests/bot.c.inc tests/bot.h $(NATOBJ) platform/native/gh_native.c platform/native/gh_native.h
+	$(HOSTCC) $(NATFLAGS) -DGH_NO_MAIN $< $(NATOBJ) platform/native/gh_native.c -lm -o $@
+
+check: $(NATDIR)/check $(WAD)
+	tests/run_checks.sh $(NATDIR) $(WAD)
+.PHONY: check
+
+native: $(NATDIR)/gridhollow
+.PHONY: native

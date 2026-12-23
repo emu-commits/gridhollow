@@ -13,12 +13,12 @@
 struct mobj_s;
 
 // Tuning.
-#define GH_ACT_COST        8   // energy per action; a monster gains its Doom speed each turn
-                               // (most monsters 8 = one action a turn, demons 10, bosses more)
+#define GH_ACT_COST        8   // energy per action; a monster gains its speed each turn
+                               // (most monsters 8 = one action a turn, worms 10, deadflares 12)
 #define GH_MAX_ACTS        2   // most actions a monster takes in one player turn
 #define GH_ATTACK_TICS     4   // attack frames play at most this many tics each in grid mode
 #define GH_ATTACK_TIMEOUT 35   // stop waiting for an attack animation after this many tics
-#define GH_MAP_RADIUS     16   // path map covers this many cells around the player
+#define GH_GIVE_UP        14   // turns without seeing or hearing the player before it sleeps again
 
 // Engine hooks (engine/p_enemy.c).
 // A_Chase: returns 1 if the grid brain handles this monster (A_Chase must return).
@@ -29,8 +29,16 @@ int GH_MeleeRange(struct mobj_s *actor);
 // Turn engine hooks (game/gh_turn.c).
 void GH_MonstersNewLevel(void);   // player (re)spawned: reset the test monster and RNG
 void GH_MonstersBeginTurn(void);  // the player started an action that takes time
-void GH_MonstersTic(void);        // a world tic is about to run during a turn
+void GH_MonstersTic(int hold);    // a world tic is about to run; hold: nobody new acts yet
 int GH_MonstersSettled(void);     // 1 when no monster is moving or mid-attack
+void GH_MonstersWake(void);       // end of a turn: who notices the player
+void GH_Noise(int cells);         // the player made a noise this turn
+
+// Shared walking helpers, in cells.
+int GH_DoorClosed(int x, int y);
+int GH_WalkDistance(int x0, int y0, int x1, int y1); // opening plain doors; -1 = no way
+int GH_CellHeld(int x, int y);    // off the map, or something solid stands there
+int GH_IsLookState(struct mobj_s *mo);  // gh_rpg.c
 
 // Smoke test read-outs and helpers.
 int GH_MonsterDebug(int what);

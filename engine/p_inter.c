@@ -38,6 +38,7 @@
 #include "s_sound.h"
 
 #include "p_inter.h"
+#include "gh_rpg.h" // Gridhollow
 
 
 #define BONUSADD	6
@@ -356,6 +357,18 @@ P_TouchSpecialThing
     // Can happen with a sliding player corpse.
     if (toucher->health <= 0)
 	return;
+
+    // Gridhollow: bag items, healing and armor follow our own rules.
+    i = GH_TouchItem(special, player);
+    if (i < 0)
+	return;
+    if (i > 0)
+    {
+	P_RemoveMobj (special);
+	player->bonuscount += BONUSADD;
+	S_StartSound (NULL, sound);
+	return;
+    }
 
     // Identify by sprite.
     switch (special->sprite)
@@ -677,6 +690,7 @@ P_KillMobj
 
     target->flags |= MF_CORPSE|MF_DROPOFF;
     target->height >>= 2;
+    GH_OnKill(source, target); // Gridhollow: XP and the message log
 
     if (source && source->player)
     {
@@ -794,6 +808,11 @@ P_DamageMobj
     if (target->health <= 0)
 	return;
 
+    // Gridhollow: to-hit and damage dice, armor and the message log.
+    damage = GH_OnDamage(target, inflictor, source, damage);
+    if (damage <= 0)
+	return;
+
     if ( target->flags & MF_SKULLFLY )
     {
 	target->momx = target->momy = target->momz = 0;
@@ -855,7 +874,7 @@ P_DamageMobj
 	    return;
 	}
 	
-	if (player->armortype)
+	if (0 && player->armortype) // Gridhollow: GH_OnDamage did this
 	{
 	    if (player->armortype == 1)
 		saved = damage/3;

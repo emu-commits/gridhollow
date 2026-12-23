@@ -2,3 +2,5 @@ build/
 dist/
 emsdk-cache/
 *.wad
+.default.cfg
+.savegame/

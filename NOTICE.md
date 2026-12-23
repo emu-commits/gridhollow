@@ -12,8 +12,11 @@ Gridhollow is free software under the GNU General Public License, version 2
 - `platform/web/gh_web.c` is new code derived from doomgeneric's Emscripten port.
 
 ## Game data
-- The prototype boots **Freedoom: Phase 1** 0.13.0 (https://freedoom.github.io/),
-  BSD-3-Clause. It is downloaded at build time by `tools/fetch-freedoom.sh` and
-  checked against a pinned SHA-256; it is not stored in this repository.
+- `gridhollow.wad` holds graphics and sounds from **Freedoom: Phase 1** 0.13.0
+  (https://freedoom.github.io/), BSD-3-Clause. Freedoom is downloaded at build
+  time by `tools/fetch-freedoom.sh`, checked against a pinned SHA-256, and
+  `tools/build_wad.py` copies out the parts the game uses together with
+  Freedoom's license text (lump `COPYING`). Neither is stored in this repository.
+- Levels, rules, screens and the 5x7 font are Gridhollow's own.
 - Gridhollow does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

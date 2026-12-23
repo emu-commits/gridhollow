@@ -73,6 +73,7 @@
 #include "statdump.h"
 
 #include "d_main.h"
+#include "gh_ui.h" // Gridhollow
 
 //
 // D-DoomLoop()
@@ -195,6 +196,10 @@ void D_Display (void)
 		borderdrawcount = 3;
     }
 
+    // Gridhollow: no melt between screens. A browser shows nothing until the
+    // whole melt is over, so it was only a pause.
+    wipegamestate = gamestate;
+
     // save the current screen if about to wipe
     if (gamestate != wipegamestate)
 		{
@@ -205,7 +210,7 @@ void D_Display (void)
     	wipe = false;
 
     if (gamestate == GS_LEVEL && gametic)
-    	HU_Erase();
+    	; // Gridhollow: HU_Erase and ST_Drawer are replaced by GH_Drawer
     
     // do buffered drawing
     switch (gamestate)
@@ -219,7 +224,6 @@ void D_Display (void)
 			redrawsbar = true;
 		if (inhelpscreensstate && !inhelpscreens)
 			redrawsbar = true;              // just put away the help screen
-		ST_Drawer (viewheight == 200, redrawsbar );
 		fullscreen = viewheight == 200;
 		break;
 
@@ -232,7 +236,7 @@ void D_Display (void)
 		break;
 
       case GS_DEMOSCREEN:
-		D_PageDrawer ();
+		// Gridhollow: GH_Drawer draws the title and its screens
 		break;
     }
     
@@ -243,8 +247,7 @@ void D_Display (void)
     if (gamestate == GS_LEVEL && !automapactive && gametic)
     	R_RenderPlayerView (&players[displayplayer]);
 
-    if (gamestate == GS_LEVEL && gametic)
-    	HU_Drawer ();
+    GH_Drawer (); // Gridhollow: HUD, message log and screens
     
     // clean up border stuff
     if (gamestate != oldgamestate && gamestate != GS_LEVEL)
@@ -294,7 +297,6 @@ void D_Display (void)
 
 
     // menus go directly to the screen
-    M_Drawer ();          // menu is drawn even on top of everything
     NetUpdate ();         // send out any new accumulation
 
 
@@ -474,6 +476,7 @@ char                    *pagename;
 //
 void D_PageTicker (void)
 {
+    return; // Gridhollow: the title waits for the player, no demos
     if (--pagetic < 0)
 	D_AdvanceDemo ();
 }
@@ -594,8 +597,7 @@ void D_DoAdvanceDemo (void)
 void D_StartTitle (void)
 {
     gameaction = ga_nothing;
-    demosequence = -1;
-    D_AdvanceDemo ();
+    GH_UiInit (); // Gridhollow: our own title screen
 }
 
 // Strings for dehacked replacements of the startup banner

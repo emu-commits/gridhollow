@@ -1,6 +1,8 @@
-// Headless smoke test: runs the engine in Node with a fake <canvas>, presses
-// Enter a few times to start a new game, checks grid steps, turning and the
-// paused world, and writes the last frame as a PNG.
+// Headless smoke test of the web build: runs it in Node with a fake <canvas>,
+// starts a run from the title screen by tapping, checks grid steps, turning, the
+// paused world, monsters, the bag and saving, then starts the game a second time
+// and continues the saved run. Writes frames as PNGs. The rules, levels and
+// saves are checked in more depth by the native tests (tests/check.c).
 // Usage: node tests/smoke.mjs build/test/index.js out.png
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -36,19 +38,30 @@ const require = createRequire(import.meta.url);
 const absJs = path.resolve(jsPath);
 const absPng = path.resolve(outPng);
 process.chdir(path.dirname(absJs)); // the .data loader reads relative to cwd
-globalThis.Module = {
-  print: () => {}, printErr: () => {},
-  // Stand-in for the browser's Web Audio player: record what the engine asks to play.
-  ghAudio: {
-    play: (ch, lump, pcm, rate, vol, sep) => {
-      sfx.plays++; sfx.lumps.add(lump);
-      if (!(pcm.length > 0 && rate >= 8000 && rate <= 48000 && vol >= 0 && vol <= 127 && sep >= 0 && sep <= 254)) sfx.bad++;
+// Stand-in for the page's save store (IndexedDB in a browser).
+const slots = {};
+let saveWrites = 0;
+const boot = async (extra = {}) => {
+  const M = require(absJs);
+  return M({
+    print: () => {}, printErr: () => {}, ghSeed: 7,
+    ghStore: {
+      read: (n) => slots[n] || null,
+      write: (n, d) => { slots[n] = d; saveWrites++; },
+      remove: (n) => { slots[n] = null; },
     },
-    update: () => {}, stop: () => {}, playing: () => false,
-  },
+    // Stand-in for the browser's Web Audio player: record what the engine asks to play.
+    ghAudio: {
+      play: (ch, lump, pcm, rate, vol, sep) => {
+        sfx.plays++; sfx.lumps.add(lump);
+        if (!(pcm.length > 0 && rate >= 8000 && rate <= 48000 && vol >= 0 && vol <= 127 && sep >= 0 && sep <= 254)) sfx.bad++;
+      },
+      update: () => {}, stop: () => {}, playing: () => false,
+    },
+    ...extra,
+  });
 };
-const M = require(absJs);
-const mod = typeof M === 'function' ? await M(globalThis.Module) : globalThis.Module;
+let mod = await boot();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tap = async (code) => { mod._gh_key(1, code); await sleep(80); mod._gh_key(0, code); };
 const st = () => ({
@@ -59,10 +72,17 @@ const fails = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
 const waitFor = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(50); } return fn(); };
 
-// Title -> menu -> New Game -> episode -> skill.
-await sleep(1500);
-for (let i = 0; i < 5; i++) { await tap(13); await sleep(620); }
-check(await waitFor(() => st().active, 10000), 'grid mode is on once E1M1 starts');
+// The title screen waits without drawing; taps pick rows.
+const UI = { none: 0, title: 1, mode: 2, pause: 3, bag: 4 };
+const ui = () => mod._gh_state(40);
+const shot = (name) => writeFileSync(path.join(path.dirname(absPng), name), png(last));
+check(await waitFor(() => ui() === UI.title && st().asleep, 8000), 'the title screen comes up and the loop sleeps');
+shot('title.png');
+{ const f = frames; await sleep(500); check(frames === f, 'nothing is drawn while the title waits'); }
+mod._gh_tap(160, 88);
+check(await waitFor(() => ui() === UI.mode && st().asleep, 2000), 'a tap on New run opens the choice');
+mod._gh_tap(160, 58);
+check(await waitFor(() => st().active, 10000), 'a tap on a level starts the run');
 
 // Paused world: once the player is idle the loop stops, nothing moves or draws.
 check(await waitFor(() => st().asleep, 4000), 'loop goes to sleep while the player is idle');
@@ -199,44 +219,31 @@ await waitTurn();
 const k1 = ms();
 check(k1.hp <= 0 && k1.moves === k0.moves && k1.attacks === k0.attacks, 'dead demon stops taking turns');
 
-// An imp attacks from range or claws up close; its fireballs only fly during turns.
 mod._gh_test(3, 0);
-const impDist = mod._gh_test(1, 2);
-let impAttacks = 0, frozenOk = true, sawMissile = false;
-for (let i = 0; i < 10 && impDist; i++) {
-  mod._gh_test(3, 0);
-  await waitTurn();
-  impAttacks = ms().attacks;
-  if (mod._gh_state(27) > 0) {
-    sawMissile = true;
-    const c0 = mod._gh_state(28), lt = st().leveltime;
-    await sleep(400);
-    if (mod._gh_state(28) !== c0 || st().leveltime !== lt) frozenOk = false;
-  }
-}
-check(impDist >= 3 && impAttacks > 0, `imp spawned ${impDist} steps away and attacked (${impAttacks} attacks in 10 turns)`);
-console.log(`  imp fireball seen in flight between turns: ${sawMissile}`);
-check(frozenOk, 'fireballs in flight hold still between turns');
-mod._gh_test(2, 0);
-mod._gh_test(3, 0);
-await waitTurn();
 
-// No diagonal attacks: a demon and a zombieman placed diagonally next to the
-// player must first line up on the player's row or column.
-for (const [name, kind] of [['demon', 1], ['zombieman', 3]]) {
-  mod._gh_test(3, 0);
-  if (!mod._gh_test(4, kind)) { check(false, `${name} spawned diagonally next to the player`); continue; }
-  const d0 = ms();
-  await waitTurn();
-  const d1 = ms();
-  check(d0.dist === 2 && d1.attacks === 0, `${name} diagonally next to the player doesn't attack (it moved ${d1.moves} cell)`);
-  for (let i = 0; i < 4 && ms().attacks === 0; i++) await waitTurn();
-  check(ms().attacks > 0, `${name} attacks once lined up (from ${ms().dist} cell${ms().dist === 1 ? '' : 's'} away)`);
-  mod._gh_test(2, 0);
-  await waitTurn();
-}
-check(mod._gh_state(31) === 0, `no monster attack started off a row or column (${mod._gh_state(31)})`);
-mod._gh_test(3, 0);
+// The bag: put a medkit in, get hurt, use it.
+mod._gh_test(11, 1);
+await tap('i'.charCodeAt(0));
+check(await waitFor(() => ui() === UI.bag && st().asleep, 2000), 'the bag opens');
+shot('bag.png');
+const medkits = mod._gh_test(12, 1);
+mod._gh_key(1, 27); mod._gh_key(0, 27);
+check(medkits === 1 && await waitFor(() => ui() === UI.none && st().asleep, 2000), 'and closes again');
+
+// Every turn was saved. Start the game afresh and continue the run.
+const writes = saveWrites;
+mod._gh_test(19, 0); // the test hooks above changed things without a turn
+const world = mod._gh_state(54), at = st();
+check(writes >= 10 && slots[0] && slots[0].length > 1000, `the run was saved ${writes} times (${slots[0].length} bytes)`);
+const live = last;
+mod = await boot();
+check(await waitFor(() => ui() === UI.title && st().asleep, 8000), 'second start: title screen');
+await tap(13);
+check(await waitFor(() => st().active && st().asleep, 8000), 'Continue brings the run back');
+const now = st();
+check(now.x === at.x && now.y === at.y && now.facing === at.facing && mod._gh_state(54) === world,
+  `the world is exactly as it was left (at ${now.x}, ${now.y})`);
+last = last || live;
 
 if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }
 let lit = 0; for (let i = 0; i < last.data.length; i += 4) if (last.data[i] | last.data[i + 1] | last.data[i + 2]) lit++;

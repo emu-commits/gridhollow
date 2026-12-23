@@ -16,6 +16,8 @@
 #include "doomkeys.h"
 #include "doomgeneric.h"
 #include "gh_turn.h"
+#include "gh_save.h"
+#include "gh_ui.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -96,8 +98,53 @@ int gh_test(int op, int arg)
     return r;
 }
 
+// A tap on the picture while one of the game's own screens is open, in frame
+// pixels. Returns 1 if a screen was there to take it.
+EMSCRIPTEN_KEEPALIVE
+int gh_tap(int x, int y)
+{
+    if (GH_UiScreen() == UI_NONE)
+    {
+        return 0;
+    }
+    GH_UiTap(x, y);
+    gh_wake();
+    return 1;
+}
+
+// ---- Saves ----
+// The page keeps them (IndexedDB, see web/shell.html) and has read them into
+// Module.ghStore before main() starts, so reading here is instant.
+EM_JS(void, gh_js_write, (int slot, const void *data, int len), {
+    if (Module.ghStore) Module.ghStore.write(slot, HEAPU8.slice(data, data + len));
+});
+EM_JS(int, gh_js_read, (int slot, void *data, int max), {
+    var d = Module.ghStore ? Module.ghStore.read(slot) : null;
+    if (!d) return 0;
+    var n = Math.min(d.length, max);
+    HEAPU8.set(d.subarray(0, n), data);
+    return n;
+});
+EM_JS(void, gh_js_delete, (int slot), {
+    if (Module.ghStore) Module.ghStore.remove(slot);
+});
+void GH_PlatWrite(int slot, const void *data, int len) { gh_js_write(slot, data, len); }
+int GH_PlatRead(int slot, void *data, int max) { return gh_js_read(slot, data, max); }
+void GH_PlatDelete(int slot) { gh_js_delete(slot); }
+unsigned int GH_PlatSeed(void)
+{
+    // Short enough to read out and type back in.
+    return (unsigned int)EM_ASM_INT({
+        return Module.ghSeed || 1 + Math.floor(Math.random() * 999999);
+    });
+}
+
 void DG_Init(void)
 {
+    int rows;
+    // Small layout: 320x170 with square pixels (page address with ?screen=small).
+    gh_small = EM_ASM_INT({ return Module.ghSmall ? 1 : 0; });
+    rows = GH_ScreenRows();
     s_rgba = malloc(DOOMGENERIC_RESX * DOOMGENERIC_RESY * 4);
     s_start_ms = emscripten_get_now();
     EM_ASM({
@@ -106,12 +153,12 @@ void DG_Init(void)
         c.height = $1;
         Module.ghCtx = c.getContext('2d', { alpha: false });
         Module.ghImage = Module.ghCtx.createImageData($0, $1);
-    }, DOOMGENERIC_RESX, DOOMGENERIC_RESY);
+    }, DOOMGENERIC_RESX, rows);
 }
 
 void DG_DrawFrame(void)
 {
-    const int n = DOOMGENERIC_RESX * DOOMGENERIC_RESY;
+    const int n = DOOMGENERIC_RESX * GH_ScreenRows();
     const uint32_t *src = (const uint32_t *)DG_ScreenBuffer;
     int i;
 
@@ -143,6 +190,7 @@ uint32_t DG_GetTicksMs(void)
 int DG_GetKey(int *pressed, unsigned char *doomKey)
 {
     unsigned short data;
+    int key;
 
     while (s_key_read != s_key_write)
     {
@@ -150,12 +198,13 @@ int DG_GetKey(int *pressed, unsigned char *doomKey)
         s_key_read = (s_key_read + 1) % KEYQUEUE_SIZE;
 
         // Movement keys become grid actions; the engine never sees them.
-        if (GH_FilterKey(data >> 8, data & 0xFF))
+        key = data & 0xFF;
+        if (GH_FilterKey(data >> 8, &key))
         {
             continue;
         }
         *pressed = data >> 8;
-        *doomKey = data & 0xFF;
+        *doomKey = (unsigned char)key;
         return 1;
     }
     return 0;
@@ -199,7 +248,7 @@ int main(int argc, char **argv)
 {
     // Always boot the bundled IWAD; extra arguments are ignored for now so a
     // stray page or host argument can't point the engine somewhere else.
-    static char *gh_argv[] = { "gridhollow", "-iwad", "freedoom1.wad", NULL };
+    static char *gh_argv[] = { "gridhollow", "-iwad", "gridhollow.wad", NULL };
     (void)argc;
     (void)argv;
     doomgeneric_Create(3, gh_argv);

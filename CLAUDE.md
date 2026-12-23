@@ -5,9 +5,13 @@ There is no local PC in the loop: never assume one, and never ask the owner to
 run commands on their own machine.
 
 - Build/test in the cloud session: install emsdk (`git clone https://github.com/emscripten-core/emsdk && ./emsdk install 7.0.5 && ./emsdk activate 7.0.5 && source emsdk_env.sh`), then `make` and `make test NODE=/path/to/node`.
-  `make test` runs the game headless in Node and writes `build/test/smoke.png`; look at it to check a change.
-- CI (`.github/workflows/pages.yml`) builds, runs the same smoke test and deploys `dist/` to GitHub Pages on every push to `main`.
-- Keep the engine core in `engine/` close to upstream doomgeneric; put Gridhollow code in `platform/` and `game/`. The only engine edits are small marked hooks: `p_tick.c` (paused world), `p_enemy.c` (A_Chase and P_CheckMeleeRange hand off to `game/gh_monster.c`) and `p_mobj.h` (a `gh` record in `mobj_t`). `grep -rn Gridhollow engine/` lists them.
+  `make test` runs the web build headless in Node and writes frames to `build/test/*.png`.
+- Most work needs only gcc: `make check` builds the game natively and runs the rules, level, monster and save checks in seconds. `make build/native/play` lets a test player (`tests/bot.c.inc`) play whole runs: `build/native/play build/gridhollow.wad MODE SEED RUNS [verbose]`. `make build/native/drive` presses keys from the command line and writes frames (`shot=file.ppm`); look at them to check a change.
+- CI (`.github/workflows/pages.yml`) builds, runs `make check` and the smoke test, and deploys `dist/` to GitHub Pages on every push to `main`.
+- Keep the engine core in `engine/` close to upstream doomgeneric; put Gridhollow code in `platform/` and `game/`. Engine edits are small and marked: `grep -rn Gridhollow engine/` lists them. Doom's weapon and monster attack functions are replaced through the state table (`GH_InitRules` in `game/gh_rpg.c`), not edited.
+- Levels are built in memory from a cell grid (`game/gh_gen.c` -> `game/gh_level.c`). A new wall texture or flat goes in `game/gh_assets.def`; a new sprite or sound in `tools/build_wad.py`. Both are needed before the game can use it.
+- Anything that affects play uses `GH_Rand` and ordinary turns, so a saved run replays the same (`make check` tests it). A change to `gh_run_t`, `gh_mobj_t` or the save order needs a new `SAVE_VERSION`.
+- All text on screen is drawn by `game/gh_ui.c` inside the 320x200 (or 320x170) frame, so phone and small-screen builds share it.
 - Hardware floor: CardputerZero-class (4x Cortex-A53 @ 1 GHz, 512 MB RAM, 320x170 display, keyboard). Render at 320x200 or less; no threads, no GPU.
 - Hosting ceiling: GitHub Pages (static files only, no custom headers, so no SharedArrayBuffer/threads; files under 100 MB; site under 1 GB).
 - Assets: Freedoom or original only. Never add id Software WADs or art, and keep "Doom" out of the game's name.

@@ -121,6 +121,10 @@ void P_InitSwitchList(void)
 	    break;
 	}
 		
+	// Gridhollow: our WAD holds only the switch textures the game uses.
+	if (R_CheckTextureNumForName(DEH_String(alphSwitchList[i].name1)) < 0
+	 || R_CheckTextureNumForName(DEH_String(alphSwitchList[i].name2)) < 0)
+	    continue;
 	if (alphSwitchList[i].episode <= episode)
 	{
 #if 0	// UNUSED - debug?

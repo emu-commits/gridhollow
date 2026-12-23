@@ -38,14 +38,17 @@ jobs:
       - name: Build web version
         run: make -j"$(nproc)"
 
-      - name: Headless smoke test (boots the game and starts E1M1)
+      - name: Native checks (rules, levels, monsters, saves)
+        run: make -j"$(nproc)" check
+
+      - name: Headless smoke test of the web build
         run: make test NODE=node
 
       - name: Keep the smoke-test frame
         uses: actions/upload-artifact@v4
         with:
           name: smoke-frame
-          path: build/test/smoke.png
+          path: build/test/*.png
 
       - uses: actions/upload-pages-artifact@v3
         with:

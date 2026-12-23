@@ -10,31 +10,38 @@
 // How it works
 // - Monsters only act while a player action plays out (see gh_turn.c). When
 //   the player starts an action that takes time, every awake monster gains
-//   energy equal to its Doom speed; each GH_ACT_COST of energy buys one action.
+//   energy equal to its speed (gh_rpg.c); each GH_ACT_COST buys one action.
 // - An action is one of: bite or claw when the target is in the next cell over
-//   (four directions), fire a ranged attack when it can see the target (more
-//   likely when close), or step one cell along a breadth-first path map that
-//   leads to where the player will stand at the end of the turn.
+//   (four directions), fire a ranged attack when it has a clear line to the
+//   target (more likely when close), open a door in its way, or step one cell
+//   along a shortest path to where it believes the player is.
+// - A monster that sees or hears the player knows where to go. Once it loses
+//   both it walks to the last place it knew, looks around, and after a while
+//   gives up and goes back to sleep.
 // - No diagonal attacks: a monster bites only from the next cell in one of the
 //   four directions and shoots only along its row or column, the same lines
-//   the player can face and fire along. A monster that isn't on a cell centre
-//   (as placed by the map) first spends an action stepping onto it.
+//   the player can face and fire along.
 // - One monster per cell: a monster never steps into a cell another monster
-//   or the player holds or is moving into.
+//   or the player holds or is moving into. If a friend blocks the way it looks
+//   for a way around.
 // - Doom's own sprite states still play the walk, attack, pain and death
-//   animations, and Doom's attack code still does the damage. A_Chase hands
-//   control to this file, P_CheckMeleeRange asks it what "in reach" means, and
-//   attack frames are shortened so a turn stays short.
+//   animations; the attack functions they call are ours (gh_rpg.c). A_Chase
+//   hands control to this file and attack frames are shortened.
 // - Projectiles keep Doom's speed and only fly while the world runs, so a
 //   fireball covers about one cell per turn and can be dodged.
-// - Sleeping monsters still wake the Doom way (A_Look: sight or sound), but
-//   only while turns run; a monster that just woke acts from the next turn.
+// - Sleeping monsters wake at the end of a turn if they see the player ahead
+//   of them, or hear a shot or a fight close enough by walking distance.
 
 #include "gh_monster.h"
 #include "gh_turn.h"
+#include "gh_level.h"
+#include "gh_rpg.h"
+
+#include <string.h>
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "gh_engine.h"
 #include "d_player.h"
 #include "info.h"
 #include "m_fixed.h"
@@ -45,39 +52,18 @@
 #include "tables.h"
 
 void A_Chase(mobj_t *actor);
-void A_Look(mobj_t *actor);
-void A_FaceTarget(mobj_t *actor);
-boolean P_LookForPlayers(mobj_t *actor, boolean allaround);
+void T_VerticalDoor(vldoor_t *door);
 
-#define CELLF (GH_CELL << FRACBITS)
-#define MAPW (2 * GH_MAP_RADIUS + 1)
 #define FAR 0x7fff
 
-// Path map: distance in steps from the player's cell, built once per turn.
-static short s_dist[MAPW * MAPW];
-static int s_map_cx, s_map_cy;     // player cell at the map's centre
-static int s_map_ok;
-
-static unsigned int s_rng = 1;     // our own RNG, separate from Doom's table
 static mobj_t *s_test = NULL;      // monster spawned by the smoke test
 static int s_test_mo_valid = 0;
 static int s_bad_attacks = 0;      // attacks started off a row/column (should stay 0)
-
-static unsigned int Rand(void)
-{
-    // xorshift32
-    s_rng ^= s_rng << 13;
-    s_rng ^= s_rng >> 17;
-    s_rng ^= s_rng << 5;
-    return s_rng;
-}
+static int s_doors_opened = 0;     // by monsters
 
 static int IsMonster(mobj_t *mo)
 {
-    return mo->player == NULL
-        && (mo->flags & MF_SHOOTABLE)
-        && mo->info->seestate != S_NULL
-        && (mo->info->meleestate != S_NULL || mo->info->missilestate != S_NULL);
+    return mo->player == NULL && (mo->flags & MF_SHOOTABLE) && GH_MonsterInfo(mo->type) != NULL;
 }
 
 static int InState(mobj_t *mo, actionf_p1 fn)
@@ -147,89 +133,147 @@ static int TargetDistance(mobj_t *mo)
 }
 
 // ---------------------------------------------------------------------------
-// Path map
-
-static int s_edge_ok;
-
-static boolean PIT_Edge(intercept_t *in)
-{
-    line_t *ld = in->d.line;
-
-    if (ld->backsector == NULL || (ld->flags & (ML_BLOCKING | ML_BLOCKMONSTERS)))
-    {
-        s_edge_ok = 0;
-        return false;
-    }
-    P_LineOpening(ld);
-    if (openrange < 56 * FRACUNIT || openbottom - lowfloor > 24 * FRACUNIT)
-    {
-        s_edge_ok = 0; // closed door, low gap, or a step too tall
-        return false;
-    }
-    return true;
-}
-
-// Can a normal-sized monster walk straight between two neighbouring cell
-// centres? Map geometry only; things are checked when a monster moves.
-static int EdgeOpen(int cx0, int cy0, int cx1, int cy1)
-{
-    s_edge_ok = 1;
-    P_PathTraverse(GH_CellCentreOf(cx0, 0), GH_CellCentreOf(cy0, 1),
-                   GH_CellCentreOf(cx1, 0), GH_CellCentreOf(cy1, 1),
-                   PT_ADDLINES, PIT_Edge);
-    return s_edge_ok;
-}
+// Walking map: which cells join up, and shortest paths over them
 
 static const int dirx[4] = { 1, 0, -1, 0 };
 static const int diry[4] = { 0, 1, 0, -1 };
 
-static void BuildPathMap(void)
-{
-    static int queue[MAPW * MAPW];
-    int head = 0, tail = 0;
-    int i, d;
-    mobj_t *pmo = PlayerMo();
+static int OnMap(int x, int y) { return x > 0 && y > 0 && x < gh_map.w - 1 && y < gh_map.h - 1; }
 
-    CellOf(pmo, 1, &s_map_cx, &s_map_cy);
-    for (i = 0; i < MAPW * MAPW; i++)
+// Cells filled by something solid that isn't a creature (torches, pillars,
+// barrels), and cells held by monsters. Refreshed once per turn.
+static unsigned char s_full[GH_MAP_MAX][GH_MAP_MAX];
+enum { FULL_DECOR = 1, FULL_MONSTER = 2 };
+
+static void ScanCells(void)
+{
+    thinker_t *th;
+    memset(s_full, 0, sizeof(s_full));
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
     {
-        s_dist[i] = FAR;
+        mobj_t *mo = (mobj_t *)th;
+        int x, y;
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || !(mo->flags & MF_SOLID) || mo->player)
+            continue;
+        x = GH_CellOf(mo->x, 0);
+        y = GH_CellOf(mo->y, 1);
+        if (OnMap(x, y))
+            s_full[y][x] |= IsMonster(mo) ? FULL_MONSTER : FULL_DECOR;
     }
-    i = GH_MAP_RADIUS * MAPW + GH_MAP_RADIUS;
-    s_dist[i] = 0;
-    queue[tail++] = i;
-    while (head < tail)
-    {
-        int cur = queue[head++];
-        int mx = cur % MAPW, my = cur / MAPW;
-        for (d = 0; d < 4; d++)
-        {
-            int nx = mx + dirx[d], ny = my + diry[d];
-            int n = ny * MAPW + nx;
-            if (nx < 0 || ny < 0 || nx >= MAPW || ny >= MAPW || s_dist[n] != FAR)
-            {
-                continue;
-            }
-            if (!EdgeOpen(s_map_cx + mx - GH_MAP_RADIUS, s_map_cy + my - GH_MAP_RADIUS,
-                          s_map_cx + nx - GH_MAP_RADIUS, s_map_cy + ny - GH_MAP_RADIUS))
-            {
-                continue;
-            }
-            s_dist[n] = s_dist[cur] + 1;
-            queue[tail++] = n;
-        }
-    }
-    s_map_ok = 1;
 }
 
-static int MapDist(int cx, int cy)
+int GH_DoorClosed(int x, int y)
 {
-    int mx = cx - s_map_cx + GH_MAP_RADIUS, my = cy - s_map_cy + GH_MAP_RADIUS;
-    if (!s_map_ok || mx < 0 || my < 0 || mx >= MAPW || my >= MAPW)
+    sector_t *s;
+    if (!OnMap(x, y) || !gh_map.c[y][x].door)
+        return 0;
+    s = R_PointInSubsector(GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1))->sector;
+    return s->ceilingheight - s->floorheight < 56 * FRACUNIT;
+}
+
+// Can a walker go from one cell to the next? 1 yes, 2 only by opening a door.
+static int EdgeOpen(int x0, int y0, int x1, int y1)
+{
+    const gh_cell_t *a, *b;
+    int step;
+    if (!OnMap(x0, y0) || !OnMap(x1, y1))
+        return 0;
+    a = &gh_map.c[y0][x0];
+    b = &gh_map.c[y1][x1];
+    if (a->solid || b->solid || (s_full[y1][x1] & FULL_DECOR))
+        return 0;
+    step = b->floor - a->floor;
+    if (step > 24 || step < -24)
+        return 0;
+    if (b->door && GH_DoorClosed(x1, y1))
+        return b->door == DOOR_PLAIN ? 2 : 0;
+    return 1;
+}
+
+// Distance maps, kept for the turn. A goal cell, and whether the walker opens
+// doors and goes around other monsters, picks the map.
+#define MAPS 6
+typedef struct { int used, gx, gy, doors, avoid; short d[GH_MAP_MAX][GH_MAP_MAX]; } pathmap_t;
+static pathmap_t s_maps[MAPS];
+static int s_nextmap;
+
+static void ForgetMaps(void)
+{
+    int i;
+    for (i = 0; i < MAPS; i++)
+        s_maps[i].used = 0;
+    s_nextmap = 0;
+    ScanCells();
+}
+
+static pathmap_t *PathTo(int gx, int gy, int doors, int avoid)
+{
+    static short qx[GH_MAP_MAX * GH_MAP_MAX], qy[GH_MAP_MAX * GH_MAP_MAX];
+    pathmap_t *m;
+    int i, head = 0, tail = 0, x, y;
+
+    for (i = 0; i < MAPS; i++)
+        if (s_maps[i].used && s_maps[i].gx == gx && s_maps[i].gy == gy
+         && s_maps[i].doors == doors && s_maps[i].avoid == avoid)
+            return &s_maps[i];
+    m = &s_maps[s_nextmap];
+    s_nextmap = (s_nextmap + 1) % MAPS;
+    m->used = 1;
+    m->gx = gx;
+    m->gy = gy;
+    m->doors = doors;
+    m->avoid = avoid;
+    for (y = 0; y < GH_MAP_MAX; y++)
+        for (x = 0; x < GH_MAP_MAX; x++)
+            m->d[y][x] = FAR;
+    if (!OnMap(gx, gy))
+        return m;
+    m->d[gy][gx] = 0;
+    qx[tail] = gx;
+    qy[tail++] = gy;
+    while (head < tail)
     {
-        return FAR;
+        int cx = qx[head], cy = qy[head++], d;
+        for (d = 0; d < 4; d++)
+        {
+            int nx = cx + dirx[d], ny = cy + diry[d], e;
+            if (!OnMap(nx, ny) || m->d[ny][nx] != FAR)
+                continue;
+            // Walk the edge the way the monster will: from n to c.
+            e = EdgeOpen(nx, ny, cx, cy);
+            if (!e || (e == 2 && !doors) || gh_map.c[ny][nx].solid || (s_full[ny][nx] & FULL_DECOR)
+             || (avoid && (s_full[ny][nx] & FULL_MONSTER)))
+                continue;
+            // A closed door the walker can't open is a wall from either side.
+            if (gh_map.c[ny][nx].door && GH_DoorClosed(nx, ny)
+             && (!doors || gh_map.c[ny][nx].door != DOOR_PLAIN))
+                continue;
+            m->d[ny][nx] = m->d[cy][cx] + 1;
+            qx[tail] = nx;
+            qy[tail++] = ny;
+        }
     }
-    return s_dist[my * MAPW + mx];
+    return m;
+}
+
+int GH_WalkDistance(int x0, int y0, int x1, int y1)
+{
+    if (!OnMap(x0, y0))
+        return -1;
+    ScanCells();
+    s_maps[0].used = 0;
+    s_nextmap = 0;
+    {
+        int d = PathTo(x1, y1, 1, 0)->d[y0][x0];
+        s_maps[0].used = 0;
+        return d == FAR ? -1 : d;
+    }
+}
+
+int GH_CellHeld(int x, int y)
+{
+    ScanCells();
+    return !OnMap(x, y) || s_full[y][x];
 }
 
 // ---------------------------------------------------------------------------
@@ -278,6 +322,26 @@ static int CellTaken(mobj_t *self, int cx, int cy)
 
 static void StartGlide(mobj_t *mo, int tx, int ty);
 
+static int OpenDoor(mobj_t *mo, int cx, int cy)
+{
+    // The door leaf's two lines face outward; use the one on this side.
+    sector_t *leaf = R_PointInSubsector(GH_CellCentreOf(cx, 0), GH_CellCentreOf(cy, 1))->sector;
+    int i;
+    if (gh_map.c[cy][cx].door != DOOR_PLAIN || leaf->specialdata)
+        return 0;
+    for (i = 0; i < leaf->linecount; i++)
+    {
+        line_t *l = leaf->lines[i];
+        if (l->special && l->backsector == leaf && P_PointOnLineSide(mo->x, mo->y, l) == 0)
+        {
+            EV_VerticalDoor(l, mo);
+            s_doors_opened++;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int TryStep(mobj_t *mo, int d)
 {
     int cx, cy, tx, ty;
@@ -286,17 +350,15 @@ static int TryStep(mobj_t *mo, int d)
     cx += dirx[d];
     cy += diry[d];
     if (CellTaken(mo, cx, cy))
-    {
         return 0;
-    }
+    mo->angle = (angle_t)d << 30;
+    mo->movedir = d * 2; // DI_EAST, DI_NORTH, DI_WEST, DI_SOUTH
+    if (GH_DoorClosed(cx, cy))
+        return GH_MonsterInfo(mo->type)->doors && OpenDoor(mo, cx, cy);
     tx = GH_CellCentreOf(cx, 0);
     ty = GH_CellCentreOf(cy, 1);
     if (!GH_PathClear(mo, tx, ty))
-    {
         return 0;
-    }
-    mo->angle = (angle_t)d << 30;
-    mo->movedir = d * 2; // DI_EAST, DI_NORTH, DI_WEST, DI_SOUTH
     StartGlide(mo, tx, ty);
     return 1;
 }
@@ -326,82 +388,84 @@ static void StartGlide(mobj_t *mo, int tx, int ty)
     mo->gh.tox = tx;
     mo->gh.toy = ty;
     mo->gh.moves++;
-    if (mo->info->activesound && (Rand() & 255) < 8)
+    if (mo->info->activesound && (GH_Rand() & 255) < 8)
     {
         S_StartSound(mo, mo->info->activesound);
     }
 }
 
-// Step toward the target: down the path map when the target is the player and
-// the monster is on it, else straight toward it on the longer axis first.
-static void StepToward(mobj_t *mo)
+// Step down path map m. Returns 1 if the monster moved or opened a door.
+static int StepAlong(mobj_t *mo, const pathmap_t *m)
 {
-    int order[4], n = 0, i, d;
-    int cx, cy, tx, ty;
+    int order[4], n = 0, i, d, cx, cy, here;
+    int start = GH_Rand() & 3; // break ties fairly
 
     CellOf(mo, 0, &cx, &cy);
-    CellOf(mo->target, 1, &tx, &ty);
-
-    if (mo->target->player && MapDist(cx, cy) != FAR)
+    if (!OnMap(cx, cy))
+        return 0;
+    here = m->d[cy][cx];
+    for (i = 0; i < 4; i++)
     {
-        int here = MapDist(cx, cy);
-        int start = Rand() & 3; // break ties fairly
-        for (i = 0; i < 4; i++)
+        int nx, ny, nd;
+        d = (start + i) & 3;
+        nx = cx + dirx[d];
+        ny = cy + diry[d];
+        nd = OnMap(nx, ny) ? m->d[ny][nx] : FAR;
+        if (nd >= here || nd == FAR || !EdgeOpen(cx, cy, nx, ny))
+            continue;
+        // Shooters try first the step that lines them up with the goal.
+        if ((nx == m->gx || ny == m->gy) && GH_MonsterInfo(mo->type)->rdice && n > 0)
         {
-            d = (start + i) & 3;
-            if (MapDist(cx + dirx[d], cy + diry[d]) < here)
-            {
-                // Shooters try first the step that lines them up with the player.
-                int lines_up = cx + dirx[d] == tx || cy + diry[d] == ty;
-                if (lines_up && mo->info->missilestate != S_NULL && n > 0)
-                {
-                    order[n++] = order[0];
-                    order[0] = d;
-                }
-                else
-                {
-                    order[n++] = d;
-                }
-            }
-        }
-    }
-    else
-    {
-        int dx = tx - cx, dy = ty - cy;
-        int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
-        int hx = dx > 0 ? 0 : 2, hy = dy > 0 ? 1 : 3;
-        if (ax >= ay)
-        {
-            if (dx) order[n++] = hx;
-            if (dy) order[n++] = hy;
+            order[n++] = order[0];
+            order[0] = d;
         }
         else
-        {
-            if (dy) order[n++] = hy;
-            if (dx) order[n++] = hx;
-        }
+            order[n++] = d;
     }
     for (i = 0; i < n; i++)
-    {
         if (TryStep(mo, order[i]))
+            return 1;
+    return 0;
+}
+
+static void StepToward(mobj_t *mo)
+{
+    int gx = mo->gh.lastx, gy = mo->gh.lasty, cx, cy, i;
+    int doors = GH_MonsterInfo(mo->type)->doors;
+
+    CellOf(mo, 0, &cx, &cy);
+    if (mo->target != PlayerMo())
+        CellOf(mo->target, 1, &gx, &gy); // fighting another monster
+    else if (cx == gx && cy == gy)
+    {
+        // Reached the last place it knew of: look around.
+        int start = GH_Rand() & 3;
+        for (i = 0; i < 4; i++)
         {
-            return;
+            int d = (start + i) & 3;
+            if (EdgeOpen(cx, cy, cx + dirx[d], cy + diry[d]) == 1 && TryStep(mo, d))
+            {
+                CellOf(mo, 1, &mo->gh.lastx, &mo->gh.lasty);
+                return;
+            }
         }
+        return;
     }
-    // No way closer this turn: wait in place.
+    if (StepAlong(mo, PathTo(gx, gy, doors, 0)))
+        return;
+    // A friend is in the way: is there another way round?
+    if (Manhattan(cx, cy, gx, gy) > 1)
+        StepAlong(mo, PathTo(gx, gy, doors, 1));
 }
 
 static void StartAttack(mobj_t *mo, statenum_t st, int melee)
 {
     if (melee && mo->info->attacksound)
-    {
         S_StartSound(mo, mo->info->attacksound);
-    }
     if (!InLine(mo))
-    {
         s_bad_attacks++;
-    }
     mo->gh.attack_tic = 1;
+    mo->gh.shots = 0;
     mo->gh.attacks++;
     P_SetMobjState(mo, st);
 }
@@ -413,36 +477,51 @@ static int MissileOdds(int d)
     return odds < 48 ? 48 : odds;
 }
 
+// Nothing but the target in the line of fire?
+static int ClearShot(mobj_t *mo)
+{
+    mobj_t *t = mo->target;
+    if (!InLine(mo) || !P_CheckSight(mo, t))
+        return 0;
+    P_AimLineAttack(mo, R_PointToAngle2(mo->x, mo->y, t->x, t->y), MISSILERANGE);
+    return linetarget == t;
+}
+
+static void Sleep(mobj_t *mo)
+{
+    mo->gh.acts = 0;
+    mo->gh.lost = 0;
+    mo->target = NULL;
+    mo->threshold = 0;
+    P_SetMobjState(mo, mo->info->spawnstate);
+}
+
 static void Act(mobj_t *mo)
 {
     mobj_t *t = mo->target;
+    const gh_monster_t *m = GH_MonsterInfo(mo->type);
     int d;
 
     if (t == NULL || !(t->flags & MF_SHOOTABLE) || t->health <= 0)
     {
-        // Lost the target: look for the player again, else go back to sleep.
-        if (!P_LookForPlayers(mo, true))
-        {
-            mo->gh.acts = 0;
-            P_SetMobjState(mo, mo->info->spawnstate);
-        }
+        // Its target is gone: back to the player if it knows where they are.
+        if (PlayerMo()->health > 0 && P_CheckSight(mo, PlayerMo()))
+            mo->target = PlayerMo();
+        else
+            Sleep(mo);
         return;
     }
-
     if (!Centred(mo) && TryCentre(mo))
-    {
         return;
-    }
     d = TargetDistance(mo);
     // d <= 1 means the next cell in one of four directions, never diagonal.
-    if (mo->info->meleestate != S_NULL && d <= 1 && P_CheckSight(mo, t))
+    if (m->mdice && d <= 1 && P_CheckSight(mo, t))
     {
         A_FaceTarget(mo);
         StartAttack(mo, mo->info->meleestate, 1);
         return;
     }
-    if (mo->info->missilestate != S_NULL && InLine(mo) && P_CheckSight(mo, t)
-     && (int)(Rand() & 255) < MissileOdds(d))
+    if (m->rdice && (int)(GH_Rand() & 255) < MissileOdds(d) && ClearShot(mo))
     {
         A_FaceTarget(mo);
         StartAttack(mo, mo->info->missilestate, 0);
@@ -484,23 +563,93 @@ static void GlideTic(mobj_t *mo)
 }
 
 // ---------------------------------------------------------------------------
+// Noticing the player
+
+static int s_noise;     // how far this turn's noise carries, in cells walked
+
+void GH_Noise(int cells)
+{
+    if (cells > s_noise)
+        s_noise = cells;
+}
+
+static int Ahead(mobj_t *mo, mobj_t *t)
+{
+    angle_t an = R_PointToAngle2(mo->x, mo->y, t->x, t->y) - mo->angle;
+    return an <= ANG90 || an >= ANG270;
+}
+
+// End of a turn: sleepers may wake, and awake ones note where the player is.
+void GH_MonstersWake(void)
+{
+    thinker_t *th;
+    mobj_t *mo, *pmo = PlayerMo();
+    int px, py, woke = 0;
+    const char *who = NULL;
+    pathmap_t *noise = NULL;
+
+    if (pmo == NULL || pmo->health <= 0)
+        return;
+    ForgetMaps();
+    CellOf(pmo, 0, &px, &py);
+    if (s_noise > 0)
+        noise = PathTo(px, py, 1, 0);
+    FOR_EACH_MONSTER(mo)
+    {
+        int cx, cy, d, sees, hears;
+        if (mo->health <= 0)
+            continue;
+        CellOf(mo, 0, &cx, &cy);
+        d = Manhattan(cx, cy, px, py);
+        hears = noise && OnMap(cx, cy) && noise->d[cy][cx] <= s_noise;
+        sees = d <= (gh_run.fx[FX_BLUR] > 0 ? 6 : 14) && P_CheckSight(mo, pmo);
+        if (mo->target == NULL)
+        {
+            // Asleep. Seeing needs the player ahead of it, or very close.
+            if (!hears && !(sees && (d <= 2 || (d <= 9 && Ahead(mo, pmo)))))
+                continue;
+            mo->target = pmo;
+            mo->gh.lost = 0;
+            mo->gh.energy = 0;
+            if (mo->info->seesound)
+                S_StartSound(mo, mo->info->seesound);
+            P_SetMobjState(mo, mo->info->seestate);
+            if (sees && !who)
+                who = GH_MonsterInfo(mo->type)->name;
+            woke += sees != 0;
+        }
+        if (sees || hears || mo->gh.lost < 2)
+        {
+            mo->gh.lastx = px;
+            mo->gh.lasty = py;
+        }
+        if (sees || hears)
+            mo->gh.lost = 0;
+        else if (mo->target == pmo && ++mo->gh.lost > GH_GIVE_UP && !mo->gh.moving && !mo->gh.attack_tic)
+            Sleep(mo);
+    }
+    if (woke == 1)
+        GH_Log("A %s notices you.", who);
+    else if (woke > 1)
+        GH_Log("%d monsters notice you.", woke);
+    s_noise = 0;
+}
+
+// ---------------------------------------------------------------------------
 // Hooks
 
 int GH_MonsterChase(mobj_t *actor)
 {
-    return GH_GridActive() && actor->player == NULL;
+    // Doom's own chase code never runs; the grid brain does the walking.
+    return !demoplayback && actor->player == NULL;
 }
 
 int GH_MeleeRange(mobj_t *actor)
 {
     if (!GH_GridActive() || actor->player != NULL)
-    {
         return -1;
-    }
     if (actor->target == NULL)
-    {
         return 0;
-    }
     return TargetDistance(actor) <= 1 && P_CheckSight(actor, actor->target);
 }
 
@@ -508,45 +657,49 @@ void GH_MonstersNewLevel(void)
 {
     s_test = NULL;
     s_test_mo_valid = 0;
-    s_map_ok = 0;
-    s_rng = 0x9E3779B9u ^ (unsigned int)((gameepisode << 8) | gamemap);
+    s_noise = 0;
+    ForgetMaps();
 }
 
 void GH_MonstersBeginTurn(void)
 {
     thinker_t *th;
     mobj_t *mo;
-    int any = 0;
 
+    ForgetMaps();
     FOR_EACH_MONSTER(mo)
     {
         gh_mobj_t *g = &mo->gh;
         g->acts = 0;
-        if (mo->health <= 0 || mo->target == NULL
-         || !(Chasing(mo) || g->moving || g->attack_tic))
-        {
+        if (mo->health <= 0 || mo->target == NULL)
             continue; // dead or asleep
-        }
-        g->energy += mo->info->speed > 0 ? mo->info->speed : GH_ACT_COST;
-        if (g->energy > GH_ACT_COST * GH_MAX_ACTS)
+        if (g->frozen > 0)
         {
-            g->energy = GH_ACT_COST * GH_MAX_ACTS;
+            g->frozen--;
+            continue;
         }
+        // One that can see the player also sees where this step will end.
+        if (mo->target == PlayerMo() && g->lost == 0 && P_CheckSight(mo, PlayerMo()))
+            CellOf(PlayerMo(), 1, &g->lastx, &g->lasty);
+        if (!(Chasing(mo) || g->moving || g->attack_tic))
+        {
+            if (mo->state == &states[mo->info->spawnstate])
+                P_SetMobjState(mo, mo->info->seestate);
+            else
+                continue; // reeling from a hit
+        }
+        g->energy += GH_MonsterInfo(mo->type)->speed;
+        if (g->energy > GH_ACT_COST * GH_MAX_ACTS)
+            g->energy = GH_ACT_COST * GH_MAX_ACTS;
         while (g->energy >= GH_ACT_COST && g->acts < GH_MAX_ACTS)
         {
             g->energy -= GH_ACT_COST;
             g->acts++;
         }
-        any = 1;
-    }
-    s_map_ok = 0;
-    if (any)
-    {
-        BuildPathMap();
     }
 }
 
-void GH_MonstersTic(void)
+void GH_MonstersTic(int hold)
 {
     thinker_t *th;
     mobj_t *mo;
@@ -561,9 +714,7 @@ void GH_MonstersTic(void)
             continue;
         }
         if (!(mo->flags & MF_SKULLFLY))
-        {
             mo->momx = mo->momy = 0; // no sliding off the grid from knockback
-        }
         if (g->moving)
         {
             GlideTic(mo);
@@ -571,35 +722,28 @@ void GH_MonstersTic(void)
         }
         if (g->attack_tic)
         {
-            // Back to walking (or asleep, for a lost soul after a charge)?
-            if (Chasing(mo) || InState(mo, (actionf_p1)A_Look)
-             || ++g->attack_tic > GH_ATTACK_TIMEOUT)
+            // Back to walking or asleep?
+            if (Chasing(mo) || GH_IsLookState(mo) || ++g->attack_tic > GH_ATTACK_TIMEOUT)
             {
                 g->attack_tic = 0;
             }
             else
             {
                 if (mo->tics > GH_ATTACK_TICS)
-                {
                     mo->tics = GH_ATTACK_TICS;
-                }
                 continue;
             }
         }
         if (!Chasing(mo))
-        {
             continue; // asleep, or in pain (pain costs the action)
-        }
-        if (g->acts > 0)
+        if (g->acts > 0 && !hold)
         {
             g->acts--;
             Act(mo);
         }
         // Stand still between moves instead of walking on the spot.
         if (!g->moving && !g->attack_tic && Chasing(mo) && mo->tics > 0)
-        {
             mo->tics++;
-        }
     }
 }
 
@@ -612,9 +756,7 @@ int GH_MonstersSettled(void)
     {
         if (mo->health > 0
          && (mo->gh.moving || mo->gh.attack_tic || (mo->gh.acts > 0 && Chasing(mo))))
-        {
             return 0;
-        }
     }
     return 1;
 }
@@ -697,94 +839,78 @@ int GH_MonsterDebug(int what)
             return n;
         case 30: return t ? t->gh.energy : 0;
         case 31: return s_bad_attacks;
+        case 32: return s_doors_opened;
+        case 33: // living monsters on the floor
+            FOR_EACH_MONSTER(mo)
+                n += mo->health > 0;
+            return n;
+        case 34: return t ? t->target != NULL : 0;
+        case 35: return t ? t->gh.lost : 0;
         default: return 0;
     }
 }
 
-// op 1: spawn monster kind arg (1 demon, 2 imp, 3 zombieman), awake, on a
-//       free cell 3 to 6 steps from the player along the path map.
+static mobj_t *SpawnAwake(int cx, int cy, mobjtype_t type)
+{
+    mobj_t *pmo = PlayerMo(), *t;
+    int x = GH_CellCentreOf(cx, 0), y = GH_CellCentreOf(cy, 1);
+    t = P_SpawnMobj(x, y, ONFLOORZ, type);
+    if (!P_CheckPosition(t, x, y) || tmceilingz - tmfloorz < t->height)
+    {
+        P_RemoveMobj(t);
+        return NULL;
+    }
+    t->target = pmo;
+    CellOf(pmo, 0, &t->gh.lastx, &t->gh.lasty);
+    t->angle = R_PointToAngle2(x, y, pmo->x, pmo->y);
+    P_SetMobjState(t, t->info->seestate);
+    s_test = t;
+    s_test_mo_valid = 1;
+    return t;
+}
+
+// op 1: spawn monster kind arg (1 worm, 2 serpentipede, 3 zombie, 4 pain lord),
+//       awake, on a free cell 3 to 6 steps from the player.
 // op 2: kill the test monster.
+// op 4: spawn monster kind arg diagonally next to the player.
+// op 5: spawn monster kind arg % 10 exactly arg / 10 steps away.
 int GH_MonsterTestOp(int op, int arg)
 {
-    mobj_t *pmo = PlayerMo();
-    mobj_t *t;
+    static const mobjtype_t kinds[5] = { MT_SERGEANT, MT_SERGEANT, MT_TROOP, MT_POSSESSED, MT_BRUISER };
+    mobj_t *pmo = PlayerMo(), *t;
+    int x, y, want, px, py;
 
     if (!GH_GridActive() || pmo == NULL)
-    {
         return 0;
-    }
-    if (op == 1)
+    CellOf(pmo, 0, &px, &py);
+    if (op == 1 || op == 5)
     {
-        static const mobjtype_t kinds[4] = { MT_SERGEANT, MT_SERGEANT, MT_TROOP, MT_POSSESSED };
-        mobjtype_t type = kinds[arg >= 1 && arg <= 3 ? arg : 0];
-        int want, i;
-
-        BuildPathMap();
-        for (want = 3; want <= 6; want++)
-        {
-            for (i = 0; i < MAPW * MAPW; i++)
-            {
-                int cx, cy, x, y;
-                if (s_dist[i] != want)
-                {
-                    continue;
-                }
-                cx = s_map_cx + i % MAPW - GH_MAP_RADIUS;
-                cy = s_map_cy + i / MAPW - GH_MAP_RADIUS;
-                if (CellTaken(NULL, cx, cy))
-                {
-                    continue;
-                }
-                x = GH_CellCentreOf(cx, 0);
-                y = GH_CellCentreOf(cy, 1);
-                t = P_SpawnMobj(x, y, ONFLOORZ, type);
-                if (!P_CheckPosition(t, x, y) || tmceilingz - tmfloorz < t->height)
-                {
-                    P_RemoveMobj(t);
-                    continue;
-                }
-                t->target = pmo;
-                t->angle = R_PointToAngle2(x, y, pmo->x, pmo->y);
-                P_SetMobjState(t, t->info->seestate);
-                s_test = t;
-                s_test_mo_valid = 1;
-                return want;
-            }
-        }
+        mobjtype_t type = kinds[arg % 10 <= 4 ? arg % 10 : 0];
+        int from = op == 1 ? 3 : arg / 10, to = op == 1 ? 6 : arg / 10;
+        pathmap_t *m;
+        ForgetMaps();
+        m = PathTo(px, py, 1, 0);
+        for (want = from; want <= to; want++)
+            for (y = 0; y < gh_map.h; y++)
+                for (x = 0; x < gh_map.w; x++)
+                    if (m->d[y][x] == want && !gh_map.c[y][x].door && !CellTaken(NULL, x, y)
+                     && SpawnAwake(x, y, type))
+                        return want;
         return 0;
     }
     if (op == 4)
     {
-        // Spawn monster kind arg on a free diagonal neighbour of the player
-        // that has a free orthogonal neighbour cell beside the player too.
-        static const mobjtype_t kinds[4] = { MT_SERGEANT, MT_SERGEANT, MT_TROOP, MT_POSSESSED };
-        mobjtype_t type = kinds[arg >= 1 && arg <= 3 ? arg : 0];
-        int pcx, pcy, k;
-        CellOf(pmo, 0, &pcx, &pcy);
+        mobjtype_t type = kinds[arg <= 4 ? arg : 0];
+        int k;
+        ForgetMaps();
         for (k = 0; k < 4; k++)
         {
-            int cx = pcx + (k & 1 ? 1 : -1), cy = pcy + (k & 2 ? 1 : -1), x, y;
-            if (CellTaken(NULL, cx, cy)
-             || (CellTaken(NULL, cx, pcy) && CellTaken(NULL, pcx, cy)))
-            {
+            int cx = px + (k & 1 ? 1 : -1), cy = py + (k & 2 ? 1 : -1);
+            if (CellTaken(NULL, cx, cy) || !(EdgeOpen(cx, cy, cx, py) == 1 || EdgeOpen(cx, cy, px, cy) == 1)
+             || (CellTaken(NULL, cx, py) && CellTaken(NULL, px, cy)))
                 continue;
-            }
-            x = GH_CellCentreOf(cx, 0);
-            y = GH_CellCentreOf(cy, 1);
-            t = P_SpawnMobj(x, y, ONFLOORZ, type);
-            if (!P_CheckPosition(t, x, y) || tmceilingz - tmfloorz < t->height
-             || !P_CheckSight(t, pmo)
-             || !(EdgeOpen(cx, cy, cx, pcy) || EdgeOpen(cx, cy, pcx, cy)))
-            {
-                P_RemoveMobj(t);
-                continue;
-            }
-            t->target = pmo;
-            t->angle = R_PointToAngle2(x, y, pmo->x, pmo->y);
-            P_SetMobjState(t, t->info->seestate);
-            s_test = t;
-            s_test_mo_valid = 1;
-            return 1;
+            if (SpawnAwake(cx, cy, type))
+                return 1;
         }
         return 0;
     }
@@ -792,9 +918,7 @@ int GH_MonsterTestOp(int op, int arg)
     {
         t = TestMonster();
         if (t == NULL || t->health <= 0)
-        {
             return 0;
-        }
         P_DamageMobj(t, NULL, pmo, 10000);
         return 1;
     }

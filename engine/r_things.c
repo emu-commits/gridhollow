@@ -33,6 +33,8 @@
 
 #include "r_local.h"
 
+extern fixed_t projectiony; // Gridhollow
+
 #include "doomstat.h"
 
 
@@ -413,7 +415,7 @@ R_DrawVisSprite
 	    ( (vis->mobjflags & MF_TRANSLATION) >> (MF_TRANSSHIFT-8) );
     }
 	
-    dc_iscale = abs(vis->xiscale)>>detailshift;
+    dc_iscale = FixedDiv(FRACUNIT, vis->scale); // Gridhollow: up-down scale of its own
     dc_texturemid = vis->texturemid;
     frac = vis->startfrac;
     spryscale = vis->scale;
@@ -541,7 +543,7 @@ void R_ProjectSprite (mobj_t* thing)
     // store information in a vissprite
     vis = R_NewVisSprite ();
     vis->mobjflags = thing->flags;
-    vis->scale = xscale<<detailshift;
+    vis->scale = FixedDiv(projectiony, tz)<<detailshift; // Gridhollow: projectiony
     vis->gx = thing->x;
     vis->gy = thing->y;
     vis->gz = thing->z;
@@ -684,7 +686,8 @@ void R_DrawPSprite (pspdef_t* psp)
     // store information in a vissprite
     vis = &avis;
     vis->mobjflags = 0;
-    vis->texturemid = (BASEYCENTER<<FRACBITS)+FRACUNIT/2-(psp->sy-spritetopoffset[lump]);
+    vis->texturemid = (BASEYCENTER<<FRACBITS)+FRACUNIT/2-(psp->sy-spritetopoffset[lump])
+	+ ((168-viewheight)/2<<FRACBITS); // Gridhollow: keep the gun on the bottom edge
     vis->x1 = x1 < 0 ? 0 : x1;
     vis->x2 = x2 >= viewwidth ? viewwidth-1 : x2;	
     vis->scale = pspritescale<<detailshift;

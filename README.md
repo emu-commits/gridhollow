@@ -41,8 +41,9 @@ starts the first map and checks grid steps, turning and the paused world, and de
 
 ## Controls
 Each tap is one action; hold a button or key to repeat it.
-- Tap the game view: the middle top steps forward, the middle bottom steps back,
-  the left and right sides turn 90°. The zones are invisible; a faint arrow
+- Tap the game view: the wide middle column steps forward (top half) or back
+  (bottom half). On the left and right sides, the top quarter steps sideways and
+  the rest turns 90°. The zones are invisible; a faint arrow
   shows while you press.
 - Touch pad: ▲▼ step forward/back, ⇦⇨ step left/right, ↺↻ turn 90°, Wait,
   Fire, Use, Weapons (opens the weapon picker), OK (Enter), Menu (Esc), Map.

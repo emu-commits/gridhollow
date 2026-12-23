@@ -30,15 +30,17 @@
     image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     text-align: center; padding: 1em; pointer-events: none; }
-  /* Invisible tap zones over the whole view: sides turn, middle top steps
-     forward, middle bottom steps back. A faint arrow shows while pressed. */
+  /* Invisible tap zones over the whole view: the wide middle column steps
+     forward (top half) or back (bottom half); each side column strafes in its
+     top quarter and turns 90 degrees below that. A faint arrow shows while pressed. */
   #zones { position: absolute; inset: 0; display: grid;
-    grid-template-columns: 1fr 1.3fr 1fr; grid-template-rows: 1fr 1fr; }
+    grid-template-columns: 1fr 2fr 1fr; grid-template-rows: repeat(4, 1fr); }
   #zones div { display: flex; align-items: center; justify-content: center; font-size: 40px;
     color: #fff; opacity: 0; transition: opacity 0.15s; touch-action: none; }
   #zones div.on { opacity: 0.3; transition: none; }
-  .z-left { grid-area: 1 / 1 / 3 / 2; } .z-fwd { grid-area: 1 / 2; }
-  .z-back { grid-area: 2 / 2; } .z-right { grid-area: 1 / 3 / 3 / 4; }
+  .z-sl { grid-area: 1 / 1; } .z-left { grid-area: 2 / 1 / 5 / 2; }
+  .z-fwd { grid-area: 1 / 2 / 3 / 3; } .z-back { grid-area: 3 / 2 / 5 / 3; }
+  .z-sr { grid-area: 1 / 3; } .z-right { grid-area: 2 / 3 / 5 / 4; }
   .pad { display: grid; gap: 8px; min-height: 0; align-self: start; max-height: 300px; height: 100%; }
   #lpad { grid-area: lpad; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, minmax(40px, 1fr)); }
   #rpad { grid-area: rpad; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, minmax(34px, 1fr)); }
@@ -86,9 +88,11 @@
     <div id="view">
       <canvas id="screen" width="320" height="200"></canvas>
       <div id="zones" aria-hidden="true">
+        <div class="z-sl" data-key="160">⇦</div>
         <div class="z-left" data-key="172">↺</div>
         <div class="z-fwd" data-key="173">▲</div>
         <div class="z-back" data-key="175">▼</div>
+        <div class="z-sr" data-key="161">⇨</div>
         <div class="z-right" data-key="174">↻</div>
       </div>
       <div id="status">Loading…</div>
@@ -120,7 +124,7 @@
     <button id="armclose">Close</button>
   </div>
 </div>
-<footer>Tap the view: middle top steps forward, middle bottom steps back, left and right sides turn.<br>
+<footer>Tap the view: middle top steps forward, middle bottom steps back, the top quarter of each side steps sideways, the rest of each side turns.<br>
   Keys: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, Z wait, Space use, Ctrl fire, 1-7 or R weapons, Tab map.<br>
   Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
   <a href="https://freedoom.github.io/">Freedoom</a> assets (BSD). Not affiliated with id Software.

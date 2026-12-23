@@ -37,6 +37,7 @@
 #include "deh_str.h"
 #include "i_sound.h"
 #include "i_video.h"
+#include "w_wad.h"
 
 uint32_t ghn_ms = 0;            // the clock, in milliseconds
 int ghn_virtual = 1;            // 1: tests step the clock themselves

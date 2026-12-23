@@ -154,12 +154,20 @@ static void MakeParts(void)
             {
                 // The way through runs east-west if both those sides are open.
                 int ew = !CellSolid(x - 1, y) && !CellSolid(x + 1, y);
+                // Headroom counts from the higher side, or a step up is a wall.
+                int top = c->floor;
+                for (i = -1; i <= 1; i += 2)
+                {
+                    const gh_cell_t *n = ew ? &gh_map.c[y][x + i] : &gh_map.c[y + i][x];
+                    if (!n->solid && n->floor > top && n->floor <= c->floor + 24)
+                        top = n->floor;
+                }
                 for (j = 0; j < 3; j++)
                     for (i = 0; i < 3; i++)
                     {
                         part_t *q = &s_part[y * 3 + j][x * 3 + i];
                         q->frame = 1;
-                        q->ceil = c->floor + 72;
+                        q->ceil = top + 72;
                         q->special = 0;
                         q->wall = gh_map.frame_tex;
                         if ((ew ? i : j) == 1)

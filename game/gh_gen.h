@@ -13,8 +13,9 @@
 typedef struct
 {
     const char *name;
-    unsigned char wall, pillar, face;  // TX_*: walls, pillars, a carved face or panel
+    unsigned char wall, pillar, face, wall2;  // TX_*: walls, pillars, a carved face or panel
     unsigned char floor, floor2, ceil, lamp, liquid; // FL_*
+    unsigned char burns;               // the liquid hurts
     unsigned char door, frame, step;   // TX_*
     unsigned char light, sky;
     short torch, column;               // Doom editor numbers of the decor
@@ -23,6 +24,8 @@ typedef struct
 extern const gh_theme_t gh_themes[];
 
 // Fill gh_map for one floor. The same arguments always give the same floor.
+extern int GH_GenTries; // floors tried for the last one built
+
 void GH_MakeFloor(int mode, int depth, unsigned int seed);
 
 #endif

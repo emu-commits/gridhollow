@@ -38,7 +38,8 @@
 #include "s_sound.h"
 
 #include "p_inter.h"
-#include "gh_rpg.h" // Gridhollow
+#include "gh_rpg.h"
+#include "gh_turn.h" // Gridhollow
 
 
 #define BONUSADD	6

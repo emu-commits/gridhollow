@@ -79,7 +79,7 @@ test: $(TESTDIR)/index.js
 HOSTCC  ?= gcc
 NATDIR   = build/native$(NATSUFFIX)
 NATFLAGS = -O2 -g -Iengine -Igame -Iplatform/native -Iplatform/web/include -DFEATURE_SOUND -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 \
-	   -D_GNU_SOURCE -fcommon -w -Werror=implicit-function-declaration \
+	   -D_GNU_SOURCE -fcommon -Werror=implicit-function-declaration \
 	   -Werror=int-conversion -Werror=incompatible-pointer-types $(NATEXTRA)
 NATOBJ   = $(addprefix $(NATDIR)/engine/,$(addsuffix .o,$(ENGINE_SRC))) $(addprefix $(NATDIR)/game/,$(addsuffix .o,$(GAME_SRC)))
 
@@ -88,7 +88,7 @@ $(NATDIR)/engine/%.o: engine/%.c $(GAME_HDR)
 	$(HOSTCC) $(NATFLAGS) -c $< -o $@
 $(NATDIR)/game/%.o: game/%.c $(GAME_HDR)
 	@mkdir -p $(dir $@)
-	$(HOSTCC) $(filter-out -w,$(NATFLAGS)) -Wall -Wno-unknown-pragmas -c $< -o $@
+	$(HOSTCC) $(NATFLAGS) -Wall -Wno-unknown-pragmas -c $< -o $@
 
 $(NATDIR)/gridhollow: $(NATOBJ) platform/native/gh_native.c platform/native/gh_native.h
 	$(HOSTCC) $(NATFLAGS) $(NATOBJ) platform/native/gh_native.c -lm -o $@

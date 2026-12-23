@@ -32,6 +32,8 @@
 #include "info.h"
 #include "m_fixed.h"
 #include "p_local.h"
+
+void P_CalcHeight(player_t *player);
 #include "p_spec.h"
 #include "s_sound.h"
 #include "sounds.h"
@@ -450,6 +452,11 @@ int GH_TurnTic(void)
     {
         s_mo = mo;
         SnapToGrid(mo);
+        // The level starts with the camera at height 1 (P_SetupLevel), and
+        // the player normally sets it on the first tic. The world is paused
+        // from the start now, so set eye height here or the first view is
+        // drawn from the floor and the floor is never painted.
+        P_CalcHeight(p);
     }
 
     // The engine never moves or turns the player on its own in grid mode.
@@ -575,6 +582,7 @@ int GH_DebugState(int what)
                         ? Player()->pendingweapon : Player()->readyweapon;
         case 11: case 12: case 13: case 14: return Player()->ammo[what - 11];
         case 15: return Player()->health;
+        case 16: return mo ? (Player()->viewz - mo->z) >> FRACBITS : 0; // eye height
         default: return GH_MonsterDebug(what);
     }
 }

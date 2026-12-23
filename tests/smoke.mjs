@@ -66,6 +66,18 @@ check(await waitFor(() => st().active, 10000), 'grid mode is on once E1M1 starts
 
 // Paused world: once the player is idle the loop stops, nothing moves or draws.
 check(await waitFor(() => st().asleep, 4000), 'loop goes to sleep while the player is idle');
+// The level opens with the camera at eye height (41), not on the floor, and the
+// lower half of the first frame shows the level, not the menu picture it replaced.
+check(mod._gh_state(16) === 41, `first view is at eye height (${mod._gh_state(16)})`);
+{
+  let floor = 0, menuRed = 0;
+  for (let y = 120; y < 160; y++) for (let x = 0; x < 320; x++) {
+    const i = (y * 320 + x) * 4, r = last.data[i], g = last.data[i + 1], b = last.data[i + 2];
+    if (r > 120 && g < 40 && b < 40) menuRed++;
+    floor++;
+  }
+  check(menuRed < floor / 4, `first frame's lower view is the level, not the menu picture (${menuRed} of ${floor} pixels bright red)`);
+}
 let a = st(), f0 = frames;
 await sleep(1000);
 let b = st();

@@ -15,10 +15,13 @@
 //   the middle strip and a lower frame on both sides.
 // - Neighbouring parts with the same values join into one sector. Every place
 //   where two sectors (or a sector and rock) meet becomes a linedef.
+// - Open-air levels (gh_map.outdoor) add three things at the part level: slopes
+//   in steps of 8 units, corners of natural ground cut off at 45 degrees, and
+//   shadows cast by a low sun.
 // - Doom can't draw a map without BSP nodes. All lines here run along the two
-//   axes at whole coordinates, so a small node builder is enough: split by the
-//   line that cuts the fewest walls and balances the halves best, until every
-//   piece is convex.
+//   axes or the two diagonals, and meet at whole coordinates, so a small node
+//   builder is enough: split by the line that cuts the fewest walls and balances
+//   the halves best, until every piece is convex.
 // - The result is written as the ten standard map lumps in memory, and the
 //   engine's own P_SetupLevel loads them as if they came from the WAD.
 
@@ -33,6 +36,8 @@
 #include "doomdata.h"
 #include "doomtype.h"
 #include "i_system.h"
+#include "r_data.h"
+#include "r_sky.h"
 #include "w_file.h"
 #include "w_wad.h"
 
@@ -112,9 +117,11 @@ typedef struct
     unsigned char door;     // 1 = the moving leaf itself
     unsigned char key;      // DOOR_* of the leaf or the frame beside it
     unsigned char frame;    // part of a door frame
+    unsigned char side, riser, rail, land;  // see gh_cell_t
 } part_t;
 
 static part_t s_part[FINE][FINE];
+static unsigned char s_cut[FINE][FINE][4];  // corner cut off, in units: SW SE NW NE
 static short s_sec[FINE][FINE];      // sector number, -1 = rock
 
 static int FineAt(int i)
@@ -147,6 +154,10 @@ static void MakeParts(void)
             p.cf = c->cf;
             p.wall = c->wall;
             p.key = c->door;
+            p.side = c->side;
+            p.riser = c->riser;
+            p.rail = c->rail;
+            p.land = c->land;
             for (j = 0; j < 3; j++)
                 for (i = 0; i < 3; i++)
                     s_part[y * 3 + j][x * 3 + i] = p;
@@ -181,11 +192,161 @@ static void MakeParts(void)
         }
 }
 
+// ---------------------------------------------------------------------------
+// Open-air ground
+
+static int Ground(int x, int y)
+{
+    return !CellSolid(x, y) && gh_map.c[y][x].land == LAND_GROUND && !gh_map.c[y][x].door;
+}
+
+// Slopes: a rise of 16 or 24 units between two cells becomes steps of 8, spread
+// over the strips on both sides of the border. Boulders get a higher middle.
+static void ShapeGround(void)
+{
+    int x, y, i, j, k;
+    for (y = 0; y < gh_map.h; y++)
+        for (x = 0; x < gh_map.w; x++)
+        {
+            const gh_cell_t *c = &gh_map.c[y][x];
+            int off[2][3];       // rise of the west/middle/east and south/middle/north strips
+            if (c->solid)
+                continue;
+            if (c->peak)
+            {
+                s_part[y * 3 + 1][x * 3 + 1].floor += c->peak;
+                // Shoulders on two sides only, so no two boulders look the same.
+                k = (x * 7 + y * 13) & 3;
+                s_part[y * 3 + 1][x * 3 + (k & 1) * 2].floor += c->peak / 2;
+                s_part[y * 3 + (k >> 1) * 2][x * 3 + 1].floor += c->peak * 3 / 4;
+                continue;
+            }
+            if (!Ground(x, y))
+                continue;
+            memset(off, 0, sizeof(off));
+            for (k = 0; k < 4; k++)
+            {
+                int nx = x + (k == 0 ? -1 : k == 1), ny = y + (k == 2 ? -1 : k == 3), d;
+                if (!Ground(nx, ny))
+                    continue;
+                d = gh_map.c[ny][nx].floor - c->floor;
+                off[k >> 1][(k & 1) * 2] = d >= 16 && d <= 24 ? 8 : d == -24 ? -8 : 0;
+            }
+            for (j = 0; j < 3; j++)
+                for (i = 0; i < 3; i++)
+                    s_part[y * 3 + j][x * 3 + i].floor += off[0][i] + off[1][j];
+        }
+}
+
+static int TopAt(int fx, int fy)
+{
+    if (fx < 0 || fy < 0 || fx >= gh_map.w * 3 || fy >= gh_map.h * 3 || s_part[fy][fx].solid)
+        return -32768;
+    return s_part[fy][fx].floor;
+}
+
+static int FineOf(int v)
+{
+    int r = v % 64;
+    return v < 0 ? -1 : v / 64 * 3 + (r < 24 ? 0 : r < 40 ? 1 : 2);
+}
+
+// One low sun in the south-west: what stands in the way of it leaves a shadow,
+// and ground that leans away from it is a little darker.
+static void LightGround(void)
+{
+    enum { SUNX = -22, SUNY = -11, SUNZ = 13, REACH = 36, DARK = 56 };
+    static unsigned char light[FINE][FINE];
+    int x, y, k;
+    for (y = 0; y < gh_map.h * 3; y++)
+        for (x = 0; x < gh_map.w * 3; x++)
+        {
+            const part_t *p = &s_part[y][x];
+            int px = FineAt(x) + (x % 3 == 1 ? 8 : 12), py = FineAt(y) + (y % 3 == 1 ? 8 : 12);
+            int l = p->light, lean;
+            light[y][x] = l;
+            if (p->solid || p->cf != FL_F_SKY1 || p->key || p->special)
+                continue;
+            if (p->land == LAND_GROUND)
+            {
+                lean = TopAt(FineOf(px - 28), FineOf(py - 14)) - TopAt(FineOf(px + 28), FineOf(py + 14));
+                if (lean >= 16 && lean <= 48) l -= 16;
+                if (lean <= -16 && lean >= -48) l += 16;
+            }
+            for (k = 1; k <= REACH; k++)
+                if (TopAt(FineOf(px + SUNX * k), FineOf(py + SUNY * k)) > p->floor + SUNZ * k + 12)
+                {
+                    l = p->light - (p->land == LAND_CRAG ? DARK - 16 : DARK);
+                    break;
+                }
+            light[y][x] = l < 0 ? 0 : l > 255 ? 255 : l;
+        }
+    for (y = 0; y < gh_map.h * 3; y++)
+        for (x = 0; x < gh_map.w * 3; x++)
+            s_part[y][x].light = light[y][x];
+}
+
+static int SamePart(const part_t *a, const part_t *b);
+
+static int SameButLight(const part_t *a, const part_t *b)
+{
+    part_t c = *b;
+    c.light = a->light;
+    return SamePart(a, &c);
+}
+
+// Corners of natural ground: where the parts around a corner match each other
+// but not this one, the corner is theirs, cut off along a diagonal. (If a shadow
+// falls between those two, it goes to the one on the east or west side.)
+// Never cut where it would put a wall or a drop inside a cell that creatures
+// use: the widest of them fill it to the edges.
+static int WantsCut(int x, int y, int c)
+{
+    int dx = c & 1 ? 1 : -1, dy = c & 2 ? 1 : -1, rise;
+    const part_t *p = &s_part[y][x], *a = &s_part[y][x + dx], *b = &s_part[y + dy][x], *d = &s_part[y + dy][x + dx];
+    if (p->solid || p->key || p->land == LAND_BUILT || a->solid || a->key || b->solid || d->solid
+     || (a->land == LAND_BUILT && p->land == LAND_GROUND)
+     || !SameButLight(a, b) || !SameButLight(a, d)
+     || (SameButLight(p, a) && (SamePart(p, a) || !SamePart(a, b) || !SamePart(a, d))))
+        return 0;
+    rise = a->floor - p->floor;
+    return p->land != LAND_GROUND ? rise <= 24 : rise <= 24 && rise >= -24;
+}
+
+static void CutCorners(void)
+{
+    static unsigned char want[FINE][FINE];
+    int x, y, c, W = gh_map.w * 3, H = gh_map.h * 3;
+    memset(want, 0, sizeof(want));
+    memset(s_cut, 0, sizeof(s_cut));
+    if (!gh_map.outdoor)
+        return;
+    for (y = 1; y < H - 1; y++)
+        for (x = 1; x < W - 1; x++)
+            for (c = 0; c < 4; c++)
+                if (WantsCut(x, y, c))
+                    want[y][x] |= 1 << c;
+    for (y = 1; y < H - 1; y++)
+        for (x = 1; x < W - 1; x++)
+            for (c = 0; c < 4; c++)
+            {
+                int dx = c & 1 ? 1 : -1, dy = c & 2 ? 1 : -1;
+                if (!(want[y][x] >> c & 1))
+                    continue;
+                // Half of the corner square if nothing else is cut from it or along
+                // its two edges, or else a nick of 8 units: two always fit.
+                s_cut[y][x][c] = x % 3 != 1 && y % 3 != 1
+                    && want[y][x] == 1 << c
+                    && !(want[y][x + dx] >> (c ^ 3) & 1) && !(want[y + dy][x] >> (c ^ 3) & 1) ? 24 : 8;
+            }
+}
+
 static int SamePart(const part_t *a, const part_t *b)
 {
     return a->floor == b->floor && a->ceil == b->ceil && a->light == b->light
         && a->special == b->special && a->ff == b->ff && a->cf == b->cf
-        && a->door == b->door && a->frame == b->frame && a->key == b->key;
+        && a->door == b->door && a->frame == b->frame && a->key == b->key
+        && a->side == b->side && a->riser == b->riser && a->rail == b->rail && a->land == b->land;
 }
 
 static buf_t s_sectors = { 0, 0, 0, sizeof(mapsector_t) };
@@ -235,16 +396,23 @@ static void MakeSectors(void)
         }
 }
 
+// Vertices by place: chains of the same hash value.
+#define VHASH 4096
+static int s_vhead[VHASH];           // number + 1, 0 = none
+static buf_t s_vnext = { 0, 0, 0, sizeof(int) };
+
 static int Vertex(int x, int y)
 {
     mapvertex_t *v = (mapvertex_t *)s_verts.p;
-    int i;
-    for (i = s_verts.n - 1; i >= 0; i--)
-        if (v[i].x == x && v[i].y == y)
-            return i;
+    int h = (x * 73 + y * 1021) & (VHASH - 1), i;
+    for (i = s_vhead[h]; i; i = ((int *)s_vnext.p)[i - 1])
+        if (v[i - 1].x == x && v[i - 1].y == y)
+            return i - 1;
     v = BufAdd(&s_verts);
     v->x = x;
     v->y = y;
+    *(int *)BufAdd(&s_vnext) = s_vhead[h];
+    s_vhead[h] = s_verts.n;
     return s_verts.n - 1;
 }
 
@@ -262,6 +430,13 @@ static int KeyTex(int key)
 {
     return key == DOOR_BLUE ? TX_DOORBLU : key == DOOR_YELLOW ? TX_DOORYEL
          : key == DOOR_RED ? TX_DOORRED : 0;
+}
+
+// A railing runs along the edge of a railed floor wherever the ground is out of
+// a step's reach below it. Nobody walks through it, but shots do.
+static int RailBetween(const part_t *a, const part_t *b)
+{
+    return (a->rail && a->floor - b->floor > 24) || (b->rail && b->floor - a->floor > 24);
 }
 
 static int Side(const part_t *me, const part_t *other, const part_t *rock, int sector, int offset)
@@ -286,14 +461,41 @@ static int Side(const part_t *me, const part_t *other, const part_t *rock, int s
     {
         if (other->ceil < me->ceil && !(other->cf == FL_F_SKY1 && me->cf == FL_F_SKY1))
         {
-            Tex(s->toptexture, other->door ? gh_map.door_tex : wall);
+            Tex(s->toptexture, other->door ? gh_map.door_tex : other->side ? other->side : wall);
             if (other->door)
                 s->textureoffset = 0;
         }
         if (other->floor > me->floor)
-            Tex(s->bottomtexture, other->floor - me->floor <= 24 ? gh_map.step_tex : wall);
+            Tex(s->bottomtexture, other->floor - me->floor <= 24
+                ? other->riser ? other->riser : gh_map.step_tex : other->side ? other->side : wall);
+        if (RailBetween(me, other))
+            Tex(s->midtexture, me->rail ? me->rail : other->rail);
     }
     return s_sides.n - 1;
+}
+
+// The linedef from (x1, y1) to (x2, y2), with part f in front (on the right).
+static void Emit(int x1, int y1, int x2, int y2, const part_t *f, int sf, const part_t *k, int sk, int off, int len)
+{
+    maplinedef_t *l = BufAdd(&s_lines);
+    l->v1 = Vertex(x1, y1);
+    l->v2 = Vertex(x2, y2);
+    l->sidenum[0] = Side(f, k->solid ? NULL : k, k, sf, off);
+    if (k->solid)
+    {
+        l->sidenum[1] = -1;
+        l->flags = ML_BLOCKING | (f->door ? ML_DONTPEGBOTTOM : 0);
+    }
+    else
+    {
+        l->sidenum[1] = Side(k, f, NULL, sk, -off - len);
+        l->flags = ML_TWOSIDED | (RailBetween(f, k) ? ML_BLOCKING | ML_DONTPEGBOTTOM : 0);
+        if (k->door)
+        {
+            static const int spec[] = { 0, 31, 32, 34, 33 }; // open and stay open
+            l->special = spec[k->key];
+        }
+    }
 }
 
 // One line between part a (on the low side: west or south) and part b.
@@ -301,7 +503,6 @@ static int Side(const part_t *me, const part_t *other, const part_t *rock, int s
 static void Line(int vert, int at, int from, int to, const part_t *a, int sa,
                  const part_t *b, int sb)
 {
-    maplinedef_t *l;
     int x1, y1, x2, y2, front_is_b;
     const part_t *f, *k;
     int sf, sk, off;
@@ -334,26 +535,7 @@ static void Line(int vert, int at, int from, int to, const part_t *a, int sa,
         off = front_is_b ? -x1 : x1;
     }
 
-    l = BufAdd(&s_lines);
-    l->v1 = Vertex(x1, y1);
-    l->v2 = Vertex(x2, y2);
-    l->sidenum[0] = Side(f, k->solid ? NULL : k, k, sf, off);
-    if (k->solid)
-    {
-        l->sidenum[1] = -1;
-        l->flags = ML_BLOCKING | (f->door ? ML_DONTPEGBOTTOM : 0);
-    }
-    else
-    {
-        int len = to - from;
-        l->sidenum[1] = Side(k, f, NULL, sk, -off - len);
-        l->flags = ML_TWOSIDED;
-        if (k->door)
-        {
-            static const int spec[] = { 0, 31, 32, 34, 33 }; // open and stay open
-            l->special = spec[k->key];
-        }
-    }
+    Emit(x1, y1, x2, y2, f, sf, k, sk, off, to - from);
 }
 
 static int SameEdge(int vert, int at, int i, int j)
@@ -370,6 +552,47 @@ static int SameEdge(int vert, int at, int i, int j)
     return sa0 == sa1 && sb0 == sb1 && a0->wall == a1->wall && b0->wall == b1->wall;
 }
 
+// How much of the border between two parts is cut away at its low (hi = 0) or
+// high end. At most one of the two parts has its corner cut there.
+static int EdgeCut(int vert, int at, int n, int hi)
+{
+    // Corners: bit 0 east, bit 1 north. Part a is west or south of the border.
+    int a = vert ? s_cut[n][at - 1][hi ? 3 : 1] : s_cut[at - 1][n][hi ? 3 : 2];
+    int b = vert ? s_cut[n][at][hi ? 2 : 0] : s_cut[at][n][hi ? 1 : 0];
+    return a > b ? a : b;
+}
+
+static void DiagonalLines(void)
+{
+    int x, y, c;
+    for (y = 1; y < gh_map.h * 3 - 1; y++)
+        for (x = 1; x < gh_map.w * 3 - 1; x++)
+            for (c = 0; c < 4; c++)
+            {
+                int n = s_cut[y][x][c], dx = c & 1 ? 1 : -1, dy = c & 2 ? 1 : -1, t;
+                int kx = FineAt(x + (dx > 0)), ky = FineAt(y + (dy > 0));
+                int x1 = kx - dx * n, y1 = ky, x2 = kx, y2 = ky - dy * n;
+                if (!n)
+                    continue;
+                if (dx == dy) // keep the corner's new owner on the right
+                {
+                    t = x1; x1 = x2; x2 = t;
+                    t = y1; y1 = y2; y2 = t;
+                }
+                Emit(x1, y1, x2, y2, &s_part[y][x + dx], s_sec[y][x + dx], &s_part[y][x], s_sec[y][x],
+                     (x1 + y1) & 63, n * 181 / 128);
+                if (s_sec[y][x + dx] != s_sec[y + dy][x]) // a shadow's edge runs into the corner
+                {
+                    const part_t *a = &s_part[y][x + dx], *b = &s_part[y + dy][x];
+                    int sa = s_sec[y][x + dx], sb = s_sec[y + dy][x], from = dx > 0 ? kx - n : kx;
+                    if (dy > 0)
+                        Line(0, ky, from, from + n, a, sa, b, sb);
+                    else
+                        Line(0, ky, from, from + n, b, sb, a, sa);
+                }
+            }
+}
+
 static void MakeLines(void)
 {
     int W = gh_map.w * 3, H = gh_map.h * 3;
@@ -382,20 +605,26 @@ static void MakeLines(void)
             {
                 int sa = vert ? s_sec[n][at - 1] : s_sec[at - 1][n];
                 int sb = vert ? s_sec[n][at] : s_sec[at][n];
-                int end = n + 1;
+                int end = n + 1, from, to;
                 if (sa == sb)
                 {
                     n++;
                     continue;
                 }
+                from = FineAt(n) + EdgeCut(vert, at, n, 0);
                 while (end < (vert ? H : W) && SameEdge(vert, at, n, end)
+                    && !EdgeCut(vert, at, end - 1, 1) && !EdgeCut(vert, at, end, 0)
                     && FineAt(end + 1) - FineAt(n) <= 1024)
                     end++;
-                Line(vert, FineAt(at), FineAt(n), FineAt(end),
+                to = FineAt(end) - EdgeCut(vert, at, end - 1, 1);
+                if (to > from)
+                    Line(vert, FineAt(at), from, to,
                      vert ? &s_part[n][at - 1] : &s_part[at - 1][n], sa,
                      vert ? &s_part[n][at] : &s_part[at][n], sb);
                 n = end;
             }
+    if (gh_map.outdoor)
+        DiagonalLines();
 }
 
 // ---------------------------------------------------------------------------
@@ -426,47 +655,76 @@ static void Box(const bseg_t *s, int n, short *box)
     }
 }
 
-// Which side of the line at c does a seg lie on? 1 right, 2 left, 3 both.
-// A vertical line runs north (right = east); a horizontal one runs east
-// (right = south).
-static int SegSide(const bseg_t *s, int vert, int c)
+// The four ways a splitting line can run, each through every point where its
+// measure is c. Over() is positive to the right of it.
+//   0 north, x = c   1 east, y = c   2 north-east, x - y = c   3 south-east, x + y = c
+static int Way(const bseg_t *s)
 {
-    int a = vert ? s->x1 : -s->y1, b = vert ? s->x2 : -s->y2;
-    int cc = vert ? c : -c;
-    if (a == cc && b == cc)
+    if (s->x1 == s->x2) return 0;
+    if (s->y1 == s->y2) return 1;
+    return (s->x2 > s->x1) == (s->y2 > s->y1) ? 2 : 3;
+}
+
+static int Measure(int way, int x, int y)
+{
+    return way == 0 ? x : way == 1 ? y : way == 2 ? x - y : x + y;
+}
+
+static int Over(int way, int c, int x, int y)
+{
+    int d = Measure(way, x, y) - c;
+    return way == 0 || way == 2 ? d : -d;
+}
+
+// Which side of the line does a seg lie on? 1 right, 2 left, 3 both.
+static int SegSide(const bseg_t *s, int way, int c)
+{
+    int a = Over(way, c, s->x1, s->y1), b = Over(way, c, s->x2, s->y2);
+    if (a == 0 && b == 0)
     {
         // On the line: the seg belongs with the space in front of it.
-        int same = vert ? s->y2 > s->y1 : s->x2 > s->x1;
+        int same = way == 0 ? s->y2 > s->y1 : s->x2 > s->x1;
         return same ? 1 : 2;
     }
-    if (a >= cc && b >= cc)
+    if (a >= 0 && b >= 0)
         return 1;
-    if (a <= cc && b <= cc)
+    if (a <= 0 && b <= 0)
         return 2;
     return 3;
 }
 
+static int Angle(const bseg_t *s)
+{
+    int dx = s->x2 - s->x1, dy = s->y2 - s->y1;
+    if (!dy) return dx > 0 ? 0 : 0x8000;
+    if (!dx) return dy > 0 ? 0x4000 : 0xC000;
+    return dx > 0 ? dy > 0 ? 0x2000 : 0xE000 : dy > 0 ? 0x6000 : 0xA000;
+}
+
 static int BuildNode(bseg_t *s, int n)
 {
-    static unsigned char tried[2][GH_MAP_MAX * 64 + 1];
-    int best = 0x7fffffff, bvert = 0, bc = 0, i, j;
+    static unsigned char tried[4][GH_MAP_MAX * 192 + 1];
+    static const int dirx[4] = { 0, 64, 64, 64 }, diry[4] = { 64, 0, 64, -64 };
+    int best = 0x7fffffff, bway = 0, bc = 0, i, j;
+    // Big open-air levels have thousands of pieces: look at some of them only.
+    int hop = gh_map.outdoor && n > 600 ? n / 300 : 1;
     bseg_t *r, *l;
     int nr = 0, nl = 0, id, c0, c1;
     mapnode_t *nd;
     short boxr[4], boxl[4];
 
     memset(tried, 0, sizeof(tried));
-    for (i = 0; i < n; i++)
+    for (i = 0; i < n; i += hop)
     {
-        int vert = s[i].x1 == s[i].x2;
-        int c = vert ? s[i].x1 : s[i].y1;
+        int way = Way(&s[i]);
+        int c = Measure(way, s[i].x1, s[i].y1);
         int right = 0, left = 0, split = 0, cost;
-        if (tried[vert][c])
+        if (tried[way][c + GH_MAP_MAX * 64])
             continue;
-        tried[vert][c] = 1;
+        tried[way][c + GH_MAP_MAX * 64] = 1;
         for (j = 0; j < n; j++)
         {
-            int sd = SegSide(&s[j], vert, c);
+            int sd = SegSide(&s[j], way, c);
             right += sd & 1;
             left += sd >> 1;
             split += sd == 3;
@@ -479,7 +737,7 @@ static int BuildNode(bseg_t *s, int n)
         if (cost < best)
         {
             best = cost;
-            bvert = vert;
+            bway = way;
             bc = c;
         }
     }
@@ -495,8 +753,7 @@ static int BuildNode(bseg_t *s, int n)
             mapseg_t *g = BufAdd(&s_segs);
             g->v1 = Vertex(s[i].x1, s[i].y1);
             g->v2 = Vertex(s[i].x2, s[i].y2);
-            g->angle = s[i].x2 > s[i].x1 ? 0 : s[i].y2 > s[i].y1 ? 0x4000
-                     : s[i].x2 < s[i].x1 ? (short)0x8000 : (short)0xC000;
+            g->angle = (short)Angle(&s[i]);
             g->linedef = s[i].line;
             g->side = s[i].side;
             g->offset = s[i].off;
@@ -510,23 +767,19 @@ static int BuildNode(bseg_t *s, int n)
         I_Error("GH_BuildLumps: out of memory");
     for (i = 0; i < n; i++)
     {
-        int sd = SegSide(&s[i], bvert, bc);
+        int sd = SegSide(&s[i], bway, bc);
         if (sd == 3)
         {
             bseg_t a = s[i], b = s[i];
-            int len;
-            if (bvert)
-            {
-                a.x2 = b.x1 = bc;
-                len = abs(bc - s[i].x1);
-            }
-            else
-            {
-                a.y2 = b.y1 = bc;
-                len = abs(bc - s[i].y1);
-            }
+            int oa = Over(bway, bc, a.x1, a.y1), ob = Over(bway, bc, a.x2, a.y2), dx, dy, len;
+            // Always a whole number: every line's measure is a multiple of 8.
+            dx = (a.x2 - a.x1) * oa / (oa - ob);
+            dy = (a.y2 - a.y1) * oa / (oa - ob);
+            a.x2 = b.x1 = s[i].x1 + dx;
+            a.y2 = b.y1 = s[i].y1 + dy;
+            len = !dx ? abs(dy) : !dy ? abs(dx) : abs(dx) * 181 / 128;
             b.off += len;
-            if (SegSide(&a, bvert, bc) == 1) { r[nr++] = a; l[nl++] = b; }
+            if (oa > 0) { r[nr++] = a; l[nl++] = b; }
             else { l[nl++] = a; r[nr++] = b; }
         }
         else if (sd == 1)
@@ -543,10 +796,10 @@ static int BuildNode(bseg_t *s, int n)
 
     id = s_nodes.n;
     nd = BufAdd(&s_nodes);
-    nd->x = bvert ? bc : 0;
-    nd->y = bvert ? 0 : bc;
-    nd->dx = bvert ? 0 : 64;
-    nd->dy = bvert ? 64 : 0;
+    nd->x = bway == 1 ? 0 : bc;
+    nd->y = bway == 1 ? bc : 0;
+    nd->dx = dirx[bway];
+    nd->dy = diry[bway];
     memcpy(nd->bbox[0], boxr, sizeof(boxr));
     memcpy(nd->bbox[1], boxl, sizeof(boxl));
     nd->children[0] = c0;
@@ -664,8 +917,15 @@ int GH_BuildLumps(void)
     int i, at = 0, rejectlen;
 
     Reset(&s_sectors); Reset(&s_sides); Reset(&s_lines); Reset(&s_verts);
-    Reset(&s_segs); Reset(&s_ssecs); Reset(&s_nodes);
+    Reset(&s_segs); Reset(&s_ssecs); Reset(&s_nodes); Reset(&s_vnext);
+    memset(s_vhead, 0, sizeof(s_vhead));
     MakeParts();
+    if (gh_map.outdoor)
+    {
+        ShapeGround();
+        LightGround();
+    }
+    CutCorners();
     MakeSectors();
     MakeLines();
     MakeNodes();
@@ -750,6 +1010,8 @@ void GH_PrepareLevel(int markerlump)
     if (!GH_BuildLumps())
         I_Error("GH_PrepareLevel: the level came out empty");
     GH_LevelComing();
+    if (gh_map.sky == SKY_OUTDOOR)
+        skytexture = R_TextureNumForName("GHSKY"); // the other levels keep Doom's choice
     s_memfile.mapped = s_image;
     s_memfile.length = s_imagesize;
     for (i = ML_THINGS; i <= ML_BLOCKMAP; i++)

@@ -10,6 +10,7 @@ run commands on their own machine.
 - CI (`.github/workflows/pages.yml`) builds, runs `make check` and the smoke test, and deploys `dist/` to GitHub Pages on every push to `main`.
 - Keep the engine core in `engine/` close to upstream doomgeneric; put Gridhollow code in `platform/` and `game/`. Engine edits are small and marked: `grep -rn Gridhollow engine/` lists them. Doom's weapon and monster attack functions are replaced through the state table (`GH_InitRules` in `game/gh_rpg.c`), not edited.
 - Levels are built in memory from a cell grid (`game/gh_gen.c` -> `game/gh_level.c`). A new wall texture or flat goes in `game/gh_assets.def`; a new sprite or sound in `tools/build_wad.py`. Both are needed before the game can use it.
+- Open-air ground (`game/gh_outdoor.c`, `gh_map.outdoor`): read `docs/outdoors.md` first. Look at every view you change; `make check` groups `open` and `opensmall` catch holes, cut-off items and climbable rock.
 - Anything that affects play uses `GH_Rand` and ordinary turns, so a saved run replays the same (`make check` tests it). A change to `gh_run_t`, `gh_mobj_t` or the save order needs a new `SAVE_VERSION`.
 - All text on screen is drawn by `game/gh_ui.c` inside the 320x200 (or 320x170) frame, so phone and small-screen builds share it.
 - Hardware floor: CardputerZero-class (4x Cortex-A53 @ 1 GHz, 512 MB RAM, 320x170 display, keyboard). Render at 320x200 or less; no threads, no GPU.

@@ -13,7 +13,7 @@
 struct mobj_s;
 struct player_s;
 
-enum { MODE_GATEHOUSE, MODE_DESCENT };
+enum { MODE_GATEHOUSE, MODE_DESCENT, MODE_REACH };   // saved: add new ones at the end
 #define GH_LAST_FLOOR 6      // floors in a Descent run; the last one has the boss
 
 // Things carried in the bag. Pickup sprites are Freedoom's.

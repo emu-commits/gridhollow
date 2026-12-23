@@ -1,14 +1,18 @@
 // Native checks: levels, rules, monsters, screens and saves. Runs the real
 // engine on a clock that jumps, so the whole set takes seconds.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   check gridhollow.wad [group]      groups: rules save levels monsters small floors views
+//   check gridhollow.wad [group]      groups: rules save levels monsters small floors open views
 #include <stdarg.h>
 #include <stdio.h>
 #include "bot.c.inc"
 #include "gh_gen.h"
 #include "gh_save.h"
 #include "i_video.h"
+#include "r_data.h"
 #include "r_main.h"
+#include "r_plane.h"
+#include "r_sky.h"
+#include "r_things.h"
 #include "tables.h"
 
 static int s_fail, s_ok;
@@ -497,18 +501,149 @@ static void Descent(void)
     Check(gh_run.turns == i + 2, "turns still work after 44 hours on one page");
 }
 
+// Ochre Reach, the open-air level.
+static void Open(void)
+{
+    static short walk[GH_MAP_MAX][GH_MAP_MAX];
+    static unsigned char used[GH_MAP_MAX][GH_MAP_MAX], copy[512 * 1024];
+    static const char moves[] = "wwfzdwfqwwfewwfzffwwqwwzzf";
+    int x, y, i, d, f, bad = 0, climbs = 0, falls = 0, lost = 0, wrong = 0, holes = 0, n = 0, kept, same = 0, tried = 0;
+    int pieces = 0, planes = 0, sprites = 0, clips = 0;
+    unsigned int hash;
+
+    Start(MODE_REACH, 9);
+    hash = GH_LumpsHash();
+    GH_MakeFloor(MODE_REACH, 1, 1234);
+    GH_BuildLumps();
+    Check(hash == GH_LumpsHash(), "open air: the level is the same whatever the seed");
+    for (i = 0, n = 0; i < 5; i++) if (GH_LumpCounts(i) > n) n = GH_LumpCounts(i);
+    Check(n < 32768, "open air: level tables stay in range (%d lines, %d sectors, %d segs)", GH_LumpCounts(0), GH_LumpCounts(1), GH_LumpCounts(2));
+
+    WalkFloor(0, 1);
+    Check(b_dist[gh_map.exity][gh_map.exitx] < 0 && b_dist[28][13] > 0, "open air: the gate needs the key, and the key is %d steps away", b_dist[28][13]);
+    WalkFloor(1 << DOOR_BLUE, 0);
+    Check(b_dist[gh_map.exity][gh_map.exitx] > 0, "open air: with the key there is a way out");
+    WalkFloor(1 << DOOR_BLUE, 1);
+    memcpy(walk, b_dist, sizeof(walk));
+    for (y = 1; y < gh_map.h - 1; y++)
+        for (x = 1; x < gh_map.w - 1; x++)
+        {
+            const gh_cell_t *c = &gh_map.c[y][x];
+            sector_t *s;
+            if (c->solid || walk[y][x] < 0) continue;
+            n++;
+            // The middle of a slope is as high as its cell says.
+            s = R_PointInSubsector((x * 64 + 32) << FRACBITS, (y * 64 + 32) << FRACBITS)->sector;
+            bad += s->floorheight >> FRACBITS != c->floor || (!c->door && s->ceilingheight >> FRACBITS != c->ceil);
+            climbs += c->land == LAND_CRAG;
+            for (d = 0; d < 4; d++)
+            {
+                const gh_cell_t *o = &gh_map.c[y + bdy[d]][x + bdx[d]];
+                falls += !o->solid && !c->rail && o->floor < c->floor - 24;
+            }
+        }
+    Check(bad == 0, "open air: every cell sits in the right sector");
+    Check(climbs == 0, "open air: nobody can climb the rocks");
+    Check(falls == 0, "open air: no ledge drops the player somewhere with no way back");
+    memset(used, 0, sizeof(used));
+    for (i = 0; i < gh_map.nthings; i++)
+    {
+        const gh_thing_t *t = &gh_map.things[i];
+        int pick = GH_GenPickup(t->type), who = 0;
+        for (d = 0; d < NUMMOBJTYPES; d++)
+            if (mobjinfo[d].doomednum == t->type && GH_MonsterInfo(d)) who = 1;
+        if ((pick || who) && walk[t->y][t->x] < 0) { lost++; printf("thing %d at %d,%d is cut off\n", t->type, t->x, t->y); }
+        if (gh_map.c[t->y][t->x].solid || used[t->y][t->x]++) { wrong++; printf("thing %d at %d,%d shares its cell\n", t->type, t->x, t->y); }
+    }
+    Check(lost == 0 && wrong == 0, "open air: every item and creature can be reached and has a cell of its own");
+
+    // Look around from the reachable cells. Doom crashed or left holes when a
+    // view needed more wall pieces, floor planes or sprites than it had room for.
+    {
+        player_t *p = BP();
+        extern drawseg_t drawsegs[], *ds_p;
+        extern vissprite_t vissprites[], *vissprite_p;
+        extern visplane_t visplanes[], *lastvisplane;
+        extern short openings[], *lastopening;
+        int rows = GH_ViewRows();
+        for (y = 1, n = 0; y < gh_map.h - 1; y++)
+            for (x = 1; x < gh_map.w - 1; x++)
+            {
+                if (walk[y][x] < 0 || gh_map.c[y][x].door || n++ % 2) continue;
+                GH_Place(p->mo, GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1));
+                p->mo->z = p->mo->floorz;
+                p->viewz = p->mo->z + 41 * FRACUNIT;
+                for (f = 0; f < 4; f++)
+                {
+                    int h = 0;
+                    p->mo->angle = (angle_t)f << 30;
+                    memset(I_VideoBuffer, 251, 320 * rows);
+                    R_RenderPlayerView(p);
+                    for (i = 0; i < 320 * rows; i++) h += I_VideoBuffer[i] == 251;
+                    if (h <= 2) h = 0;  // Doom's rounding: a stray pixel far away
+                    if (h && holes < 6) printf("hole: %d pixels at %d,%d facing %d\n", h, x, y, f);
+                    holes += h > 0;
+                    if (ds_p - drawsegs > pieces) pieces = ds_p - drawsegs;
+                    if (lastvisplane - visplanes > planes) planes = lastvisplane - visplanes;
+                    if (vissprite_p - vissprites > sprites) sprites = vissprite_p - vissprites;
+                    if (lastopening - openings > clips) clips = lastopening - openings;
+                }
+            }
+    }
+    Check(holes == 0, "open air: no view leaves a hole");
+    Check(pieces < MAXDRAWSEGS * 9 / 10 && planes < 2048 * 9 / 10 && sprites < MAXVISSPRITES * 9 / 10 && clips < 320 * 512 / 2,
+          "open air: the busiest view fits (%d wall pieces, %d planes, %d sprites)", pieces, planes, sprites);
+
+    // Railings: solid to walk into, open to shoot through.
+    Start(MODE_REACH, 9);
+    KillAll();
+    Go(24, 15); GH_DebugOp(15, 1);
+    PressN("w");
+    Check(BX() == 24 && BY() == 15, "open air: the landing pad's railing stops a step");
+
+    for (i = 1; i <= 4; i++)
+    {
+        unsigned int before, back, after;
+        Start(MODE_REACH, i * 91);
+        gh_run.maxhp = 400;
+        BP()->health = BP()->mo->health = 400;
+        BotFloor(30 + i * 25);
+        if (gh_run.over || GH_UiScreen() != UI_NONE || !GH_BetweenTurns()) continue;
+        tried++;
+        GH_SaveNow();
+        before = GH_WorldHash();
+        kept = GH_PlatRead(0, copy, sizeof(copy));
+        PressN(moves);
+        after = GH_WorldHash();
+        GH_PlatWrite(0, copy, kept);
+        GH_UiOpen(UI_TITLE);
+        gamestate = GS_DEMOSCREEN;
+        ghn_settle(100);
+        ghn_press(13);
+        back = GH_WorldHash();
+        PressN(moves);
+        same += back == before && GH_WorldHash() == after;
+        n = kept;
+    }
+    Check(tried >= 3 && same == tried, "open air: %d of %d saves come back and replay exactly (%d KB each)", same, tried, n / 1024);
+    GH_NewRun(MODE_GATEHOUSE, 3);
+    ghn_settle(300);
+    Check(skytexture == R_TextureNumForName("SKY1"), "open air: other levels keep their own sky");
+}
+
 int main(int argc, char **argv)
 {
     const char *g = argc > 2 ? argv[2] : "";
-    if (!strcmp(g, "small")) gh_small = 1;
+    if (!strcmp(g, "small") || !strcmp(g, "opensmall")) gh_small = 1;
     ghn_seed = 100;
     ghn_start(argv[1]);
     ghn_settle(100);
     if (!*g || !strcmp(g, "rules")) Rules();
     if (!*g || !strcmp(g, "save")) Saves();
     if (!*g || !strcmp(g, "monsters")) Monsters();
-    if (!*g || !strcmp(g, "levels") || gh_small) Levels();
+    if (!*g || !strcmp(g, "levels") || !strcmp(g, "small")) Levels();
     if (!*g || !strcmp(g, "floors")) { Floors(); Descent(); }
+    if (!*g || !strncmp(g, "open", 4)) Open();
     if (!*g || !strncmp(g, "views", 5))
     {
         // views, views2: twelve seeds each. views FROM TO: your own range, every cell.

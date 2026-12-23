@@ -4,6 +4,7 @@
 # Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 #
 # Usage: build_wad.py freedoom1.wad gridhollow.wad   (standard library only)
+import math
 import re
 import struct
 import sys
@@ -36,6 +37,13 @@ walls = [re.sub(r"^A_", "A-", n) for n in re.findall(r"^[^/\n]*?GH_WALL\((\w+)\)
 flats = re.findall(r"GH_FLAT\((\w+)\)", "\n".join(l for l in defs.splitlines() if not l.startswith("//")))
 walls = [w for w in walls if w != "name"]
 walls += ["SKY1", "SKY2", "SKY3"]
+
+# Walls made here from Freedoom's floor art, so a slope's little steps match the
+# ground they rise from. The game knows them by the name on the left.
+FROM_FLAT = {"GHSAND": "FLAT5_5", "GHSOIL": "RROCK09", "GHROUGH": "RROCK16",
+             "GHSCORCH": "FLOOR6_2", "GHGRASS": "GRASS1"}
+made = [w for w in walls if w in FROM_FLAT]
+walls = [w for w in walls if w not in FROM_FLAT]
 
 # Animated flats and textures the engine cycles through need the whole run.
 RUNS = {"NUKAGE1": 3, "FWATER1": 4, "BLOOD1": 3, "LAVA1": 4, "RROCK05": 4}
@@ -79,6 +87,108 @@ missing = [w for w in walls if w not in tex] + [f for f in flats if f not in ind
 if missing:
     sys.exit("not in Freedoom: " + " ".join(missing))
 
+
+# Pictures made from Freedoom's. A picture here is a list of columns of palette
+# numbers, -1 where it is see-through.
+def picture(patch):
+    w, h = struct.unpack("<hh", patch[:4])
+    cols = []
+    for x in range(w):
+        col, o = [-1] * h, struct.unpack("<i", patch[8 + 4 * x: 12 + 4 * x])[0]
+        while patch[o] != 255:
+            col[patch[o]: patch[o] + patch[o + 1]] = patch[o + 3: o + 3 + patch[o + 1]]
+            o += patch[o + 1] + 4
+        cols.append(col[:h])
+    return cols
+
+
+def solid_patch(cols):
+    """A Doom patch with every pixel filled."""
+    h, body, at = len(cols[0]), b"", 8 + 4 * len(cols)
+    offs = []
+    for c in cols:
+        offs.append(at + len(body))
+        body += bytes([0, h, c[0]]) + bytes(c) + bytes([c[-1], 255])
+    return struct.pack("<hhhh", len(cols), h, 0, 0) + b"".join(struct.pack("<i", o) for o in offs) + body
+
+
+def outdoor_sky():
+    """The sky of the open-air level, 1024 wide so each way you can face has its own
+    view (Doom's skies are 256 wide and repeat every 90 degrees). Freedoom's star
+    field (SKY4), the ridge from its canyon sky (SKY2) in front of it, and a ringed
+    planet and a moon wearing its cloud floor (F_SKY1). Column 0 is due east, 256
+    north, 512 west, 768 south; the view's middle row is row 100."""
+    pal, maps = get("PLAYPAL"), get("COLORMAP")
+    dark = lambda c, level: maps[max(0, min(31, int(level))) * 256 + c]
+    whole = lambda name: picture(get(tex[name][2][0][2]))
+    stars, ridge, clouds = whole("SKY4"), whole("SKY2"), get("F_SKY1")
+    sky = []
+    for x in range(1024):
+        # Five times round, so the four views differ; darker near the ground.
+        u = x * 5 // 4 % 256
+        # The nebula glows in the north-west and south only; stars shine everywhere.
+        haze = 15 * (1 - max(math.cos((x - 420) * math.pi / 512), 0.8 * math.cos((x - 860) * math.pi / 256), 0))
+        col = []
+        for y in range(128):
+            c = stars[u][y]
+            star = min(pal[3 * c: 3 * c + 3]) > 90
+            col.append(dark(c, 2 + max(0, y - 40) / 4 if star else 5 + haze + max(0, y - 40) / 4))
+        sky.append(col)
+
+    def ball(cx, cy, r, shift, ring):
+        for x in range(int(cx - 2.1 * r), int(cx + 2.1 * r) + 1):
+            for y in range(int(cy - 1.4 * r), int(cy + 1.4 * r) + 1):
+                if not 0 <= y < 128:
+                    continue
+                dx, dy = (x - cx) / r, (y - cy) / r
+                d2 = dx * dx + dy * dy
+                # The ring: a tilted, flattened circle, in front below the middle.
+                ty = dy - 0.28 * dx
+                rr = math.sqrt(dx * dx + (ty / 0.22) ** 2)
+                on = ring and 1.35 < rr < 2.0 and not 1.62 < rr < 1.70
+                if d2 <= 1 and not (on and ty > 0):
+                    dz = math.sqrt(1 - d2)
+                    lon, lat = math.atan2(dx, dz + 1e-9), math.asin(max(-1, min(1, dy)))
+                    c = clouds[(int((lat / math.pi + 0.5) * 63) % 64) * 64 + int((lon / math.pi + 0.5) * 60 + shift) % 64]
+                    sun = 0.75 * dx - 0.35 * dy + 0.55 * dz
+                    sky[x % 1024][y] = dark(c, 27 * max(0, min(1, 0.7 - sun)))
+                elif on:
+                    c = clouds[(int(rr * 40) % 64) * 64 + 9]
+                    sky[x % 1024][y] = dark(c, 4 if rr < 1.62 else 9)
+
+    ball(226, 52, 23, 0, True)      # north, a little to the right
+    ball(812, 40, 7, 20, False)     # south
+    ball(560, 34, 4, 40, False)     # west
+
+    red = lambda c: pal[3 * c + 1] * 10 < pal[3 * c] * 4 or pal[3 * c] < 24
+    tops = []
+    for col in ridge:
+        t = next((y for y in range(20, 100) if not any(red(c) for c in col[y: y + 5])), 100)
+        tops.append(t)
+    for x in range(1024):
+        a = x * math.pi / 512
+        # Far ridge: low and dark. Near ridge: taller, lit; low in the north,
+        # where the planet stands, high in the east and west.
+        for step, base, tall, shade in (
+                (0.75, 104, 13 + 4 * math.sin(3 * a) + 3 * math.sin(7 * a + 1), 17),
+                (0.50, 106, 17 + 7 * math.cos(2 * a) + 4 * math.sin(5 * a + 2) + 2 * math.sin(11 * a), 6)):
+            u = int(x * step) % 512
+            u = u if u < 256 else 511 - u
+            top = tops[u]
+            rise = max(3, tall * (100 - top) / 55)
+            y0 = int(base - rise)
+            for y in range(max(0, y0), 128):
+                if y > 103:                 # below the horizon, seen from high ground only
+                    sky[x][y] = dark(get("RROCK09")[(y % 64) * 64 + x % 64], 14 + (y - 103) / 3)
+                    continue
+                v = top + int((y - y0) * (112 - top) / max(8, base - y0))
+                c = ridge[u][min(116, v)]
+                if red(c):
+                    c = ridge[u][min(116, v + 7)]
+                sky[x][y] = dark(c, shade + max(0, y - 92) * 0.5)
+    return sky
+
+
 out = []
 out.append(("GRIDHOLL", b"Gridhollow game data. Graphics and sounds: Freedoom (BSD-3-Clause), see COPYING.\n"))
 out.append(("COPYING", (Path(src).parent / "FREEDOOM-COPYING.txt").read_bytes()))
@@ -106,6 +216,25 @@ for t in dict.fromkeys(["STONE2"] + walls):   # texture 0 is never drawn by Doom
             order.append(p)
         body += struct.pack("<hhhhh", x, y, used[p], 1, 0)
     defsout.append(body)
+own = {}                            # patches made here
+def add_texture(name, w, h, names):
+    global defsout
+    body = struct.pack("<8sihhih", name.encode(), 0, w, h, 0, len(names))
+    for i, p in enumerate(names):
+        used[p] = len(order)
+        order.append(p)
+        body += struct.pack("<hhhhh", i * 256, 0, used[p], 1, 0)
+    defsout.append(body)
+
+
+for t in made:
+    f = get(FROM_FLAT[t])
+    own[t + "P" if len(t) < 8 else t] = solid_patch([[f[y * 64 + x] for y in range(64)] for x in range(64)])
+    add_texture(t, 64, 64, [t + "P" if len(t) < 8 else t])
+sky = outdoor_sky()
+for i in range(4):
+    own["GHSKY%d" % (i + 1)] = solid_patch(sky[i * 256: i * 256 + 256])
+add_texture("GHSKY", 1024, 128, ["GHSKY%d" % (i + 1) for i in range(4)])
 # Texture number 0 means "no texture" to the engine, so put a spare one there.
 defsout.insert(0, struct.pack("<8sihhih", b"AASPARE", 0, 64, 128, 0, 1)
                + struct.pack("<hhhhh", 0, 0, used[tex["STONE2"][2][0][2]], 1, 0))
@@ -137,7 +266,7 @@ out.append(("S_START", b""))
 out += sprites
 out.append(("S_END", b""))
 out.append(("P_START", b""))
-out += [(p, get(p)) for p in order]
+out += [(p, own[p] if p in own else get(p)) for p in order]
 out.append(("P_END", b""))
 out.append(("F_START", b""))
 seen = set()

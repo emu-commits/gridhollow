@@ -245,6 +245,22 @@ check(now.x === at.x && now.y === at.y && now.facing === at.facing && mod._gh_st
   `the world is exactly as it was left (at ${now.x}, ${now.y})`);
 last = last || live;
 
+// The open-air level, picked from the menu: it loads, draws and takes turns.
+const indoor = last;
+slots[0] = null;
+mod = await boot();
+check(await waitFor(() => ui() === UI.title && st().asleep, 8000), 'third start: title screen');
+mod._gh_tap(160, 88);
+await waitFor(() => ui() === UI.mode && st().asleep, 2000);
+mod._gh_tap(160, 95);
+check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(52) === 5656, 'Ochre Reach starts');
+shot('open.png');
+const o0 = st();
+await tap('w'.charCodeAt(0));
+await waitFor(() => st().turns > o0.turns && st().asleep, 3000);
+check(st().y - o0.y === 64, 'a step north works out in the open');
+last = indoor;
+
 if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }
 let lit = 0; for (let i = 0; i < last.data.length; i += 4) if (last.data[i] | last.data[i + 1] | last.data[i + 2]) lit++;
 writeFileSync(absPng, png(last));

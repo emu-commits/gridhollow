@@ -11,6 +11,8 @@ whole thing runs in a phone browser from GitHub Pages.
 
 ![Six floors of the Descent](docs/screenshots/descent.png)
 
+![Ochre Reach: the pad, the outpost, the crater, the mesa, its lookout and the pond](docs/screenshots/ochre-reach.png)
+
 ## The game so far
 - **Turns on a grid** ([game/gh_turn.c](game/gh_turn.c)). You stand on the centre
   of a 64x64-unit cell (one floor flat), face one of four directions and move one
@@ -35,6 +37,10 @@ whole thing runs in a phone browser from GitHub Pages.
   floor. Monsters and finds change with depth, and each floor has its own look.
   Death is final: the save goes with you. Add `?seed=123` to the page address to
   play the same floors again.
+- **Ochre Reach** ([game/gh_outdoor.c](game/gh_outdoor.c)), a test of open-air
+  levels: a landing site on a desert moon, with an outpost to the north, a crater,
+  a lookout, a canyon with a cave and a pond. Find the blue key, open the outpost
+  and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn
   in the browser, so closing the page loses nothing. Death deletes it.
 - **Installable and offline**: add the page to the home screen and it runs with no
@@ -45,7 +51,8 @@ Levels are grids of cells, not WAD maps ([game/gh_gen.c](game/gh_gen.c)). At loa
 [game/gh_level.c](game/gh_level.c) turns the grid into Doom's map lumps in memory:
 sectors, lines, BSP nodes and blockmap. The engine then loads them as usual.
 `tools/build_wad.py` makes `gridhollow.wad` from Freedoom with only the graphics
-and sounds listed in `game/gh_assets.def`.
+and sounds listed in `game/gh_assets.def`. Open-air levels use the same grid; the
+builder adds slopes, rounded rock and shadows ([docs/outdoors.md](docs/outdoors.md)).
 
 ## Targets
 - **Minimum hardware reference:** M5Stack CardputerZero class (4x Cortex-A53 @ 1 GHz,

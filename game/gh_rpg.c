@@ -821,7 +821,11 @@ void GH_FloorStarted(void)
         p->ammo[am_clip] = 40;
         GH_Log(gh_run.mode == MODE_GATEHOUSE
                ? "The gatehouse. Find the blue key, then the way down."
+               : gh_run.mode == MODE_REACH
+               ? "Ochre Reach. The outpost to the north is locked up."
                : "You climb down into the hollow.");
+        if (gh_run.mode == MODE_REACH)
+            GH_Log("The blue key went down in the crater, to the north-west.");
     }
     else
     {
@@ -832,7 +836,7 @@ void GH_FloorStarted(void)
 
 void GH_NextFloor(void)
 {
-    if (gh_run.mode == MODE_GATEHOUSE || gh_run.depth >= GH_LAST_FLOOR)
+    if (gh_run.mode != MODE_DESCENT || gh_run.depth >= GH_LAST_FLOOR)
     {
         gh_run.over = 2;
         GH_Log("You made it out.");

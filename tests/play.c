@@ -1,6 +1,6 @@
 // Let the bot play whole runs and report how they went.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   play gridhollow.wad mode(0|1) firstseed runs [verbose]
+//   play gridhollow.wad mode(0|1|2) firstseed runs [verbose]
 #include <stdio.h>
 #include "bot.c.inc"
 extern boolean nodrawers;

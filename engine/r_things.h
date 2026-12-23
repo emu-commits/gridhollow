@@ -22,7 +22,7 @@
 
 
 
-#define MAXVISSPRITES  	128
+#define MAXVISSPRITES  	256 // Gridhollow: was 128; open ground shows more
 
 extern vissprite_t	vissprites[MAXVISSPRITES];
 extern vissprite_t*	vissprite_p;

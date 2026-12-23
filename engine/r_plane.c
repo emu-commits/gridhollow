@@ -42,14 +42,28 @@ planefunction_t		ceilingfunc;
 //
 
 // Here comes the obnoxious "visplane".
-#define MAXVISPLANES	128
+#define MAXVISPLANES	2048 // Gridhollow: was 128; open ground shows more
 visplane_t		visplanes[MAXVISPLANES];
 visplane_t*		lastvisplane;
+
+// Gridhollow: planes by what they look like, newest first. Doom searched the
+// whole list for every piece of floor, which open ground made the slowest step.
+#define PLANEHASH(h,p,l)	((((h)>>19) * 7 + (p) * 31 + ((l)>>3) * 3) & 255)
+static short		planehead[256];	// number + 1, 0 = none
+static short		planenext[MAXVISPLANES];
+
+static void HashPlane (visplane_t* pl)
+{
+    int		h = PLANEHASH (pl->height, pl->picnum, pl->lightlevel);
+    planenext[pl - visplanes] = planehead[h];
+    planehead[h] = pl - visplanes + 1;
+}
+
 visplane_t*		floorplane;
 visplane_t*		ceilingplane;
 
 // ?
-#define MAXOPENINGS	SCREENWIDTH*64
+#define MAXOPENINGS	SCREENWIDTH*512 // Gridhollow: was 64
 short			openings[MAXOPENINGS];
 short*			lastopening;
 
@@ -188,6 +202,7 @@ void R_ClearPlanes (void)
     }
 
     lastvisplane = visplanes;
+    memset (planehead, 0, sizeof(planehead)); // Gridhollow
     lastopening = openings;
     
     // texture calculation
@@ -214,6 +229,7 @@ R_FindPlane
   int		lightlevel )
 {
     visplane_t*	check;
+    int		x;
 	
     if (picnum == skyflatnum)
     {
@@ -221,20 +237,17 @@ R_FindPlane
 	lightlevel = 0;
     }
 	
-    for (check=visplanes; check<lastvisplane; check++)
+    // Gridhollow: was a search from the first plane to the last
+    for (x = planehead[PLANEHASH (height, picnum, lightlevel)]; x; x = planenext[x-1])
     {
+	check = &visplanes[x-1];
 	if (height == check->height
 	    && picnum == check->picnum
 	    && lightlevel == check->lightlevel)
-	{
-	    break;
-	}
+	    return check;
     }
-    
-			
-    if (check < lastvisplane)
-	return check;
-		
+    check = lastvisplane;
+
     if (lastvisplane - visplanes == MAXVISPLANES)
 	I_Error ("R_FindPlane: no more visplanes");
 		
@@ -243,6 +256,7 @@ R_FindPlane
     check->height = height;
     check->picnum = picnum;
     check->lightlevel = lightlevel;
+    HashPlane (check);
     check->minx = SCREENWIDTH;
     check->maxx = -1;
     
@@ -302,11 +316,16 @@ R_CheckPlane
 	return pl;		
     }
 	
+    // Gridhollow: Doom wrote past the end here. Spoil a bit of floor instead.
+    if (lastvisplane - visplanes == MAXVISPLANES)
+	return pl;
+
     // make a new visplane
     lastvisplane->height = pl->height;
     lastvisplane->picnum = pl->picnum;
     lastvisplane->lightlevel = pl->lightlevel;
     
+    HashPlane (lastvisplane);
     pl = lastvisplane++;
     pl->minx = start;
     pl->maxx = stop;

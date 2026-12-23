@@ -19,7 +19,7 @@ ENGINE_SRC = dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loo
   st_lib st_stuff s_sound tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc \
   i_input i_video doomgeneric
 
-GAME_SRC = gh_turn gh_monster gh_rpg gh_level gh_gen gh_ui gh_save
+GAME_SRC = gh_turn gh_monster gh_rpg gh_level gh_gen gh_outdoor gh_ui gh_save
 GAME_HDR = $(wildcard game/*.h) game/gh_assets.def
 
 OBJS = $(addprefix $(OBJDIR)/engine/,$(addsuffix .o,$(ENGINE_SRC))) $(OBJDIR)/platform/gh_web.o $(OBJDIR)/platform/gh_sound.o \

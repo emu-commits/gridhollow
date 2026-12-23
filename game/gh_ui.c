@@ -280,7 +280,7 @@ static row_t *Row(int id, const char *text, const char *note)
 
 enum
 {
-    ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_HELP, ROW_SOUND,
+    ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_REACH, ROW_HELP, ROW_SOUND,
     ROW_BAG, ROW_LOG, ROW_QUIT, ROW_ABANDON, ROW_YES, ROW_TITLE, ROW_AGAIN, ROW_MIGHT,
     ROW_AIM, ROW_TOUGH, ROW_GAMMA, ROW_ITEM = 100
 };
@@ -306,6 +306,7 @@ static void BuildRows(void)
         case UI_MODE:
             Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level. Start here.");
             Row(ROW_DESCENT, "The Descent", "Six new floors every run. Death is final.");
+            Row(ROW_REACH, "Ochre Reach", "A test of open ground: a landing site on a far moon.");
             Row(ROW_BACK, "Back", "");
             break;
         case UI_PAUSE:
@@ -480,7 +481,8 @@ static void DrawEnd(int won)
     Centre(gh_small ? 10 : 16, won ? "You made it out" : "You died", won ? C_GOLD : C_RED, 2);
     if (won)
         snprintf(buf, sizeof(buf), gh_run.mode == MODE_GATEHOUSE
-                 ? "The gatehouse is behind you." : "The hollow is quiet at last.");
+                 ? "The gatehouse is behind you."
+                 : gh_run.mode == MODE_REACH ? "You leave Ochre Reach by its own gate." : "The hollow is quiet at last.");
     else
         snprintf(buf, sizeof(buf), "Killed by %s%s on floor %d.",
                  !strncmp(gh_run.killer, "the ", 4) || !strncmp(gh_run.killer, "an ", 3) ? ""
@@ -490,7 +492,7 @@ static void DrawEnd(int won)
     Centre(y + 14, buf, C_WHITE, 1);
     snprintf(buf, sizeof(buf), "Might %d   Aim %d   Toughness %d", gh_run.might, gh_run.aim, gh_run.tough);
     Centre(y + 28, buf, C_GREY, 1);
-    if (gh_run.mode != MODE_GATEHOUSE)
+    if (gh_run.mode == MODE_DESCENT)
     {
         snprintf(buf, sizeof(buf), "Run number %u", gh_run.seed);
         Centre(y + 42, buf, C_DARK, 1);
@@ -623,6 +625,11 @@ static void Choose(int id)
             GH_SaveDelete();
             s_ui = UI_NONE;
             GH_NewRun(MODE_DESCENT, GH_PlatSeed());
+            break;
+        case ROW_REACH:
+            GH_SaveDelete();
+            s_ui = UI_NONE;
+            GH_NewRun(MODE_REACH, GH_PlatSeed());
             break;
         case ROW_HELP: GH_UiOpen(UI_HELP); break;
         case ROW_LOG: GH_UiOpen(UI_LOG); break;

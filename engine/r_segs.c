@@ -556,6 +556,12 @@ R_StoreWallRange
 	    markceiling = false;
 	}
 	
+	// Gridhollow: sky meets sky. Light makes no difference to it, and marking
+	// it at every shadow's edge would take hundreds of planes on open ground.
+	if (frontsector->ceilingpic == skyflatnum
+	    && backsector->ceilingpic == skyflatnum)
+	    markceiling = false;
+
 	if (backsector->ceilingheight <= frontsector->floorheight
 	    || backsector->floorheight >= frontsector->ceilingheight)
 	{

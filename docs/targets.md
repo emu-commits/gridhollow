@@ -20,6 +20,11 @@ An hour on battery can only be measured on the device. This stands in for it, fr
 | Between turns | nothing runs: 0 ms in 10 seconds, no frames drawn |
 | Memory | about 6 MB |
 
+Open ground costs more. In Ochre Reach the same test (`build/native/cost
+build/gridhollow.wad 1 open`) takes 4.5 million instructions a frame and 86 million a
+turn: about 8 ms a frame on that core, inside the 28 ms a frame allows. The busiest views
+need several times the average, so expect a few slow frames there. Memory is about 13 MB.
+
 So with a move every two seconds, one of the four cores is busy 2 to 3% of the time.
 The screen's backlight, not the game, should decide how long the battery lasts. The
 estimate assumes 0.6 instructions per clock, and leaves out sending the picture over SPI.
@@ -29,7 +34,7 @@ estimate assumes 0.6 instructions per clock, and leaves out sending the picture 
 - No custom response headers, so no COOP/COEP, so no SharedArrayBuffer or wasm threads.
   The build is single-threaded and driven by the browser's animation frame.
 - Files must stay under 100 MB and the site under 1 GB.
-- Current payload: about 450 KB of wasm, 70 KB of JS and 3.6 MB of game data (`gridhollow.wad`,
+- Current payload: about 490 KB of wasm, 70 KB of JS and 4.0 MB of game data (`gridhollow.wad`,
   cut from Freedoom Phase 1's 28.8 MB). The service worker keeps all of it on the device.
 
 ## Phones

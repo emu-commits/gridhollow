@@ -32,6 +32,7 @@
 // State.
 #include "doomstat.h"
 #include "r_state.h"
+#include "r_sky.h" // Gridhollow: skyflatnum
 
 //#include "r_local.h"
 
@@ -78,7 +79,7 @@ typedef	struct
 } cliprange_t;
 
 
-#define MAXSEGS		32
+#define MAXSEGS		(SCREENWIDTH / 2 + 2) // Gridhollow: was 32, written past without a check
 
 // newend is one past the last valid seg
 cliprange_t*	newend;
@@ -317,8 +318,12 @@ void R_AddLine (seg_t*	line)
 	goto clipsolid;		
 
     // Closed door.
+    // Gridhollow: not where a low sky meets higher ground under a higher sky;
+    // that ground and the sky above it are still in view.
     if (backsector->ceilingheight <= frontsector->floorheight
-	|| backsector->floorheight >= frontsector->ceilingheight)
+	|| (backsector->floorheight >= frontsector->ceilingheight
+	    && !(backsector->ceilingpic == skyflatnum && frontsector->ceilingpic == skyflatnum
+		 && backsector->ceilingheight > frontsector->ceilingheight)))
 	goto clipsolid;		
 
     // Window.

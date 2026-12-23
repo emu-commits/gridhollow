@@ -11,6 +11,7 @@
 
 #include "gh_gen.h"
 #include "gh_level.h"
+#include "gh_outdoor.h"
 #include "gh_rpg.h"
 
 #include "i_system.h"
@@ -786,6 +787,11 @@ void GH_MakeFloor(int mode, int depth, unsigned int seed)
     if (mode == MODE_GATEHOUSE)
     {
         Gatehouse();
+        return;
+    }
+    if (mode == MODE_REACH)
+    {
+        GH_OutdoorLevel();
         return;
     }
     if (depth < 1) depth = 1;

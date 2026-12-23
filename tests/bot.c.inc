@@ -70,7 +70,7 @@ static void BMap(int hazards)
             if (nx < 1 || ny < 1 || nx >= gh_map.w - 1 || ny >= gh_map.h - 1 || b_dist[ny][nx] >= 0) continue;
             c = &gh_map.c[ny][nx];
             s = c->floor - f->floor;
-            if (c->solid || s > 24 || solid[ny][nx]) continue;
+            if (c->solid || s > 24 || solid[ny][nx] || (f->rail && s < -24)) continue;
             if (c->feat == FEAT_HAZARD && !hazards) continue;
             if (c->door && GH_DoorClosed(nx, ny) && !BKeyFor(c->door)) continue;
             b_dist[ny][nx] = b_dist[cy][cx] + 1;
@@ -99,7 +99,8 @@ static int BStep(int x, int y)
         {
             int nx = x + bdx[d], ny = y + bdy[d];
             if (nx >= 0 && ny >= 0 && nx < gh_map.w && ny < gh_map.h && b_dist[ny][nx] == b_dist[y][x] - 1
-             && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor <= 24)
+             && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor <= 24
+             && !(gh_map.c[ny][nx].rail && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor < -24))
             {
                 x = nx; y = ny;
                 break;

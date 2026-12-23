@@ -48,7 +48,22 @@ typedef struct
     unsigned char feat;      // FEAT_*
     unsigned char room;      // generator's room number, 0 = corridor
     signed short floor, ceil;
+    // Open-air levels only (gh_map.outdoor); zero everywhere else.
+    unsigned char side;      // TX_*: this cell's own faces, where it stands above a neighbour
+    unsigned char riser;     // TX_*: the same for steps of 24 units or less
+    unsigned char rail;      // TX_*: see-through railing where the ground drops away; stops a fall
+    unsigned char land;      // LAND_*
+    unsigned char peak;      // a boulder: this much higher in the middle
 } gh_cell_t;
+
+// How an open-air cell is shaped.
+enum
+{
+    LAND_BUILT,              // square and level: floors, walls, hulls
+    LAND_GROUND,             // walkable ground: slopes in small steps, rounded corners
+    LAND_CRAG,               // rock nobody walks on: rounded corners at any height
+    LAND_ROUND               // built, with its corners cut off: tanks, domes
+};
 
 typedef struct
 {
@@ -56,6 +71,8 @@ typedef struct
     short angle;             // degrees
     short type;              // Doom editor number
 } gh_thing_t;
+
+#define SKY_OUTDOOR 4
 
 typedef struct
 {
@@ -65,7 +82,8 @@ typedef struct
     int nthings;
     int door_tex, frame_tex, step_tex;     // TX_* used for doors, frames and steps
     int startx, starty, exitx, exity;
-    int sky;                               // 1..3
+    int sky;                               // 1..3, SKY_OUTDOOR
+    int outdoor;                           // shape and light the ground (see gh_level.c)
 } gh_map_t;
 
 extern gh_map_t gh_map;      // the level being played (static part)

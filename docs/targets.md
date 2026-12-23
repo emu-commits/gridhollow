@@ -21,8 +21,8 @@ An hour on battery can only be measured on the device. This stands in for it, fr
 | Memory | about 6 MB |
 
 Open ground costs more. In Ochre Reach the same test (`build/native/cost
-build/gridhollow.wad 1 open`) takes 4.5 million instructions a frame and 86 million a
-turn: about 8 ms a frame on that core, inside the 28 ms a frame allows. The busiest views
+build/gridhollow.wad 1 open`) takes 5.1 million instructions a frame and 99 million a
+turn (4.5 and 86 before the props came): about 9 ms a frame on that core, inside the 28 ms a frame allows. The busiest views
 need several times the average, so expect a few slow frames there. Memory is about 13 MB.
 
 So with a move every two seconds, one of the four cores is busy 2 to 3% of the time.

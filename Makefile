@@ -18,13 +18,13 @@ ENGINE_SRC = dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loo
   i_input i_video doomgeneric
 
 OBJS = $(addprefix $(OBJDIR)/engine/,$(addsuffix .o,$(ENGINE_SRC))) $(OBJDIR)/platform/gh_web.o $(OBJDIR)/platform/gh_sound.o \
-  $(OBJDIR)/game/gh_turn.o
+  $(OBJDIR)/game/gh_turn.o $(OBJDIR)/game/gh_monster.o
 
 CFLAGS  += -O2 -Iengine -Igame -Iplatform/web/include -DFEATURE_SOUND -DDOOMGENERIC_RESX=$(RESX) -DDOOMGENERIC_RESY=$(RESY) \
 	       -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types \
 	       -Wno-unused-value -Wno-pointer-sign -Wno-parentheses -Wno-dangling-else
 LDFLAGS += -O2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sEXIT_RUNTIME=0 \
-	       -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon -sENVIRONMENT=web \
+	       -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test -sENVIRONMENT=web \
 	       --shell-file web/shell.html --preload-file $(WAD)@freedoom1.wad
 
 all: $(OUTDIR)/index.html
@@ -38,7 +38,7 @@ $(OUTDIR)/index.html: $(OBJS) web/shell.html $(WAD)
 $(WAD):
 	tools/fetch-freedoom.sh build
 
-$(OBJDIR)/engine/%.o: engine/%.c
+$(OBJDIR)/engine/%.o: engine/%.c game/gh_mobj.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -46,7 +46,7 @@ $(OBJDIR)/platform/%.o: platform/web/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJDIR)/game/%.o: game/%.c game/gh_turn.h
+$(OBJDIR)/game/%.o: game/%.c game/gh_turn.h game/gh_monster.h game/gh_mobj.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -61,7 +61,7 @@ NODE   ?= node
 $(TESTDIR)/index.js: $(OBJS) $(WAD)
 	@mkdir -p $(TESTDIR)
 	$(CC) $(OBJS) -O2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sEXIT_RUNTIME=0 \
-	  -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon -sENVIRONMENT=node -sMODULARIZE=1 --preload-file $(WAD)@freedoom1.wad -o $@
+	  -sEXPORTED_FUNCTIONS=_main,_gh_key,_gh_state,_gh_select_weapon,_gh_test -sENVIRONMENT=node -sMODULARIZE=1 --preload-file $(WAD)@freedoom1.wad -o $@
 
 test: $(TESTDIR)/index.js
 	$(NODE) tests/smoke.mjs $(TESTDIR)/index.js $(TESTDIR)/smoke.png

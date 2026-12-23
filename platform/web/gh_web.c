@@ -86,6 +86,16 @@ int gh_state(int what)
     return GH_DebugState(what);
 }
 
+// Test helpers (see game/gh_turn.c GH_DebugOp): spawn or kill a test monster,
+// heal the player. Used by tests/smoke.mjs only; nothing in the page calls it.
+EMSCRIPTEN_KEEPALIVE
+int gh_test(int op, int arg)
+{
+    int r = GH_DebugOp(op, arg);
+    gh_wake();
+    return r;
+}
+
 void DG_Init(void)
 {
     s_rgba = malloc(DOOMGENERIC_RESX * DOOMGENERIC_RESY * 4);

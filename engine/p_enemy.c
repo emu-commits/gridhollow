@@ -38,6 +38,8 @@
 // Data.
 #include "sounds.h"
 
+#include "gh_monster.h" // Gridhollow: grid monster turns
+
 
 
 
@@ -171,6 +173,13 @@ boolean P_CheckMeleeRange (mobj_t*	actor)
 	
     if (!actor->target)
 	return false;
+
+    // Gridhollow: in grid mode, melee range is "next cell over".
+    {
+	int gh = GH_MeleeRange(actor);
+	if (gh >= 0)
+	    return gh;
+    }
 		
     pl = actor->target;
     dist = P_AproxDistance (pl->x-actor->x, pl->y-actor->y);
@@ -657,6 +666,10 @@ void A_Look (mobj_t* actor)
 void A_Chase (mobj_t*	actor)
 {
     int		delta;
+
+    // Gridhollow: in grid mode the turn engine moves and attacks for monsters.
+    if (GH_MonsterChase(actor))
+	return;
 
     if (actor->reactiontime)
 	actor->reactiontime--;

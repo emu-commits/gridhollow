@@ -140,6 +140,75 @@ await tap('e'.charCodeAt(0)); await sleep(350); await tap('e'.charCodeAt(0)); aw
 const r1 = st();
 check(r1.facing === (r0.facing + 2) % 4 && r1.leveltime === r0.leveltime, `turn right twice: facing ${r0.facing}->${r1.facing}`);
 
+// Monster turns: spawn an awake demon a few cells away and wait turn by turn.
+const ms = () => ({
+  x: mod._gh_state(20), y: mod._gh_state(21), hp: mod._gh_state(22), moves: mod._gh_state(23),
+  attacks: mod._gh_state(24), dist: mod._gh_state(25), centred: mod._gh_state(26), php: mod._gh_state(15),
+});
+const waitTurn = async () => {
+  const t0 = st().turns;
+  await tap('z'.charCodeAt(0));
+  return waitFor(() => st().asleep && st().turns > t0, 4000);
+};
+mod._gh_test(3, 0);
+const startDist = mod._gh_test(1, 1);
+check(startDist >= 3, `demon spawned ${startDist} steps away`);
+await waitFor(() => st().asleep, 2000);
+let m0 = ms(), l0 = st().leveltime;
+await sleep(800);
+let m1 = ms();
+check(m1.x === m0.x && m1.y === m0.y && st().leveltime === l0, 'demon holds still while the player does nothing');
+
+let gridOk = true, closer = true, rounds = 0;
+while (ms().dist > 1 && rounds < 10) {
+  const a0 = ms();
+  const ok = await waitTurn();
+  const a1 = ms();
+  const dx = Math.abs(a1.x - a0.x), dy = Math.abs(a1.y - a0.y);
+  console.log(`  turn ${++rounds}: demon (${a0.x},${a0.y})->(${a1.x},${a1.y}) dist ${a0.dist}->${a1.dist} moves ${a1.moves}`);
+  if (!ok || !a1.centred || !((dx === 64 && dy === 0) || (dx === 0 && dy === 64) || (dx === 0 && dy === 0))) gridOk = false;
+  if (a1.dist > a0.dist) closer = false;
+}
+check(gridOk, 'demon moves at most one cell per turn and ends each turn on a cell centre');
+check(closer && ms().dist === 1, `demon walked up next to the player in ${rounds} turns`);
+check(ms().moves === startDist - 1, `demon took ${ms().moves} steps for a ${startDist}-step path`);
+
+const b0 = ms();
+await waitTurn();
+const b1 = ms();
+check(b1.attacks === b0.attacks + 1 && b1.php < b0.php && b1.dist === 1,
+  `demon bites from the next cell (health ${b0.php}->${b1.php}) and stays out of the player's cell`);
+check(st().asleep === 1, 'world paused again after the bite');
+
+mod._gh_test(2, 0);
+await waitTurn();
+const k0 = ms();
+await waitTurn();
+const k1 = ms();
+check(k1.hp <= 0 && k1.moves === k0.moves && k1.attacks === k0.attacks, 'dead demon stops taking turns');
+
+// An imp attacks from range or claws up close; its fireballs only fly during turns.
+mod._gh_test(3, 0);
+const impDist = mod._gh_test(1, 2);
+let impAttacks = 0, frozenOk = true, sawMissile = false;
+for (let i = 0; i < 10 && impDist; i++) {
+  mod._gh_test(3, 0);
+  await waitTurn();
+  impAttacks = ms().attacks;
+  if (mod._gh_state(27) > 0) {
+    sawMissile = true;
+    const c0 = mod._gh_state(28), lt = st().leveltime;
+    await sleep(400);
+    if (mod._gh_state(28) !== c0 || st().leveltime !== lt) frozenOk = false;
+  }
+}
+check(impDist >= 3 && impAttacks > 0, `imp spawned ${impDist} steps away and attacked (${impAttacks} attacks in 10 turns)`);
+console.log(`  imp fireball seen in flight between turns: ${sawMissile}`);
+check(frozenOk, 'fireballs in flight hold still between turns');
+mod._gh_test(2, 0);
+mod._gh_test(3, 0);
+await waitTurn();
+
 if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }
 let lit = 0; for (let i = 0; i < last.data.length; i += 4) if (last.data[i] | last.data[i + 1] | last.data[i + 2]) lit++;
 writeFileSync(absPng, png(last));

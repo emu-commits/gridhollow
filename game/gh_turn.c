@@ -17,8 +17,12 @@
 //   window. A step glides the player from cell centre to cell centre during
 //   that window with P_TryMove, so pickups and walk-over lines still work.
 // - Turning 90 degrees glides the camera but leaves the world paused.
+// - Monsters act only during these windows (game/gh_monster.c): each one moves
+//   a cell or attacks, and the turn runs on until their moves and attack
+//   animations finish, so every turn ends with the world at rest.
 
 #include "gh_turn.h"
+#include "gh_monster.h"
 
 #include "doomdef.h"
 #include "doomkeys.h"
@@ -69,6 +73,9 @@ static int s_rot_tic = 0;            // >0 while the camera glides through a tur
 static angle_t s_rot_from;
 static int s_rot_dir;
 
+static int s_extra;                  // tics a turn ran on, waiting for monsters
+#define GH_MAX_EXTRA_TICS 48
+
 static int s_turns = 0, s_bumps = 0; // counters for the smoke test
 
 static int ActionForKey(int key)
@@ -97,6 +104,9 @@ static player_t *Player(void)
 
 // Grid rules apply while the player is alive in a level they control.
 // Menus, the title loop, demos and the death screen stay real-time.
+static int GridActive(void);
+int GH_GridActive(void) { return GridActive(); }
+
 static int GridActive(void)
 {
     player_t *p = Player();
@@ -153,11 +163,14 @@ static fixed_t CellCentre(fixed_t v, fixed_t off)
 
 // Same tests as P_TryMove, without moving or picking anything up, along the
 // straight line from the player's position to (x1, y1).
+// Monsters also may not drop more than 24 units unless they float or may drop.
 static int PathClear(mobj_t *mo, fixed_t x1, fixed_t y1)
 {
     const int steps = 16;
     fixed_t x0 = mo->x, y0 = mo->y, z = mo->z;
     int oldflags = mo->flags;
+    int floats = (oldflags & MF_FLOAT) != 0;
+    int ledges = mo->player == NULL && !(oldflags & (MF_DROPOFF | MF_FLOAT));
     int ok = 1;
     int i;
 
@@ -173,12 +186,16 @@ static int PathClear(mobj_t *mo, fixed_t x1, fixed_t y1)
         }
         if (!P_CheckPosition(mo, x, y)
          || tmceilingz - tmfloorz < mo->height
-         || tmceilingz - z < mo->height
-         || tmfloorz - z > 24 * FRACUNIT)
+         || (!floats && tmceilingz - z < mo->height)
+         || (!floats && tmfloorz - z > 24 * FRACUNIT)
+         || (ledges && tmfloorz - tmdropoffz > 24 * FRACUNIT))
         {
             ok = 0;
         }
-        z = tmfloorz; // step up, or drop down a ledge
+        if (!floats)
+        {
+            z = tmfloorz; // step up, or drop down a ledge
+        }
     }
     mo->flags = oldflags;
     return ok;
@@ -224,6 +241,7 @@ static void SnapToGrid(mobj_t *mo)
     fixed_t cx, cy;
 
     ResetTurns();
+    GH_MonstersNewLevel();
     s_facing = (int)(((mo->angle + ANG45) >> 30) & 3);
     mo->angle = (angle_t)s_facing << 30;
     mo->momx = mo->momy = 0;
@@ -274,6 +292,14 @@ static void BeginTurn(int kind, int len)
     s_turn = kind;
     s_turn_tic = 0;
     s_turn_len = len;
+    s_extra = 0;
+    if (kind != TURN_STEP)
+    {
+        s_tox = s_mo->x;
+        s_toy = s_mo->y;
+    }
+    // Monsters get their energy and see where the player is heading.
+    GH_MonstersBeginTurn();
 }
 
 // Try to start the next action. Returns 1 if something started.
@@ -399,6 +425,11 @@ static void TurnStep(mobj_t *mo, player_t *p)
 
     if (s_turn_tic >= s_turn_len)
     {
+        // Run on until monsters finish their steps and attacks.
+        if (!GH_MonstersSettled() && ++s_extra <= GH_MAX_EXTRA_TICS)
+        {
+            return;
+        }
         s_turn = TURN_IDLE;
         s_turns++;
     }
@@ -467,6 +498,7 @@ int GH_TurnTic(void)
 
     if (s_turn != TURN_IDLE)
     {
+        GH_MonstersTic();
         TurnStep(mo, p);
         return 1;
     }
@@ -542,6 +574,54 @@ int GH_DebugState(int what)
         case 10: return Player()->pendingweapon != wp_nochange
                         ? Player()->pendingweapon : Player()->readyweapon;
         case 11: case 12: case 13: case 14: return Player()->ammo[what - 11];
-        default: return 0;
+        case 15: return Player()->health;
+        default: return GH_MonsterDebug(what);
     }
 }
+
+int GH_DebugOp(int op, int arg)
+{
+    if (op == 3) // heal the player
+    {
+        if (!GridActive())
+        {
+            return 0;
+        }
+        Player()->health = 100;
+        Player()->mo->health = 100;
+        return 1;
+    }
+    return GH_MonsterTestOp(op, arg);
+}
+
+// Helpers shared with game/gh_monster.c.
+int GH_CellOf(int v, int axis)
+{
+    fixed_t rel = v - (axis ? s_offy : s_offx);
+    fixed_t cell = GH_CELL << FRACBITS;
+    return rel >= 0 ? rel / cell : -((-rel + cell - 1) / cell);
+}
+
+int GH_CellCentreOf(int c, int axis)
+{
+    return (axis ? s_offy : s_offx) + c * (GH_CELL << FRACBITS) + (GH_CELL << FRACBITS) / 2;
+}
+
+void GH_PlayerDest(int *x, int *y)
+{
+    if (s_turn == TURN_STEP)
+    {
+        *x = s_tox;
+        *y = s_toy;
+    }
+    else
+    {
+        *x = Player()->mo->x;
+        *y = Player()->mo->y;
+    }
+}
+
+int GH_PathClear(mobj_t *mo, int x, int y) { return PathClear(mo, x, y); }
+int GH_GlideTo(mobj_t *mo, int x, int y) { return GlideTo(mo, x, y); }
+void GH_Place(mobj_t *mo, int x, int y) { Place(mo, x, y); }
+int GH_Ease(int t, int n) { return Ease(t, n); }

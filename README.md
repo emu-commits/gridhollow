@@ -21,8 +21,20 @@ strafe, wait, use, fire) runs the world for one turn of 8 tics (about 0.23 s)
 while the view glides to the next cell; then monsters, projectiles, doors and
 the level clock stop, and the page stops drawing until the next input. Turning
 90 degrees glides the view and costs no time. A blocked step costs no time
-either. Menus, the title screen and the death screen stay real-time. Monsters
-still use Doom's own AI during a turn; grid-based monster turns come next.
+either. Menus, the title screen and the death screen stay real-time.
+
+Monster turns (plan milestone 4, [game/gh_monster.c](game/gh_monster.c)): monsters
+only act while a player action plays out. Each turn an awake monster gains energy
+equal to its Doom speed and spends 8 per action, so most monsters act once a turn
+and faster ones (demons, bosses) now and then twice. An action is a bite or claw
+when the player is in the next cell over (four directions), a ranged attack when
+it can see the player (likelier up close), or one step along a shortest-path map
+to where the player will stand. One monster per cell. The turn runs on until
+every step and attack animation finishes (attack frames are shortened to keep it
+quick), then the world pauses again. Fireballs keep Doom's speed and only fly
+during turns, about a cell per turn, so they can be dodged. Monsters still wake
+the Doom way (sight or a gunshot) and act from the turn after; they can't open
+doors yet.
 
 ## Targets
 - **Minimum hardware reference:** M5Stack CardputerZero class (4x Cortex-A53 @ 1 GHz,
@@ -54,7 +66,7 @@ Each tap is one action; hold a button or key to repeat it.
 
 ## Layout
 - `engine/` portable doomgeneric core (kept close to upstream)
-- `game/` Gridhollow game code (turn engine and grid movement)
+- `game/` Gridhollow game code (turn engine, grid movement, monster turns)
 - `platform/web/` browser platform layer (canvas, keys, loop)
 - `web/` page shell, manifest, icon
 - `tools/` asset fetch scripts

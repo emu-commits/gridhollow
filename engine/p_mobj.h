@@ -36,6 +36,8 @@
 // Needs precompiled tables/data structures.
 #include "info.h"
 
+#include "gh_mobj.h" // Gridhollow: per-monster grid turn record
+
 
 
 
@@ -276,6 +278,9 @@ typedef struct mobj_s
 
     // Thing being chased/attacked for tracers.
     struct mobj_s*	tracer;	
+
+    // Gridhollow: grid turn state (zeroed with the rest at spawn).
+    gh_mobj_t		gh;
     
 } mobj_t;
 

@@ -19,6 +19,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h> // Gridhollow: memset
 
 #include "dstrings.h"
 #include "deh_main.h"
@@ -1652,6 +1653,7 @@ void P_UnArchiveThinkers (void)
 	    saveg_read_pad();
 	    mobj = Z_Malloc (sizeof(*mobj), PU_LEVEL, NULL);
             saveg_read_mobj_t(mobj);
+            memset(&mobj->gh, 0, sizeof(mobj->gh)); // Gridhollow: not saved
 
 	    mobj->target = NULL;
             mobj->tracer = NULL;

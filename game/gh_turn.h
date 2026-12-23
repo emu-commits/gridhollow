@@ -32,7 +32,19 @@ int GH_SelectWeapon(int wp);
 // so the platform can stop running tics and stop drawing.
 int GH_CanSleep(void);
 
-// Test/debug read-out (see tests/smoke.mjs).
+// Test/debug read-out and helpers (see tests/smoke.mjs).
 int GH_DebugState(int what);
+int GH_DebugOp(int op, int arg);
+
+// Shared with the monster code (game/gh_monster.c). Positions are fixed_t.
+struct mobj_s;
+int GH_GridActive(void);
+int GH_CellOf(int v, int axis);              // cell index of a map coordinate (axis 0 = x, 1 = y)
+int GH_CellCentreOf(int cell, int axis);     // map coordinate of a cell's centre
+void GH_PlayerDest(int *x, int *y);          // where the player will stand when this turn ends
+int GH_PathClear(struct mobj_s *mo, int x, int y);
+int GH_GlideTo(struct mobj_s *mo, int x, int y);
+void GH_Place(struct mobj_s *mo, int x, int y);
+int GH_Ease(int t, int n);
 
 #endif

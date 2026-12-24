@@ -34,7 +34,7 @@ level can also be played in turns, one grid step at a time.
   dodged.
 - **RPG rules** ([game/gh_rpg.c](game/gh_rpg.c)). Might, aim and toughness;
   attacks roll to hit and roll damage dice; kills give XP and every level raises
-  one stat. Healing, spheres and skulls go in a bag and take a turn to use. A
+  one trait by itself, in turn: aim, toughness, might. Healing, spheres and skulls go in a bag and take a turn to use. A
   second copy of a weapon upgrades the first.
 - **The Gatehouse**, a hand-made level of five rooms with a key, a locked door and
   the way down. Win and death screens end the run.
@@ -87,6 +87,8 @@ At full speed:
 - Tap the right stick to fire. Tap, then hold, to keep firing while turning.
 - Lift both thumbs to pause. Use, Weapon (next one with ammo) and Fire sit above the
   sticks; Bag, Map and Menu above those.
+- On the title and in menus the same sticks work: push up or down to move the choice,
+  tap the right one to choose, or just tap the row. Back is where Menu was.
 - Keyboard: the keys below, held down for as long as you want to keep moving.
 
 In turns:
@@ -95,9 +97,10 @@ Each tap is one action; hold a button or key to repeat it.
 - Drag the game view to look around, as if you had hold of the scene: pull right
   to look left, pull down to look up. It springs back when you let go. Looking
   moves only the camera: no step, no turn used, and your facing and aim stay as
-  they were. While a menu or the bag is open, tap the row you want.
+  they were.
 - Touch pad: ▲▼ step forward/back, ⇦⇨ step left/right, ↺↻ turn 90°, Wait,
-  Fire, Use, Weapons (opens the weapon picker), Bag, OK (Enter), Menu, Map.
+  Fire, Use, Weapons (opens the weapon picker), Bag, Menu, Map.
+  Menus use the sticks, as above.
   In landscape the pads sit beside the view, never over it.
 - Keyboard: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, F or Ctrl fire, Space
   use, Z or X wait, I or B bag, 1-7 or R (picker) weapons, M or Tab map, L

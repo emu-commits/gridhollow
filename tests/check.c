@@ -174,11 +174,24 @@ static void Rules(void)
 
     GH_GiveXp(GH_XpFor(1));
     PressN("z");
-    Check(gh_run.level == 2 && GH_UiScreen() == UI_STAT, "enough XP raises the level and opens the pick");
-    turns = gh_run.turns;
-    PressN("s");
+    Check(gh_run.level == 2 && GH_UiScreen() == UI_NONE && gh_run.aim == 4 && gh_run.tough == 3 && gh_run.might == 3
+          && GH_LevelUpLine() && !strcmp(GH_LevelUpLine(), "Aim 4"), "enough XP raises the level, and aim, with no screen to answer");
+    i = gh_run.maxhp;
+    GH_GiveXp(GH_XpFor(2));
+    Check(gh_run.level == 3 && gh_run.tough == 4 && gh_run.maxhp == i + 14, "the next level raises toughness");
+    GH_GiveXp(GH_XpFor(3) + GH_XpFor(4));
+    Check(gh_run.level == 5 && gh_run.might == 4 && gh_run.aim == 5 && gh_run.tough == 4, "then might, then aim again, two levels at once too");
+    PressN("zz");
+    Check(!GH_LevelUpLine(), "and the notice goes away");
+    // A run saved while the old level-up screen was waiting.
+    gh_run.points = 2;
+    GH_SaveNow();
+    GH_UiOpen(UI_TITLE);
+    gamestate = GS_DEMOSCREEN;
+    ghn_settle(100);
     ghn_press(13);
-    Check(gh_run.aim == 4 && gh_run.points == 0 && GH_UiScreen() == UI_NONE && gh_run.turns == turns, "picking the second row raises aim");
+    ghn_settle(300);
+    Check(gh_run.active && gh_run.points == 0 && gh_run.might == 5 && gh_run.aim == 6 && GH_UiScreen() == UI_NONE, "an old save with picks waiting gets them on loading");
 
     KillAll();
     hp = BP()->health = BP()->mo->health = 30;
@@ -248,6 +261,8 @@ static void Saves(void)
         before = GH_WorldHash();
         kept = GH_PlatRead(0, copy, sizeof(copy)); // playing on overwrites the slot
         PressN(moves);
+        // Walked out: the next key started another run, somewhere new.
+        if (gh_run.over || gh_run.seed != (unsigned)seed * 77) { tried--; continue; }
         after1 = GH_WorldHash();
         GH_PlatWrite(0, copy, kept);
         GH_SaveExists();

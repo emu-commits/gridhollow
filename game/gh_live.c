@@ -212,8 +212,7 @@ int GH_LiveCanSleep(void)
     if (automapactive)
         return 1;
     // Red and gold flashes fade out first.
-    return !GH_LiveRunning() && !s_ran && P()->damagecount <= 0 && P()->bonuscount <= 0
-        && !(gh_run.points > 0 && P()->health > 0);
+    return !GH_LiveRunning() && !s_ran && P()->damagecount <= 0 && P()->bonuscount <= 0;
 }
 
 static void Second(void)
@@ -245,11 +244,6 @@ int GH_LiveTic(void)
             p->damagecount = p->damagecount > 6 ? p->damagecount - 3 : 0;
         if (p->bonuscount > 0)
             p->bonuscount--;
-        if (gh_run.points > 0)
-        {
-            GH_UiOpen(UI_STAT); // a level gained waits for a pause
-            return 0;
-        }
         if (s_ran)
         {
             s_ran = 0;

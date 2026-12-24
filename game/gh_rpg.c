@@ -351,6 +351,49 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
     return damage;
 }
 
+// Every level raises one trait by itself, in turn: aim, toughness, might.
+static char s_up_line[24];
+static int s_up_turn = -100;
+
+static int Heal(int n);
+
+static void RaiseTrait(int level)
+{
+    int which = (level + 1) % 3, now;       // level 2 is the first gained
+    if (which == 0)
+        now = ++gh_run.aim;
+    else if (which == 1)
+    {
+        now = ++gh_run.tough;
+        gh_run.maxhp += 8;
+        if (Pl()->health > 0)
+            Heal(8);
+    }
+    else
+        now = ++gh_run.might;
+    snprintf(s_up_line, sizeof(s_up_line), "%s %d", which == 0 ? "Aim" : which == 1 ? "Toughness" : "Might", now);
+    s_up_turn = gh_run.turns;
+    GH_Log("Level %d. %s is up to %d.", level, which == 0 ? "Aim" : which == 1 ? "Toughness" : "Might", now);
+}
+
+// Runs saved when levels still asked may have picks waiting.
+void GH_SpendPoints(void)
+{
+    s_up_turn = -100;
+    while (gh_run.points > 0)
+    {
+        gh_run.points--;
+        RaiseTrait(gh_run.level - gh_run.points);
+    }
+}
+
+// What the last level raised, for a moment after it; NULL otherwise.
+const char *GH_LevelUpLine(void)
+{
+    int ago = gh_run.turns - s_up_turn;
+    return ago >= 0 && ago <= (GH_Live() ? 2 : 1) ? s_up_line : NULL;
+}
+
 void GH_GiveXp(int n)
 {
     gh_run.xp += n;
@@ -359,7 +402,6 @@ void GH_GiveXp(int n)
         player_t *p = Pl();
         gh_run.xp -= GH_XpFor(gh_run.level);
         gh_run.level++;
-        gh_run.points++;
         gh_run.maxhp += 6;
         if (p->health > 0) // a last blast can kill both sides; the dead don't heal
         {
@@ -369,7 +411,7 @@ void GH_GiveXp(int n)
             if (p->mo)
                 p->mo->health = p->health;
         }
-        GH_Log("You are now level %d.", gh_run.level);
+        RaiseTrait(gh_run.level);
         S_StartSound(NULL, sfx_getpow);
     }
 }
@@ -894,6 +936,7 @@ int GH_UseItem(int it)
 void GH_NewRun(int mode, unsigned int seed)
 {
     memset(&gh_run, 0, sizeof(gh_run));
+    s_up_turn = -100;
     gh_run.active = 1;
     gh_run.mode = mode;
     gh_run.depth = 1;
@@ -945,24 +988,6 @@ void GH_NextFloor(void)
     Heal(gh_run.maxhp / (GH_Live() ? 2 : 8));
     gamemap = gh_run.depth > 9 ? 9 : gh_run.depth;
     gameaction = ga_loadlevel;
-}
-
-void GH_AddStat(int which)
-{
-    if (gh_run.points <= 0)
-        return;
-    gh_run.points--;
-    if (which == 0)
-        gh_run.might++;
-    else if (which == 1)
-        gh_run.aim++;
-    else
-    {
-        gh_run.tough++;
-        gh_run.maxhp += 8;
-        Pl()->health += 8;
-        Pl()->mo->health = Pl()->health;
-    }
 }
 
 void GH_CheckExit(void)

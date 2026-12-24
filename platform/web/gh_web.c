@@ -219,11 +219,10 @@ void DG_DrawFrame(void)
     uint32_t pal[256];
     int i;
 
-    // Which controls the page should show: 0 the pad, 1 the sticks, 2 the
-    // sticks while one of the game's own screens is open.
+    // Which controls the page should show: 0 the pad, 1 the sticks; while one of
+    // the game's own screens is open 2 the sticks for menus, 3 the same with no way back.
     static int s_controls = -1;
-    const int controls = !GH_Live() || GH_UiScreen() == UI_TITLE || GH_UiScreen() == UI_MODE ? 0
-                       : GH_UiScreen() != UI_NONE ? 2 : 1;
+    const int controls = GH_UiScreen() != UI_NONE ? (GH_UiCanGoBack() ? 2 : 3) : GH_Live() ? 1 : 0;
     if (controls != s_controls)
     {
         s_controls = controls;

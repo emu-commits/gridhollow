@@ -355,6 +355,7 @@ void GH_SaveApply(void)
             for (i = 0; i < NUMCARDS; i++) p->cards[i] = 0;
             p->mo->health = p->health;
         }
+        GH_SpendPoints();
         GH_Log("The game changed since you saved. This floor starts over.");
         return;
     }
@@ -422,6 +423,7 @@ void GH_SaveApply(void)
     }
     GH_SeedRand(rng);
     prndindex = prnd;
+    GH_SpendPoints();
     GH_Resume(facing);
 }
 

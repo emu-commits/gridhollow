@@ -43,8 +43,8 @@
   .left { grid-area: 2 / 1; } .down { grid-area: 2 / 2; } .right { grid-area: 2 / 3; }
   .menu { grid-area: 3 / 1; } .wait { grid-area: 3 / 2; } .map { grid-area: 3 / 3; }
   .fire { grid-area: 1 / 1 / 3 / 3; } .use { grid-area: 3 / 1; } .arms { grid-area: 3 / 2; }
-  .bag { grid-area: 4 / 1; } .ok { grid-area: 4 / 2; }
-  .menu, .map, .wait, .arms, .ok, .use, .bag { font-size: 14px !important; }
+  .bag { grid-area: 4 / 1 / 5 / 3; }
+  .menu, .map, .wait, .arms, .use, .bag { font-size: 14px !important; }
   /* Full speed: twin sticks instead of the pads, laid out like theMagicalKarp's
      wasmdoom. Any touch on the left half works the left stick, any on the right
      half the right one, so nobody has to look down to find them. */
@@ -52,7 +52,7 @@
   #llive { grid-area: lpad; } #rlive { grid-area: rpad; }
   body.sticks .pad { display: none; }
   body.sticks .live { display: flex; }
-  body.sticks footer { display: none; }
+  footer { display: none; } body.top footer { display: block; }
   .bar, .acts { display: flex; gap: 10px; justify-content: center; flex: none; }
   .bar { justify-content: flex-start; } #rlive .bar { justify-content: flex-end; }
   .live button { font: inherit; font-size: 13px; color: #fff; padding: 0; touch-action: none;
@@ -69,7 +69,12 @@
   .stick i { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; border-radius: 50%;
     background: rgba(255, 255, 255, 0.5); }
   .stick.on { background: rgba(255, 255, 255, 0.2); } .stick.on i { background: rgba(255, 255, 255, 0.8); }
-  body.sticks.menu .live { opacity: 0.25; }
+  /* On the title and in menus: the same two sticks, a word on what they do, and
+     Back where Menu was. The hidden buttons keep their room, so nothing jumps. */
+  .acts span { display: none; align-self: center; text-align: center; font-size: 15px; color: #bbb; }
+  body.menu .acts button { display: none; } body.menu .acts span { display: block; }
+  .acts { min-height: 68px; }
+  body.menu #llive .bar, body.top #rlive .bar { visibility: hidden; }
   footer { font-size: 11px; color: #777; padding: 4px 8px 8px; text-align: center; }
   footer a { color: #999; }
   /* Landscape: pads beside the view, never on top of it. */
@@ -80,10 +85,10 @@
     .pad { align-self: end; gap: 6px; height: auto; max-height: none; }
     #lpad { grid-template-rows: repeat(3, var(--btn)); }
     #rpad { grid-template-rows: repeat(4, var(--btn)); }
-    footer { display: none; }
+    body.top footer { display: none; }
     :root { --stick: min(136px, 36dvh); }
     .live { gap: 8px; justify-content: space-between; }
-    .bar button { min-width: 50px; height: 34px; } .acts button { width: 60px; height: 60px; }
+    .bar button { min-width: 50px; height: 34px; } .acts button { width: 60px; height: 60px; } .acts { min-height: 60px; }
     .zone { flex: 0 0 auto; }
   }
   /* New version ready */
@@ -107,7 +112,7 @@
   #armclose { width: 100%; margin-top: 10px; text-align: center; min-height: 44px; }
 </style>
 </head>
-<body>
+<body class="sticks menu top">
 <div id="game">
   <div id="stage">
     <div id="view">
@@ -132,17 +137,16 @@
     <button class="use" data-key="162">Use</button>
     <button class="arms" id="armsbtn">Weapons</button>
     <button class="bag" data-key="105">Bag</button>
-    <button class="ok" data-key="13">OK</button>
   </div>
   <!-- Full speed (see makeSticks below) -->
   <div id="llive" class="live">
     <div class="bar"><button data-key="105">Bag</button><button data-key="9">Map</button></div>
-    <div class="acts"><button class="b-use" data-key="162" aria-label="Use or open">Use</button></div>
+    <div class="acts"><button class="b-use" data-key="162" aria-label="Use or open">Use</button><span>Up and down</span></div>
     <div class="zone"><div class="stick" id="lstick"><i></i></div></div>
   </div>
   <div id="rlive" class="live">
-    <div class="bar"><button data-key="27">Menu</button></div>
-    <div class="acts"><button class="b-gun" id="nextgun" aria-label="Next weapon">Weapon</button><button class="b-fire" data-key="163">Fire</button></div>
+    <div class="bar"><button data-key="27" id="menubtn">Menu</button></div>
+    <div class="acts"><button class="b-gun" id="nextgun" aria-label="Next weapon">Weapon</button><button class="b-fire" data-key="163">Fire</button><span>Tap to choose</span></div>
     <div class="zone"><div class="stick" id="rstick"><i></i></div></div>
   </div>
 </div>
@@ -154,10 +158,7 @@
     <button id="armclose">Close</button>
   </div>
 </div>
-<footer>Full speed: left stick moves, right stick turns, tap the right stick to fire, lift both thumbs to pause.<br>
-  In turns: drag the view to look around; it springs back and costs no turn.<br>
-  Keys: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, F or Ctrl fire, Space use, Z wait, I bag, 1-7 or R weapons, M or Tab map, L messages, Esc menu.<br>
-  Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
+<footer>Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
   <a href="https://freedoom.github.io/">Freedoom</a> assets (BSD). Not affiliated with id Software.
   Source: <a href="https://github.com/emu-commits/gridhollow">emu-commits/gridhollow</a></footer>
 <script>
@@ -300,18 +301,35 @@
   // The left stick moves, the right one turns; a tap on the right one fires, and
   // a tap followed by holding keeps firing. Both work from where the thumb lands.
   // The curves are wasmdoom's (https://github.com/theMagicalKarp/wasmdoom).
+  // In menus (opts.menu() true) either stick pushed up or down moves the choice,
+  // again and again while held, and a tap on the right one chooses.
   // tests/smoke.mjs runs this block against the real game.
   function makeSticks(area, opts) {
     var DEAD = 0.15;            // of a full push: ignored
     var TAP_MS = 220, TAP_PX = 12, AGAIN_MS = 300;
     var sides = { l: null, r: null }, lastTap = -1e9, firing = false;
+    var STEP = 0.35, FIRST_MS = 380, NEXT_MS = 140, going = 0, timer = 0;
     function axis(v) { return Math.max(-1, Math.min(1, v)); }
     function part(v, from, full) { // 0 up to from, 1 at full
       var a = Math.abs(v);
       return a < from ? 0 : (v < 0 ? -1 : 1) * Math.min(1, (a - from) / (full - from));
     }
+    function step() {
+      opts.step(going);
+      timer = setTimeout(step, NEXT_MS);
+    }
+    function pick(l, r) {
+      var y = Math.max(l ? l.y : 0, r ? r.y : 0), up = Math.min(l ? l.y : 0, r ? r.y : 0);
+      var way = y >= STEP ? 1 : up <= -STEP ? -1 : 0;
+      if (way === going) return;
+      going = way;
+      clearTimeout(timer);
+      if (way) { opts.step(way); timer = setTimeout(step, FIRST_MS); }
+    }
     function push() {
       var l = sides.l, r = sides.r;
+      pick(opts.menu() ? l : null, opts.menu() ? r : null);
+      if (opts.menu()) return;
       // Full running speed from half way out; sideways needs a clearer push.
       var fwd = l && Math.abs(l.y) >= DEAD ? axis(-l.y * 2) * 50 : 0;
       var side = l ? part(l.x, 0.2, 0.7) * 40 : 0;
@@ -326,19 +344,20 @@
       sides[k] = null;
       if (k === 'r') {
         if (firing) fire(false);
+        else if (tapped && s.far < TAP_PX && opts.menu()) opts.choose();
         else if (tapped && s.far < TAP_PX && opts.now() - s.at < TAP_MS) { lastTap = opts.now(); opts.tap(); }
       }
       push();
       show(k);
     }
     area.addEventListener('pointerdown', function (e) {
-      if (!opts.active() || e.button > 0 || (e.target && e.target.closest && e.target.closest('button'))) return;
+      if (!opts.active(e) || e.button > 0 || (e.target && e.target.closest && e.target.closest('button'))) return;
       var box = area.getBoundingClientRect(), k = e.clientX - box.left < box.width / 2 ? 'l' : 'r';
       e.preventDefault();
       if (sides[k]) return;
       sides[k] = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0, far: 0, at: opts.now() };
       try { area.setPointerCapture(e.pointerId); } catch (err) {}
-      if (k === 'r' && opts.now() - lastTap < AGAIN_MS) fire(true);
+      if (k === 'r' && !opts.menu() && opts.now() - lastTap < AGAIN_MS) fire(true);
       push();
       show(k);
     });
@@ -359,9 +378,16 @@
     return { release: function () { if (sides.l) end('l', false); if (sides.r) end('r', false); fire(false); } };
   }
   // ---- end of twin sticks ----
-  var controls = 0, stickEls = { l: document.getElementById('lstick'), r: document.getElementById('rstick') };
+  // Which controls show: 0 the pad, 1 the sticks, 2 the sticks in a menu, 3 the
+  // same with no way back (title, end of a run). See DG_DrawFrame in gh_web.c.
+  var controls = 3, menuSince = 0, stickEls = { l: document.getElementById('lstick'), r: document.getElementById('rstick') };
   var sticks = makeSticks(document.getElementById('game'), {
-    active: function () { return ready && controls === 1; },
+    // In menus the picture itself takes taps, on the row under the finger.
+    active: function (e) { return ready && (controls === 1 || (controls > 1 && !viewEl.contains(e.target))); },
+    menu: function () { return controls > 1; },
+    step: function (way) { press(way < 0 ? 0xad : 0xaf); },
+    // The run may have ended under a thumb that was still firing.
+    choose: function () { if (performance.now() - menuSince > 600) press(13); },
     now: function () { return performance.now(); },
     reach: function () { return stickEls.l.offsetWidth / 2 || 75; },
     stick: function (f, s, t, on) { if (ready) Module._gh_stick(f, s, t, on); },
@@ -373,11 +399,16 @@
       el.firstElementChild.style.transform = s ? 'translate(' + s.x * r + 'px,' + s.y * r + 'px)' : '';
     }
   });
+  function press(code) { send(1, code); send(0, code); }
   function setControls(mode) {
+    sticks.release();
+    if (controls === 1 && mode > 1) menuSince = performance.now();
     controls = mode;
+    document.querySelectorAll('.acts button.on').forEach(function (b) { b.classList.remove('on'); });
     document.body.classList.toggle('sticks', mode > 0);
-    document.body.classList.toggle('menu', mode === 2);
-    if (mode !== 1) sticks.release();
+    document.body.classList.toggle('menu', mode > 1);
+    document.body.classList.toggle('top', mode === 3);
+    document.getElementById('menubtn').textContent = mode === 2 ? 'Back' : 'Menu';
   }
   document.addEventListener('visibilitychange', function () { if (document.hidden) sticks.release(); });
   window.addEventListener('blur', function () { sticks.release(); });

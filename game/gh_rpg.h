@@ -33,7 +33,7 @@ typedef struct
     int active;              // a run is in progress
     int mode, depth;
     unsigned int seed;
-    int level, xp, points;   // points: stat picks waiting
+    int level, xp, points;   // points: unused, kept for old saves
     int might, aim, tough;
     int maxhp;
     int bag[NUM_IT];
@@ -84,7 +84,8 @@ void GH_NewRun(int mode, unsigned int seed);
 void GH_FloorStarted(void);             // the player stands on a new floor
 void GH_EndTurn(void);                  // a turn that took time is over
 void GH_CheckExit(void);                // go down if the player stands on the red pad
-void GH_AddStat(int which);             // 0 might, 1 aim, 2 toughness
+void GH_SpendPoints(void);              // after loading: picks an older save left waiting
+const char *GH_LevelUpLine(void);       // the trait just raised ("Aim 4"), or NULL
 int GH_UseItem(int it);                 // 1 if used (takes a turn)
 void GH_GiveXp(int n);
 void GH_NextFloor(void);

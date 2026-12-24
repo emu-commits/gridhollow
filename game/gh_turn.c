@@ -553,11 +553,6 @@ static void AfterTurn(player_t *p)
         return;
     }
     GH_MonstersWake();
-    if (gh_run.points > 0)
-    {
-        ResetTurns();
-        GH_UiOpen(UI_STAT);
-    }
     s_save_due = 1;
 }
 

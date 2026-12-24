@@ -231,14 +231,6 @@ int BotFloor(int max)
         player_t *p = BP();
         mobj_t *t;
         bot_actions++;
-        if (GH_UiScreen() == UI_STAT)
-        {
-            static const int pick[] = { 1, 2, 1, 2, 0 };
-            int n;
-            for (n = pick[gh_run.level % 5]; n > 0; n--) ghn_press('s');
-            ghn_press(13);
-            continue;
-        }
         if (GH_UiScreen() == UI_WON) return 1;
         if (GH_UiScreen() == UI_DEAD) return -1;
         if (gh_run.depth != depth) return 1;
@@ -320,17 +312,10 @@ int LiveFloor(int maxtics)
         fixed_t best = 1200 * FRACUNIT;
         int off = 0, turn, fwd = 0, side = 0, i;
 
-        if (GH_UiScreen() == UI_STAT)
-        {
-            for (i = gh_run.level % 3; i > 0; i--) ghn_press('s');
-            ghn_press(13);
-            continue;
-        }
         if (GH_UiScreen() == UI_WON) return 1;
         if (GH_UiScreen() == UI_DEAD) return -1;
         if (gh_run.depth != depth) return 1;
         if (p->health <= 0) { ghn_tic(); continue; }
-        if (gh_run.points > 0) { GH_LiveStick(0, 0, 0, 0); ghn_settle(200); continue; }
         for (th = thinkercap.next; th != &thinkercap; th = th->next)
         {
             mobj_t *mo = (mobj_t *)th;

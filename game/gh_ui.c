@@ -261,6 +261,13 @@ static void DrawHud(void)
             Centre(y - 14, "Touch a stick to move. Lift to pause.", C_WHITE, 1);
     }
 
+    if (GH_LevelUpLine() && !automapactive)
+    {
+        snprintf(buf, sizeof(buf), "Level %d", gh_run.level);
+        Centre(16, buf, C_GOLD, 2);
+        Centre(36, GH_LevelUpLine(), C_WHITE, 1);
+    }
+
     for (i = 0; i < 3 && s_ui == UI_NONE; i++)
     {
         int turn = 0;
@@ -295,8 +302,8 @@ static row_t *Row(int id, const char *text, const char *note)
 enum
 {
     ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_REACH, ROW_HELP, ROW_SOUND,
-    ROW_BAG, ROW_LOG, ROW_QUIT, ROW_ABANDON, ROW_YES, ROW_TITLE, ROW_AGAIN, ROW_MIGHT,
-    ROW_AIM, ROW_TOUGH, ROW_GAMMA, ROW_PACE, ROW_ITEM = 100
+    ROW_BAG, ROW_LOG, ROW_QUIT, ROW_ABANDON, ROW_YES, ROW_TITLE, ROW_AGAIN,
+    ROW_GAMMA, ROW_PACE, ROW_ITEM = 100
 };
 
 static void BuildRows(void)
@@ -348,14 +355,6 @@ static void BuildRows(void)
                     Row(ROW_ITEM + i, buf, note);
                 }
             Row(ROW_BACK, "Close", !s_nrows ? "Your bag is empty." : GH_Live() ? "" : "Using an item takes one turn.");
-            break;
-        case UI_STAT:
-            snprintf(buf, sizeof(buf), "Might %d", gh_run.might);
-            Row(ROW_MIGHT, buf, GH_Live() ? "Fists and grinder hit harder." : "Fists and grinder hit more often and harder.");
-            snprintf(buf, sizeof(buf), "Aim %d", gh_run.aim);
-            Row(ROW_AIM, buf, GH_Live() ? "Guns hit harder, with more critical hits." : "Guns hit more often, with more critical hits.");
-            snprintf(buf, sizeof(buf), "Toughness %d", gh_run.tough);
-            Row(ROW_TOUGH, buf, GH_Live() ? "+8 health, and hits hurt a little less." : "+8 health, and monsters miss a little more.");
             break;
         case UI_CONFIRM:
             Row(ROW_BACK, "Keep playing", "");
@@ -582,12 +581,6 @@ void GH_Drawer(void)
             Centre(gh_small ? 28 : 33, buf, C_GREY, 1);
             DrawRows(60, 200, gh_small ? 40 : 46, GH_ScreenRows() - 14);
             break;
-        case UI_STAT:
-            Panel("Level up", C_GOLD);
-            snprintf(buf, sizeof(buf), "Level %d. Pick one to raise:", gh_run.level);
-            Centre(gh_small ? 36 : 44, buf, C_WHITE, 1);
-            DrawRows(90, 140, 66, GH_ScreenRows() - 24);
-            break;
         case UI_CONFIRM:
             Panel("Abandon this run?", C_RED);
             DrawRows(90, 140, 60, GH_ScreenRows() - 24);
@@ -614,9 +607,14 @@ static void ToTitle(void)
     GH_UiOpen(UI_TITLE);
 }
 
+int GH_UiCanGoBack(void)
+{
+    return s_ui != UI_NONE && s_ui != UI_TITLE && s_ui != UI_DEAD && s_ui != UI_WON;
+}
+
 static void Back(void)
 {
-    int to = s_ui == UI_PAUSE || s_ui == UI_STAT ? UI_NONE : s_back;
+    int to = s_ui == UI_PAUSE ? UI_NONE : s_back;
     if (gamestate == GS_DEMOSCREEN && to == UI_NONE)
         to = UI_TITLE;
     s_ui = to;
@@ -683,12 +681,6 @@ static void Choose(int id)
             s_ui = UI_NONE;
             GH_NewRun(gh_run.mode, GH_PlatSeed());
             break;
-        case ROW_MIGHT: case ROW_AIM: case ROW_TOUGH:
-            GH_AddStat(id - ROW_MIGHT);
-            if (gh_run.points <= 0)
-                s_ui = UI_NONE;
-            GH_SaveNow();
-            break;
         default:
             if (id >= ROW_ITEM && id < ROW_ITEM + NUM_IT)
             {
@@ -752,7 +744,7 @@ int GH_UiKey(int pressed, int key)
             Choose(s_rows[s_sel].id);
             break;
         case KEY_ESCAPE: case '`': case KEY_BACKSPACE:
-            if (s_ui != UI_TITLE && s_ui != UI_STAT && s_ui != UI_DEAD && s_ui != UI_WON)
+            if (GH_UiCanGoBack())
                 Back();
             break;
         case 'i': case 'b':

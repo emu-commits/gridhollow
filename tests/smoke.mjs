@@ -312,9 +312,10 @@ slots[0] = null;
 let shownControls = -1;
 mod = await boot({ ghControls: (m) => { shownControls = m; } });
 await waitFor(() => ui() === UI.title && st().asleep, 8000);
-check(shownControls === 0, 'the title screen shows the pad');
+check(shownControls === 3, 'the title screen shows the sticks for menus, with no way back');
 mod._gh_tap(160, 88);
 await waitFor(() => ui() === UI.mode && st().asleep, 2000);
+check(shownControls === 2, 'the choice of level has a way back');
 shot('pace.png');
 mod._gh_tap(160, 76);
 check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(60) === 1 && shownControls === 1, 'a new run is at full speed and shows the sticks');
@@ -326,9 +327,11 @@ check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(60
     addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); }, setPointerCapture() {},
     getBoundingClientRect: () => ({ left: 0, width: 390 }),
   };
-  let held = 0;
+  let held = 0, chosen = 0;
+  const steps = [], press = (k) => { mod._gh_key(1, k); mod._gh_key(0, k); };
   new Function(src + '; return makeSticks;')()(area, {
-    active: () => shownControls === 1, now: () => performance.now(), reach: () => 75,
+    active: () => shownControls > 0, menu: () => shownControls > 1,
+    step: (way) => { steps.push(way); press(way < 0 ? 0xad : 0xaf); }, choose: () => { chosen++; press(13); }, now: () => performance.now(), reach: () => 75,
     stick: (f, s, t, o) => mod._gh_stick(f, s, t, o), tap: () => mod._gh_shoot(),
     fire: (o) => { held += o ? 1 : 0; mod._gh_key(o ? 1 : 0, 0xa3); },
   });
@@ -371,10 +374,30 @@ check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(60
   await waitFor(() => st().asleep, 3000);
   await tap('i'.charCodeAt(0));
   await waitFor(() => ui() === UI.bag && st().asleep, 2000);
-  const s6 = st();
+  const s6 = st(), ammo6 = ammo();
   at('pointerdown', 90, 700, 7); at('pointermove', 90, 640, 7); await sleep(300); at('pointerup', 90, 640, 7);
-  check(shownControls === 2 && st().leveltime === s6.leveltime, 'with the bag open the sticks do nothing');
+  check(shownControls === 2 && st().leveltime === s6.leveltime && steps.length === 1 && steps[0] === -1, 'with the bag open the world stands still, and a push up is one step up');
   await tap(27); await sleep(300);
+  // The pause menu, on the sticks alone.
+  await tap(27);
+  await waitFor(() => ui() === UI.pause && st().asleep, 2000);
+  steps.length = 0;
+  at('pointerdown', 90, 700, 8); at('pointermove', 90, 750, 8); await sleep(120);
+  check(steps.length === 1 && steps[0] === 1, 'in a menu, the left stick down moves the choice down once');
+  await sleep(800);
+  at('pointerup', 90, 750, 8);
+  const n8 = steps.length;
+  check(n8 >= 4 && n8 <= 6, `held, it goes on (${n8})`);
+  await sleep(300);
+  check(steps.length === n8, 'and stops when let go');
+  at('pointerdown', 300, 700, 9); at('pointermove', 300, 640, 9); await sleep(100 + 380 + 140 * (n8 - 2));
+  at('pointerup', 300, 640, 9);
+  const left = steps.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < Math.abs(left); i++) press(left > 0 ? 0xad : 0xaf);
+  check(steps[n8] === -1 && chosen === 0, 'the right stick moves the choice too, and that is no tap');
+  await sleep(200);
+  at('pointerdown', 300, 700, 10); await sleep(60); at('pointerup', 300, 700, 10);
+  check(await waitFor(() => ui() === UI.none && st().asleep, 2000) && chosen === 1 && held === 1 && ammo() === ammo6, 'a tap on the right stick chooses: Resume, without a shot');
   // The run comes back where it was left.
   const w6 = mod._gh_state(54);
   mod = await boot();

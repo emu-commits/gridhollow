@@ -13,6 +13,7 @@ run commands on their own machine.
 - Open-air ground (`game/gh_outdoor.c`, `gh_map.outdoor`): read `docs/outdoors.md` first. Look at every view you change; `make check` groups `open` and `opensmall` catch holes, cut-off items and climbable rock.
 - Anything that affects play uses `GH_Rand` and ordinary turns, so a saved run replays the same (`make check` tests it). A change to `gh_run_t`, `gh_mobj_t` or the save order needs a new `SAVE_VERSION`.
 - Looking around (`game/gh_look.c`) moves only the camera. Nothing that affects play may read it, and it must not run a tic (`make check` group `look`). The drag itself is `makeLook` in `web/shell.html`, which `make test` runs against the game.
+- Two paces share every level: turns (`game/gh_turn.c`) and full speed (`game/gh_live.c`, `MODE_LIVE` in `gh_run.mode`; compare levels with `GH_MODE()`). At full speed nothing may move while `GH_LiveRunning()` is 0. The sticks are `makeSticks` in `web/shell.html`. `make check` groups `live` and `livewalk` cover it, and `build/native/play WAD 16|17|18 SEED RUNS` lets the test player run a level at full speed.
 - All text on screen is drawn by `game/gh_ui.c` inside the 320x200 (or 320x170) frame, so phone and small-screen builds share it.
 - Hardware floor: CardputerZero-class (4x Cortex-A53 @ 1 GHz, 512 MB RAM, 320x170 display, keyboard). Render at 320x200 or less; no threads, no GPU.
 - Hosting ceiling: GitHub Pages (static files only, no custom headers, so no SharedArrayBuffer/threads; files under 100 MB; site under 1 GB).

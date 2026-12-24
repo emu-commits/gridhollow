@@ -16,6 +16,7 @@
 #include "doomkeys.h"
 #include "doomgeneric.h"
 #include "gh_turn.h"
+#include "gh_live.h"
 #include "gh_look.h"
 #include "gh_save.h"
 #include "gh_ui.h"
@@ -97,6 +98,37 @@ int gh_look(int yaw, int rows)
         D_Display();
     }
     return GH_CanLook();
+}
+
+// The two sticks of a full-speed run (makeSticks in web/shell.html): forward,
+// right and left turn are positive, see gh_live.h for the ranges. The world runs
+// while touching is 1.
+EMSCRIPTEN_KEEPALIVE
+void gh_stick(int fwd, int side, int turn, int touching)
+{
+    GH_LiveStick(fwd, side, turn, touching);
+    if (touching)
+    {
+        gh_wake();
+    }
+}
+
+// A tap on the right stick: one shot.
+EMSCRIPTEN_KEEPALIVE
+void gh_shoot(void)
+{
+    GH_LiveTap();
+    gh_wake();
+}
+
+// On to the next weapon that has ammo.
+EMSCRIPTEN_KEEPALIVE
+void gh_next_weapon(void)
+{
+    if (GH_NextWeapon())
+    {
+        gh_wake();
+    }
 }
 
 // Test read-out of the turn engine (see game/gh_turn.c GH_DebugState).
@@ -186,6 +218,17 @@ void DG_DrawFrame(void)
     const unsigned char *src = I_VideoBuffer;
     uint32_t pal[256];
     int i;
+
+    // Which controls the page should show: 0 the pad, 1 the sticks, 2 the
+    // sticks while one of the game's own screens is open.
+    static int s_controls = -1;
+    const int controls = !GH_Live() || GH_UiScreen() == UI_TITLE || GH_UiScreen() == UI_MODE ? 0
+                       : GH_UiScreen() != UI_NONE ? 2 : 1;
+    if (controls != s_controls)
+    {
+        s_controls = controls;
+        EM_ASM({ if (Module.ghControls) Module.ghControls($0); }, controls);
+    }
 
     for (i = 0; i < 256; i++)
     {

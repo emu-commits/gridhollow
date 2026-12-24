@@ -5,6 +5,7 @@
 #include "gh_native.h"
 #include "gh_engine.h"
 #include "gh_level.h"
+#include "gh_live.h"
 #include "gh_monster.h"
 #include "gh_rpg.h"
 #include "gh_turn.h"
@@ -12,11 +13,13 @@
 #include "doomstat.h"
 #include "d_items.h"
 #include "r_state.h"
+#include "r_main.h"
 
 int bot_verbose, bot_actions;
 static const int bdx[4] = { 1, 0, -1, 0 }, bdy[4] = { 0, 1, 0, -1 };
 static short b_dist[GH_MAP_MAX][GH_MAP_MAX];
 static unsigned char b_skip[GH_MAP_MAX][GH_MAP_MAX];
+static short b_tries[GH_MAP_MAX][GH_MAP_MAX];
 
 static player_t *BP(void) { return &players[consoleplayer]; }
 static int BX(void) { return GH_CellOf(BP()->mo->x, 0); }
@@ -172,16 +175,59 @@ static int BLoot(mobj_t *mo)
     return 1;
 }
 
+// Where to go next: the nearest thing worth having, then what is left to hunt,
+// then the way out. 0 = found, 1 = look again, -2 = no way on.
+static int BGoal(int *gx, int *gy, int *retries)
+{
+    player_t *p = BP();
+    thinker_t *th;
+    int x, y, bx = -1, by = -1, bd = 9999;
+    BMap(0);
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        mobj_t *mo = (mobj_t *)th;
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || !BLoot(mo)) continue;
+        x = GH_CellOf(mo->x, 0); y = GH_CellOf(mo->y, 1);
+        if (b_dist[y][x] > 0 && b_dist[y][x] < bd && !b_skip[y][x] && gh_map.c[y][x].feat != FEAT_EXIT)
+        { bd = b_dist[y][x]; bx = x; by = y; }
+    }
+    if (bx < 0)
+    {
+        // Hunt what is left, if healthy, then leave.
+        for (th = thinkercap.next; th != &thinkercap; th = th->next)
+        {
+            mobj_t *mo = (mobj_t *)th;
+            if (th->function.acp1 != (actionf_p1)P_MobjThinker || !GH_MonsterInfo(mo->type) || mo->health <= 0) continue;
+            x = GH_CellOf(mo->x, 0); y = GH_CellOf(mo->y, 1);
+            if (b_dist[y][x] > 0 && b_dist[y][x] < bd && p->health * 10 > gh_run.maxhp * 6)
+            { bd = b_dist[y][x]; bx = x; by = y; }
+        }
+    }
+    if (bx < 0)
+    {
+        if (b_dist[gh_map.exity][gh_map.exitx] < 0) BMap(1);
+        if (b_dist[gh_map.exity][gh_map.exitx] < 0)
+        {
+            // Something left behind earlier (a key with a monster on it, say)?
+            if ((*retries)++ < 5) { memset(b_skip, 0, sizeof(b_skip)); memset(b_tries, 0, sizeof(b_tries)); return 1; }
+            if (bot_verbose) printf("no way to the exit from %d,%d\n", BX(), BY());
+            return -2;
+        }
+        bx = gh_map.exitx; by = gh_map.exity;
+    }
+    *gx = bx; *gy = by;
+    return 0;
+}
+
 int BotFloor(int max)
 {
     int depth = gh_run.depth, stuck = 0, retries = 0, lastturn = -1;
     memset(b_skip, 0, sizeof(b_skip));
     while (max-- > 0)
     {
-        int dir = 0, dist = 0, r, x, y, bx = -1, by = -1, bd = 9999, wait = 0;
+        int dir = 0, dist = 0, r, x, y, bx = -1, by = -1, wait = 0;
         player_t *p = BP();
         mobj_t *t;
-        thinker_t *th;
         bot_actions++;
         if (GH_UiScreen() == UI_STAT)
         {
@@ -228,43 +274,12 @@ int BotFloor(int max)
                 continue;
             }
         }
-        BMap(0);
-        // Nearest thing worth having.
-        for (th = thinkercap.next; th != &thinkercap; th = th->next)
-        {
-            mobj_t *mo = (mobj_t *)th;
-            if (th->function.acp1 != (actionf_p1)P_MobjThinker || !BLoot(mo)) continue;
-            x = GH_CellOf(mo->x, 0); y = GH_CellOf(mo->y, 1);
-            if (b_dist[y][x] > 0 && b_dist[y][x] < bd && !b_skip[y][x] && gh_map.c[y][x].feat != FEAT_EXIT)
-            { bd = b_dist[y][x]; bx = x; by = y; }
-        }
-        if (bx < 0)
-        {
-            // Hunt what is left, if healthy, then leave.
-            for (th = thinkercap.next; th != &thinkercap; th = th->next)
-            {
-                mobj_t *mo = (mobj_t *)th;
-                if (th->function.acp1 != (actionf_p1)P_MobjThinker || !GH_MonsterInfo(mo->type) || mo->health <= 0) continue;
-                x = GH_CellOf(mo->x, 0); y = GH_CellOf(mo->y, 1);
-                if (b_dist[y][x] > 0 && b_dist[y][x] < bd && p->health * 10 > gh_run.maxhp * 6)
-                { bd = b_dist[y][x]; bx = x; by = y; }
-            }
-        }
-        if (bx < 0)
-        {
-            if (b_dist[gh_map.exity][gh_map.exitx] < 0) BMap(1);
-            if (b_dist[gh_map.exity][gh_map.exitx] < 0)
-            {
-                // Something left behind earlier (a key with a monster on it, say)?
-                if (retries++ < 5) { memset(b_skip, 0, sizeof(b_skip)); continue; }
-                if (bot_verbose) printf("no way to the exit from %d,%d\n", BX(), BY());
-                return -2;
-            }
-            bx = gh_map.exitx; by = gh_map.exity;
-        }
+        r = BGoal(&bx, &by, &retries);
+        if (r == 1) continue;
+        if (r < 0) return r;
         x = BX(); y = BY();
         r = BStep(bx, by);
-        if (bot_verbose && stuck > 57) printf("  going to %d,%d dist %d from %d,%d -> %d\n", bx, by, bd, x, y, r);
+        if (bot_verbose && stuck > 57) printf("  going to %d,%d from %d,%d -> %d\n", bx, by, x, y, r);
         if (r == -3) return r;
         (void)wait;
         if (BX() == bx && BY() == by) b_skip[by][bx] = 1; // took it, or can't
@@ -272,6 +287,119 @@ int BotFloor(int max)
         {
             if (bot_verbose) printf("blocked at %d,%d going to %d,%d\n", x, y, bx, by);
             b_skip[by][bx] = 1;
+        }
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// The same player at full speed, on the sticks. Aims no better than a thumb:
+// it looks every few tics, turns no faster than a stick, and shoots when the
+// target is roughly ahead.
+
+static int BTurnTo(fixed_t x, fixed_t y, int *off)
+{
+    int d = (int)(R_PointToAngle2(BP()->mo->x, BP()->mo->y, x, y) - BP()->mo->angle) >> 16;
+    *off = d < 0 ? -d : d;
+    d /= 3;
+    return d > 1200 ? 1200 : d < -1200 ? -1200 : d;
+}
+
+int LiveFloor(int maxtics)
+{
+    int depth = gh_run.depth, retries = 0, tics, lastx = 0, lasty = 0, still = 0, dodge = 1;
+    memset(b_tries, 0, sizeof(b_tries));
+    memset(b_skip, 0, sizeof(b_skip));
+    for (tics = 0; tics < maxtics; tics += 4)
+    {
+        player_t *p = BP();
+        thinker_t *th;
+        mobj_t *t = NULL;
+        fixed_t best = 1200 * FRACUNIT;
+        int off = 0, turn, fwd = 0, side = 0, i;
+
+        if (GH_UiScreen() == UI_STAT)
+        {
+            for (i = gh_run.level % 3; i > 0; i--) ghn_press('s');
+            ghn_press(13);
+            continue;
+        }
+        if (GH_UiScreen() == UI_WON) return 1;
+        if (GH_UiScreen() == UI_DEAD) return -1;
+        if (gh_run.depth != depth) return 1;
+        if (p->health <= 0) { ghn_tic(); continue; }
+        if (gh_run.points > 0) { GH_LiveStick(0, 0, 0, 0); ghn_settle(200); continue; }
+        for (th = thinkercap.next; th != &thinkercap; th = th->next)
+        {
+            mobj_t *mo = (mobj_t *)th;
+            fixed_t d;
+            if (th->function.acp1 != (actionf_p1)P_MobjThinker || !GH_MonsterInfo(mo->type) || mo->health <= 0) continue;
+            d = P_AproxDistance(mo->x - p->mo->x, mo->y - p->mo->y);
+            if (d < best && P_CheckSight(p->mo, mo)) { best = d; t = mo; }
+        }
+        if (t && best > 200 * FRACUNIT && p->ammo[0] + p->ammo[1] + p->ammo[2] + p->ammo[3] == 0)
+            t = NULL;           // nothing to shoot with: walk on
+        if (t)
+        {
+            BWeapon(best >> 22);
+            if (weaponinfo[p->readyweapon].ammo == am_noammo && best > 64 * FRACUNIT) fwd = 50;
+            else if (best < 160 * FRACUNIT && weaponinfo[p->readyweapon].ammo != am_noammo) fwd = -40;
+            turn = BTurnTo(t->x, t->y, &off);
+            if (tics % 96 == 0) dodge = -dodge;
+            side = 30 * dodge;
+            if (off < 1500) GH_LiveTap();
+            if (bot_verbose > 1 && tics > maxtics - 40) printf("  at %d,%d z %d: %s hp %d at %d,%d z %d, %d away, off %d, wp %d, ammo %d %d\n", BX(), BY(), p->mo->z >> FRACBITS, GH_NameOf(t), t->health,
+                GH_CellOf(t->x, 0), GH_CellOf(t->y, 1), t->z >> FRACBITS, best >> FRACBITS, off, p->readyweapon, p->ammo[0], p->ammo[1]);
+        }
+        else
+        {
+            int gx = -1, gy = -1, r = BGoal(&gx, &gy, &retries), x, y, k = 0;
+            if (r == 1) continue;
+            if (r < 0) return r;
+            if (P_AproxDistance(p->mo->x - GH_CellCentreOf(gx, 0), p->mo->y - GH_CellCentreOf(gy, 1)) < 12 * FRACUNIT) b_skip[gy][gx] = 1;
+            // One it can't get to in half a minute is not worth it.
+            if (++b_tries[gy][gx] > 260) b_skip[gy][gx] = 1;
+            x = gx; y = gy;
+            while (b_dist[y][x] > 1 && k++ < 4096)
+                for (i = 0; i < 4; i++)
+                {
+                    int nx = x + bdx[i], ny = y + bdy[i];
+                    if (nx >= 0 && ny >= 0 && nx < gh_map.w && ny < gh_map.h && b_dist[ny][nx] == b_dist[y][x] - 1
+                     && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor <= 24)
+                    { x = nx; y = ny; break; }
+                }
+            if (bot_verbose > 1 && tics > maxtics - 400) printf("  %d,%d to %d,%d by %d,%d off\n", BX(), BY(), gx, gy, x, y);
+            turn = BTurnTo(GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1), &off);
+            if (off < 3000) fwd = 50; else if (off < 7000) fwd = 15;
+            if (GH_DoorClosed(x, y))
+            {
+                if (off < 3000) { ghn_key(1, ' '); ghn_key(0, ' '); }
+            }
+            if (P_AproxDistance(p->mo->x - lastx, p->mo->y - lasty) < 4 * FRACUNIT)
+            {
+                if (++still % 16 == 15) { side = 40; fwd = -30; }
+                if (still > 300) { if (bot_verbose && still % 200 == 0) printf("live: stuck at %d,%d (%d,%d) going to %d,%d by %d,%d off %d door %d angle %d\n", BX(), BY(), p->mo->x >> FRACBITS & 63, p->mo->y >> FRACBITS & 63, gx, gy, x, y, off, GH_DoorClosed(x, y), (int)(p->mo->angle >> 24)); b_skip[gy][gx] = 1; }
+                if (still > 900)
+                {
+                    if (bot_verbose)
+                        for (y = BY() + 4; y >= BY() - 4; y--)
+                        {
+                            for (x = BX() - 6; x <= BX() + 6; x++)
+                                printf("%c", x == BX() && y == BY() ? '@' : x < 0 || y < 0 || x >= gh_map.w || y >= gh_map.h || gh_map.c[y][x].solid ? '#'
+                                    : BSolid(x, y) ? 'o' : gh_map.c[y][x].door ? '+' : gh_map.c[y][x].feat ? '~' : '.');
+                            printf("   %d\n", y);
+                        }
+                    return -2;
+                }
+            }
+            else { still = 0; lastx = p->mo->x; lasty = p->mo->y; }
+        }
+        for (i = 0; i < 4; i++)
+        {
+            GH_LiveStick(fwd, side, turn, 1);
+            ghn_tic();
+            // The turn was worked out for where it looked; don't overshoot.
+            if (off < 1200 * 3 * (i + 1)) turn = 0;
         }
     }
     return 0;

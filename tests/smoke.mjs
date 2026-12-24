@@ -81,7 +81,9 @@ shot('title.png');
 { const f = frames; await sleep(500); check(frames === f, 'nothing is drawn while the title waits'); }
 mod._gh_tap(160, 88);
 check(await waitFor(() => ui() === UI.mode && st().asleep, 2000), 'a tap on New run opens the choice');
-mod._gh_tap(160, 58);
+mod._gh_tap(160, 58);                 // the pace: from full speed to turns
+await sleep(100);
+mod._gh_tap(160, 76);
 check(await waitFor(() => st().active, 10000), 'a tap on a level starts the run');
 
 // Paused world: once the player is idle the loop stops, nothing moves or draws.
@@ -293,13 +295,94 @@ mod = await boot();
 check(await waitFor(() => ui() === UI.title && st().asleep, 8000), 'third start: title screen');
 mod._gh_tap(160, 88);
 await waitFor(() => ui() === UI.mode && st().asleep, 2000);
-mod._gh_tap(160, 95);
+mod._gh_tap(160, 58);
+await sleep(100);
+mod._gh_tap(160, 113);
 check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(52) === 5656, 'Ochre Reach starts');
 shot('open.png');
 const o0 = st();
 await tap('w'.charCodeAt(0));
 await waitFor(() => st().turns > o0.turns && st().asleep, 3000);
 check(st().y - o0.y === 64, 'a step north works out in the open');
+last = indoor;
+
+// Full speed, with the page's own twin sticks: the world runs while a thumb is
+// down, a tap on the right stick fires, and lifting stops everything.
+slots[0] = null;
+let shownControls = -1;
+mod = await boot({ ghControls: (m) => { shownControls = m; } });
+await waitFor(() => ui() === UI.title && st().asleep, 8000);
+check(shownControls === 0, 'the title screen shows the pad');
+mod._gh_tap(160, 88);
+await waitFor(() => ui() === UI.mode && st().asleep, 2000);
+shot('pace.png');
+mod._gh_tap(160, 76);
+check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(60) === 1 && shownControls === 1, 'a new run is at full speed and shows the sticks');
+{
+  const html = readFileSync(new URL('../web/shell.html', import.meta.url), 'utf8');
+  const src = html.slice(html.indexOf('function makeSticks('), html.indexOf('// ---- end of twin sticks'));
+  const on = {}, at = (type, x, y, id) => (on[type] || []).forEach((f) => f({ pointerId: id, clientX: x, clientY: y, button: 0, target: null, preventDefault() {} }));
+  const area = {
+    addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); }, setPointerCapture() {},
+    getBoundingClientRect: () => ({ left: 0, width: 390 }),
+  };
+  let held = 0;
+  new Function(src + '; return makeSticks;')()(area, {
+    active: () => shownControls === 1, now: () => performance.now(), reach: () => 75,
+    stick: (f, s, t, o) => mod._gh_stick(f, s, t, o), tap: () => mod._gh_shoot(),
+    fire: (o) => { held += o ? 1 : 0; mod._gh_key(o ? 1 : 0, 0xa3); },
+  });
+  const ammo = () => mod._gh_state(11), angle = () => mod._gh_state(62) & 0xffff;
+  const s0 = st(), f0 = frames;
+  await sleep(500);
+  check(st().leveltime === s0.leveltime && frames === f0, 'nothing moves or is drawn before the first touch');
+  // Left thumb up the stick, right thumb to the left.
+  at('pointerdown', 90, 700, 1); at('pointermove', 90, 640, 1);
+  await sleep(400);
+  const s1 = st(), a1 = angle();
+  check(s1.leveltime > s0.leveltime + 8 && (s1.x !== s0.x || s1.y !== s0.y) && a1 === 0x4000 * s0.facing, `left stick runs ahead (${s1.x - s0.x}, ${s1.y - s0.y})`);
+  at('pointerdown', 300, 700, 2); at('pointermove', 250, 700, 2);
+  await sleep(300);
+  check(((angle() - a1) & 0xffff) > 2000 && ((angle() - a1) & 0xffff) < 0x8000, 'both at once: the right stick turns left while running');
+  at('pointerup', 90, 640, 1);
+  const s2 = st();
+  await sleep(200);
+  check(st().leveltime > s2.leveltime, 'one thumb still down keeps the world going');
+  const n0 = ammo();
+  at('pointerup', 250, 700, 2);
+  check(await waitFor(() => st().asleep, 1500), 'both up: all stops');
+  const s3 = st(), f3 = frames;
+  await sleep(400);
+  check(st().leveltime === s3.leveltime && frames === f3 && ammo() === n0, 'and stays stopped; the long turn was no tap');
+  shot('live.png');
+  // A tap, from a standstill.
+  at('pointerdown', 300, 700, 3); await sleep(60); at('pointerup', 302, 701, 3);
+  await sleep(50); await waitFor(() => st().asleep, 3000);
+  check(ammo() === n0 - 1 && held === 0, `a tap on the right stick fires one shot (${n0} -> ${ammo()})`);
+  await sleep(400);
+  at('pointerdown', 90, 700, 4); await sleep(60); at('pointerup', 90, 700, 4); await sleep(500);
+  check(ammo() === n0 - 1, 'a tap on the left stick does not');
+  // Tap, then hold: keeps firing, and steers meanwhile.
+  at('pointerdown', 300, 700, 5); await sleep(60); at('pointerup', 300, 700, 5); await sleep(80);
+  at('pointerdown', 300, 700, 6); at('pointermove', 340, 700, 6);
+  const a5 = angle(); await sleep(1500);
+  check(held === 1 && ammo() <= n0 - 4 && angle() !== a5, `tap and hold keeps firing while turning (${n0 - 1 - ammo()} shots)`);
+  at('pointerup', 340, 700, 6);
+  await waitFor(() => st().asleep, 3000);
+  await tap('i'.charCodeAt(0));
+  await waitFor(() => ui() === UI.bag && st().asleep, 2000);
+  const s6 = st();
+  at('pointerdown', 90, 700, 7); at('pointermove', 90, 640, 7); await sleep(300); at('pointerup', 90, 640, 7);
+  check(shownControls === 2 && st().leveltime === s6.leveltime, 'with the bag open the sticks do nothing');
+  await tap(27); await sleep(300);
+  // The run comes back where it was left.
+  const w6 = mod._gh_state(54);
+  mod = await boot();
+  await waitFor(() => ui() === UI.title && st().asleep, 8000);
+  await tap(13);
+  await waitFor(() => st().active && st().asleep, 8000);
+  check(mod._gh_state(60) === 1 && mod._gh_state(54) === w6, 'Continue brings the full-speed run back exactly');
+}
 last = indoor;
 
 if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }

@@ -35,6 +35,7 @@
 
 // State.
 #include "doomstat.h"
+#include "gh_live.h" // Gridhollow
 #include "r_state.h"
 // Data.
 #include "sounds.h"
@@ -508,6 +509,10 @@ P_TryMove
 	if ( !(thing->flags&(MF_DROPOFF|MF_FLOAT))
 	     && tmfloorz - tmdropoffz > 24*FRACUNIT )
 	    return false;	// don't stand over a dropoff
+
+	// Gridhollow: rocks are not for climbing when moving freely
+	if (GH_LiveNoFooting (thing, x, y, tmfloorz))
+	    return false;
     }
     
     // the move is ok,

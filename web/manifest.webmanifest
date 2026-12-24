@@ -6,7 +6,7 @@
   "orientation": "any",
   "background_color": "#000000",
   "theme_color": "#000000",
-  "description": "A turn-based roguelike RPG built on the Doom engine. One step at a time.",
+  "description": "A roguelike RPG built on the Doom engine. Lift your thumbs and the world waits.",
   "scope": "./",
   "categories": ["games"],
   "icons": [

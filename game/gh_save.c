@@ -228,7 +228,7 @@ static void WriteAll(void)
     h.runsize = sizeof(gh_run_t);
     h.hash = GH_LumpsHash();
     snprintf(h.summary, sizeof(h.summary), "%sfloor %d, level %d",
-             gh_run.mode == MODE_GATEHOUSE ? "Gatehouse, " : gh_run.mode == MODE_REACH ? "Ochre Reach, " : "Descent, ", gh_run.depth, gh_run.level);
+             GH_MODE() == MODE_GATEHOUSE ? "Gatehouse, " : GH_MODE() == MODE_REACH ? "Ochre Reach, " : "Descent, ", gh_run.depth, gh_run.level);
     s_loading = 0;
     s_bad = 0;
     s_pos = 0;

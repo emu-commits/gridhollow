@@ -28,6 +28,7 @@
 
 #include "gh_turn.h"
 #include "gh_level.h"
+#include "gh_live.h"
 #include "gh_look.h"
 #include "gh_monster.h"
 #include "gh_rpg.h"
@@ -143,6 +144,7 @@ static void ResetTurns(void)
     s_pending = ACT_NONE;
     s_turn = TURN_IDLE;
     s_rot_tic = 0;
+    GH_LiveReset();
 }
 
 // Other names for the same keys, so every action has one within reach on a
@@ -166,6 +168,8 @@ int GH_FilterKey(int pressed, int *keyp)
     int key = *keyp, act;
 
     if (GH_UiKey(pressed, key))
+        return 1;
+    if (GH_Live() && GH_LiveKey(pressed, key))
         return 1;
     key = Alias(key);
     *keyp = key;
@@ -350,6 +354,8 @@ static void HurryDoors(void)
         if (th->function.acp1 == (actionf_p1)T_VerticalDoor && ((vldoor_t *)th)->speed < 6 * FRACUNIT)
             ((vldoor_t *)th)->speed = 6 * FRACUNIT;
 }
+
+void GH_HurryDoors(void) { HurryDoors(); }
 
 static int PlayerShotFlying(void)
 {
@@ -666,6 +672,18 @@ int GH_TurnTic(void)
         }
         s_save_due = 1;
     }
+    if (GH_Live())
+    {
+        s_facing = (int)(((mo->angle + ANG45) >> 30) & 3);
+        if (s_pending == ACT_ITEM && GH_UseItem(s_item))
+            GH_LiveRunFor(GH_STEP_TICS);
+        s_pending = ACT_NONE;
+        s_busy = s_turn_over = 0;
+        if (s_save_due)
+            GH_LiveUnsaved();
+        s_save_due = 0;
+        return GH_LiveTic();
+    }
     if (s_turn_over)
     {
         AfterTurn(p);
@@ -750,6 +768,8 @@ void GH_LevelComing(void) { s_mo = NULL; }
 
 int GH_BetweenTurns(void)
 {
+    if (GH_Live())
+        return GridActive() && s_mo == Player()->mo && GH_LiveAtRest();
     return GridActive() && s_mo == Player()->mo && s_turn == TURN_IDLE && !s_turn_over;
 }
 
@@ -761,7 +781,8 @@ void GH_Resume(int facing)
     s_mo = Player()->mo;
     ResetTurns();
     s_facing = facing & 3;
-    s_mo->angle = (angle_t)s_facing << 30;
+    if (!GH_Live())
+        s_mo->angle = (angle_t)s_facing << 30;
     GH_MonstersNewLevel();
 }
 
@@ -821,6 +842,8 @@ int GH_CanSleep(void)
         return 0;
     if (s_turn != TURN_IDLE || s_rot_tic != 0 || s_pending != ACT_NONE || s_turn_over || s_save_due || s_busy)
         return 0;
+    if (GH_Live())
+        return GH_LiveCanSleep();
     if (Player()->damagecount > 0 || Player()->bonuscount > 0)
         return 0;
     for (i = 0; i < NUM_ACTS; i++)
@@ -884,6 +907,7 @@ int GH_DebugState(int what)
         case 58: return GH_SaveExists();
         case 59: return (int)gh_run.seed;
         case 16: return mo ? (Player()->viewz - mo->z) >> FRACBITS : 0; // eye height
+        case 60: case 61: case 62: return GH_LiveDebug(what);
         default: return GH_MonsterDebug(what);
     }
 }

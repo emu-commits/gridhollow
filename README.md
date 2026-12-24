@@ -1,9 +1,10 @@
 # Gridhollow
 
-**Gridhollow** (code name) is an open-source, turn-based roguelike RPG built on
+**Gridhollow** (code name) is an open-source roguelike RPG built on
 the original Doom engine, by way of [doomgeneric](https://github.com/ozkl/doomgeneric).
-You move one grid step at a time, the world pauses between your moves, and the
-whole thing runs in a phone browser from GitHub Pages.
+You run and gun at Doom's own speed with two thumbs, the world freezes the moment
+you lift them, and the whole thing runs in a phone browser from GitHub Pages. Every
+level can also be played in turns, one grid step at a time.
 
 **Play the prototype:** https://emu-commits.github.io/gridhollow/
 
@@ -14,6 +15,12 @@ whole thing runs in a phone browser from GitHub Pages.
 ![Ochre Reach: the open ground, the outpost with its hauler and dish, the crater, a rover and a walking machine, the round hab and the pond](docs/screenshots/ochre-reach.png)
 
 ## The game so far
+- **Full speed** ([game/gh_live.c](game/gh_live.c)), the default for a new run.
+  Doom's own movement and monsters, on twin sticks. The world runs only while a
+  thumb is on a stick or a key is held; otherwise everything hangs where it is and
+  the page stops drawing. Shots bend a little toward a monster in sight, healing
+  items use themselves when health runs low, and monsters hit half as hard as in
+  turns, because they hit more often. **Pace** in the New run menu switches to:
 - **Turns on a grid** ([game/gh_turn.c](game/gh_turn.c)). You stand on the centre
   of a 64x64-unit cell (one floor flat), face one of four directions and move one
   cell per action. A step, shot, use, item or wait runs the world for one short
@@ -42,7 +49,8 @@ whole thing runs in a phone browser from GitHub Pages.
   a lookout, a canyon with a cave and a pond. Rovers, domes, rocks and dry plants
   stand about, and machines that walk on two legs. Find the blue key, open the outpost
   and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
-- **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn
+- **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn,
+  or at full speed whenever you lift your thumbs,
   in the browser, so closing the page loses nothing. Death deletes it.
 - **Installable and offline**: add the page to the home screen and it runs with no
   connection. The whole download is about 4 MB.
@@ -73,6 +81,16 @@ ARM machine and builds the small-screen program. See
 [CLAUDE.md](CLAUDE.md) for how a cloud session builds and checks changes.
 
 ## Controls
+At full speed:
+- Left stick runs and sidesteps, right stick turns. Any touch on that half of the
+  screen will do; the stick works from where the thumb lands.
+- Tap the right stick to fire. Tap, then hold, to keep firing while turning.
+- Lift both thumbs to pause. Use, Weapon (next one with ammo) and Fire sit above the
+  sticks; Bag, Map and Menu above those.
+- Keyboard: the keys below, held down for as long as you want to keep moving.
+
+In turns:
+
 Each tap is one action; hold a button or key to repeat it.
 - Drag the game view to look around, as if you had hold of the scene: pull right
   to look left, pull down to look up. It springs back when you let go. Looking

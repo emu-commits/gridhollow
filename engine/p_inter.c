@@ -40,6 +40,7 @@
 #include "p_inter.h"
 #include "gh_rpg.h"
 #include "gh_turn.h" // Gridhollow
+#include "gh_live.h" // Gridhollow
 
 
 #define BONUSADD	6
@@ -95,6 +96,9 @@ P_GiveAmmo
     }
     
 		
+    if (GH_Live()) // Gridhollow: full speed misses more, so there is more to find
+	num <<= 1;
+
     oldammo = player->ammo[ammo];
     player->ammo[ammo] += num;
 

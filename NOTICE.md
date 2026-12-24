@@ -11,6 +11,10 @@ Gridhollow is free software under the GNU General Public License, version 2
   Individual file headers keep their original copyright notices.
 - `platform/web/gh_web.c` is new code derived from doomgeneric's Emscripten port.
 
+- The twin sticks in `web/shell.html` follow the layout and response curves of
+  **wasmdoom** by theMagicalKarp (https://github.com/theMagicalKarp/wasmdoom, commit
+  `dd321b5`), GPL-2.0. The code is our own.
+
 ## Game data
 - `gridhollow.wad` holds graphics and sounds from **Freedoom: Phase 1** 0.13.0
   (https://freedoom.github.io/), BSD-3-Clause. Freedoom is downloaded at build

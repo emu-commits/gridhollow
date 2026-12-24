@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Gridhollow (prototype)</title>
 <style>
-  :root { color-scheme: dark; --btn: 46px; --side: 144px; --ar: 1.3333; }
+  :root { color-scheme: dark; --btn: 46px; --side: 144px; --stick: 150px; --ar: 1.3333; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #000; color: #ccc;
     font: 14px/1.3 system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
@@ -45,6 +45,31 @@
   .fire { grid-area: 1 / 1 / 3 / 3; } .use { grid-area: 3 / 1; } .arms { grid-area: 3 / 2; }
   .bag { grid-area: 4 / 1; } .ok { grid-area: 4 / 2; }
   .menu, .map, .wait, .arms, .ok, .use, .bag { font-size: 14px !important; }
+  /* Full speed: twin sticks instead of the pads, laid out like theMagicalKarp's
+     wasmdoom. Any touch on the left half works the left stick, any on the right
+     half the right one, so nobody has to look down to find them. */
+  .live { display: none; flex-direction: column; min-height: 0; gap: 10px; touch-action: none; }
+  #llive { grid-area: lpad; } #rlive { grid-area: rpad; }
+  body.sticks .pad { display: none; }
+  body.sticks .live { display: flex; }
+  body.sticks footer { display: none; }
+  .bar, .acts { display: flex; gap: 10px; justify-content: center; flex: none; }
+  .bar { justify-content: flex-start; } #rlive .bar { justify-content: flex-end; }
+  .live button { font: inherit; font-size: 13px; color: #fff; padding: 0; touch-action: none;
+    border: 2px solid rgba(255, 255, 255, 0.45); background: rgba(60, 60, 60, 0.55); }
+  .bar button { height: 38px; min-width: 56px; border-radius: 12px; }
+  .acts button { width: 68px; height: 68px; border-radius: 50%; }
+  .live button.b-use { background: rgba(60, 100, 200, 0.45); } .live button.b-use.on { background: rgba(80, 130, 240, 0.8); }
+  .live button.b-gun { background: rgba(150, 110, 30, 0.45); } .live button.b-gun.on { background: rgba(210, 160, 50, 0.8); }
+  .live button.b-fire { background: rgba(180, 30, 30, 0.45); } .live button.b-fire.on { background: rgba(220, 60, 60, 0.8); }
+  .live button.on { background: rgba(110, 110, 110, 0.8); }
+  .zone { flex: 0 1 200px; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .stick { position: relative; width: var(--stick); height: var(--stick); border-radius: 18px; flex: none;
+    background: rgba(255, 255, 255, 0.13); pointer-events: none; }
+  .stick i { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.5); }
+  .stick.on { background: rgba(255, 255, 255, 0.2); } .stick.on i { background: rgba(255, 255, 255, 0.8); }
+  body.sticks.menu .live { opacity: 0.25; }
   footer { font-size: 11px; color: #777; padding: 4px 8px 8px; text-align: center; }
   footer a { color: #999; }
   /* Landscape: pads beside the view, never on top of it. */
@@ -56,6 +81,10 @@
     #lpad { grid-template-rows: repeat(3, var(--btn)); }
     #rpad { grid-template-rows: repeat(4, var(--btn)); }
     footer { display: none; }
+    :root { --stick: min(136px, 36dvh); }
+    .live { gap: 8px; justify-content: space-between; }
+    .bar button { min-width: 50px; height: 34px; } .acts button { width: 60px; height: 60px; }
+    .zone { flex: 0 0 auto; }
   }
   /* New version ready */
   #update { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 6px);
@@ -105,6 +134,17 @@
     <button class="bag" data-key="105">Bag</button>
     <button class="ok" data-key="13">OK</button>
   </div>
+  <!-- Full speed (see makeSticks below) -->
+  <div id="llive" class="live">
+    <div class="bar"><button data-key="105">Bag</button><button data-key="9">Map</button></div>
+    <div class="acts"><button class="b-use" data-key="162" aria-label="Use or open">Use</button></div>
+    <div class="zone"><div class="stick" id="lstick"><i></i></div></div>
+  </div>
+  <div id="rlive" class="live">
+    <div class="bar"><button data-key="27">Menu</button></div>
+    <div class="acts"><button class="b-gun" id="nextgun" aria-label="Next weapon">Weapon</button><button class="b-fire" data-key="163">Fire</button></div>
+    <div class="zone"><div class="stick" id="rstick"><i></i></div></div>
+  </div>
 </div>
 <button id="update" hidden>New version ready. Tap to load it.</button>
 <div id="arms" hidden role="dialog" aria-modal="true" aria-labelledby="armstitle">
@@ -114,7 +154,8 @@
     <button id="armclose">Close</button>
   </div>
 </div>
-<footer>Drag the view to look around; it springs back when you let go and costs no turn.<br>
+<footer>Full speed: left stick moves, right stick turns, tap the right stick to fire, lift both thumbs to pause.<br>
+  In turns: drag the view to look around; it springs back and costs no turn.<br>
   Keys: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, F or Ctrl fire, Space use, Z wait, I bag, 1-7 or R weapons, M or Tab map, L messages, Esc menu.<br>
   Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
   <a href="https://freedoom.github.io/">Freedoom</a> assets (BSD). Not affiliated with id Software.
@@ -252,8 +293,98 @@
     return { release: release };
   }
   // ---- end of drag to look ----
-  var look = makeLook(viewEl, function (yaw, rows) { return ready && Module._gh_look(yaw, rows); }, tapScreen);
-  document.querySelectorAll('.pad button[data-key]').forEach(function (b) {
+  var look = makeLook(viewEl, function (yaw, rows) { return ready && Module._gh_look(yaw, rows); },
+    function (e) { return tapScreen(e) || controls > 0; });
+
+  // ---- Twin sticks for full-speed runs (see gh_stick in platform/web/gh_web.c) ----
+  // The left stick moves, the right one turns; a tap on the right one fires, and
+  // a tap followed by holding keeps firing. Both work from where the thumb lands.
+  // The curves are wasmdoom's (https://github.com/theMagicalKarp/wasmdoom).
+  // tests/smoke.mjs runs this block against the real game.
+  function makeSticks(area, opts) {
+    var DEAD = 0.15;            // of a full push: ignored
+    var TAP_MS = 220, TAP_PX = 12, AGAIN_MS = 300;
+    var sides = { l: null, r: null }, lastTap = -1e9, firing = false;
+    function axis(v) { return Math.max(-1, Math.min(1, v)); }
+    function part(v, from, full) { // 0 up to from, 1 at full
+      var a = Math.abs(v);
+      return a < from ? 0 : (v < 0 ? -1 : 1) * Math.min(1, (a - from) / (full - from));
+    }
+    function push() {
+      var l = sides.l, r = sides.r;
+      // Full running speed from half way out; sideways needs a clearer push.
+      var fwd = l && Math.abs(l.y) >= DEAD ? axis(-l.y * 2) * 50 : 0;
+      var side = l ? part(l.x, 0.2, 0.7) * 40 : 0;
+      var turn = r && Math.abs(r.x) >= DEAD ? -r.x * Math.abs(r.x) * 1600 : 0;
+      opts.stick(Math.round(fwd), Math.round(side), Math.round(turn), l || r ? 1 : 0);
+    }
+    function show(k) { if (opts.show) opts.show(k, sides[k]); }
+    function fire(on) { if (on !== firing) { firing = on; opts.fire(on); } }
+    function find(id) { return sides.l && sides.l.id === id ? 'l' : sides.r && sides.r.id === id ? 'r' : null; }
+    function end(k, tapped) {
+      var s = sides[k];
+      sides[k] = null;
+      if (k === 'r') {
+        if (firing) fire(false);
+        else if (tapped && s.far < TAP_PX && opts.now() - s.at < TAP_MS) { lastTap = opts.now(); opts.tap(); }
+      }
+      push();
+      show(k);
+    }
+    area.addEventListener('pointerdown', function (e) {
+      if (!opts.active() || e.button > 0 || (e.target && e.target.closest && e.target.closest('button'))) return;
+      var box = area.getBoundingClientRect(), k = e.clientX - box.left < box.width / 2 ? 'l' : 'r';
+      e.preventDefault();
+      if (sides[k]) return;
+      sides[k] = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0, far: 0, at: opts.now() };
+      try { area.setPointerCapture(e.pointerId); } catch (err) {}
+      if (k === 'r' && opts.now() - lastTap < AGAIN_MS) fire(true);
+      push();
+      show(k);
+    });
+    area.addEventListener('pointermove', function (e) {
+      var k = find(e.pointerId), s = k && sides[k];
+      if (!s) return;
+      var dx = e.clientX - s.x0, dy = e.clientY - s.y0, reach = opts.reach();
+      s.far = Math.max(s.far, Math.hypot(dx, dy));
+      s.x = axis(dx / reach);
+      s.y = axis(dy / reach);
+      push();
+      show(k);
+    });
+    area.addEventListener('pointerup', function (e) { var k = find(e.pointerId); if (k) end(k, true); });
+    ['pointercancel', 'lostpointercapture'].forEach(function (ev) {
+      area.addEventListener(ev, function (e) { var k = find(e.pointerId); if (k) end(k, false); });
+    });
+    return { release: function () { if (sides.l) end('l', false); if (sides.r) end('r', false); fire(false); } };
+  }
+  // ---- end of twin sticks ----
+  var controls = 0, stickEls = { l: document.getElementById('lstick'), r: document.getElementById('rstick') };
+  var sticks = makeSticks(document.getElementById('game'), {
+    active: function () { return ready && controls === 1; },
+    now: function () { return performance.now(); },
+    reach: function () { return stickEls.l.offsetWidth / 2 || 75; },
+    stick: function (f, s, t, on) { if (ready) Module._gh_stick(f, s, t, on); },
+    tap: function () { if (ready) Module._gh_shoot(); },
+    fire: function (on) { send(on, 0xa3); },
+    show: function (k, s) {
+      var el = stickEls[k], r = el.offsetWidth / 2;
+      el.classList.toggle('on', !!s);
+      el.firstElementChild.style.transform = s ? 'translate(' + s.x * r + 'px,' + s.y * r + 'px)' : '';
+    }
+  });
+  function setControls(mode) {
+    controls = mode;
+    document.body.classList.toggle('sticks', mode > 0);
+    document.body.classList.toggle('menu', mode === 2);
+    if (mode !== 1) sticks.release();
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) sticks.release(); });
+  window.addEventListener('blur', function () { sticks.release(); });
+  document.getElementById('nextgun').addEventListener('pointerdown', function (e) {
+    e.preventDefault(); if (ready && controls === 1) Module._gh_next_weapon();
+  });
+  document.querySelectorAll('.pad button[data-key], .live button[data-key]').forEach(function (b) {
     var code = parseInt(b.dataset.key, 10);
     function down(e) {
       e.preventDefault();
@@ -398,6 +529,7 @@
     ghAudio: ghAudio,
     ghStore: ghStore,
     ghSmall: small,
+    ghControls: setControls,
     ghSeed: parseInt(params.get('seed'), 10) || 0,
     preRun: [function () {
       Module.addRunDependency('saves');

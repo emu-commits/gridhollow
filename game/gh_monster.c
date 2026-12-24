@@ -34,6 +34,7 @@
 
 #include "gh_monster.h"
 #include "gh_turn.h"
+#include "gh_live.h"
 #include "gh_level.h"
 #include "gh_rpg.h"
 
@@ -625,7 +626,7 @@ void GH_MonstersWake(void)
         }
         if (sees || hears)
             mo->gh.lost = 0;
-        else if (mo->target == pmo && ++mo->gh.lost > GH_GIVE_UP && !mo->gh.moving && !mo->gh.attack_tic)
+        else if (mo->target == pmo && !GH_Live() && ++mo->gh.lost > GH_GIVE_UP && !mo->gh.moving && !mo->gh.attack_tic)
             Sleep(mo);
     }
     if (woke == 1)
@@ -641,16 +642,32 @@ void GH_MonstersWake(void)
 int GH_MonsterChase(mobj_t *actor)
 {
     // Doom's own chase code never runs; the grid brain does the walking.
-    return !demoplayback && actor->player == NULL;
+    // Except at full speed, where it does.
+    return !demoplayback && actor->player == NULL && !GH_Live();
 }
 
 int GH_MeleeRange(mobj_t *actor)
 {
-    if (!GH_GridActive() || actor->player != NULL)
+    if (!GH_GridActive() || actor->player != NULL || GH_Live())
         return -1;
     if (actor->target == NULL)
         return 0;
     return TargetDistance(actor) <= 1 && P_CheckSight(actor, actor->target);
+}
+
+void GH_MonstersLiveTic(int tic)
+{
+    thinker_t *th;
+    mobj_t *mo;
+    FOR_EACH_MONSTER(mo)
+        if (mo->gh.frozen > 0 && mo->health > 0)
+        {
+            mo->momx = mo->momy = 0;
+            if (mo->tics > 0)
+                mo->tics++;
+            if (tic == 0)
+                mo->gh.frozen--;        // a second is a turn
+        }
 }
 
 void GH_MonstersNewLevel(void)

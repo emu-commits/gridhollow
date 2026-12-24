@@ -6,6 +6,7 @@
 // Plays the current floor until it ends or max actions pass.
 // Returns 1 next floor or won, 0 out of actions, -1 died, -2 stuck, -3 never settled.
 int BotFloor(int max);
+int LiveFloor(int maxtics); // the same at full speed
 extern int bot_verbose;
 extern int bot_actions;
 #endif

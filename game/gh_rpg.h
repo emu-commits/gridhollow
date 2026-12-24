@@ -13,7 +13,9 @@
 struct mobj_s;
 struct player_s;
 
-enum { MODE_GATEHOUSE, MODE_DESCENT, MODE_REACH };   // saved: add new ones at the end
+enum { MODE_GATEHOUSE, MODE_DESCENT, MODE_REACH, MODE_BASE = 15, MODE_LIVE = 16 };   // saved: add new ones before MODE_BASE
+// MODE_LIVE is added to a level's own mode for a run at full speed (gh_live.c).
+#define GH_MODE() (gh_run.mode & MODE_BASE)
 #define GH_LAST_FLOOR 6      // floors in a Descent run; the last one has the boss
 
 // Things carried in the bag. Pickup sprites are Freedoom's.
@@ -80,6 +82,7 @@ void GH_InitRules(void);                // patch Doom's tables once at start-up
 void GH_NewRun(int mode, unsigned int seed);
 void GH_FloorStarted(void);             // the player stands on a new floor
 void GH_EndTurn(void);                  // a turn that took time is over
+void GH_CheckExit(void);                // go down if the player stands on the red pad
 void GH_AddStat(int which);             // 0 might, 1 aim, 2 toughness
 int GH_UseItem(int it);                 // 1 if used (takes a turn)
 void GH_GiveXp(int n);

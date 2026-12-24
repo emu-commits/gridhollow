@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include "bot.c.inc"
 #include "gh_gen.h"
+#include "gh_live.h"
 #include "gh_look.h"
 #include "gh_save.h"
 #include "i_video.h"
@@ -723,6 +724,186 @@ static void Look(void)
     Check(GH_CanLook(), "look: and again once it is closed");
 }
 
+// ---------------------------------------------------------------------------
+// Full speed
+
+static void Tics(int n) { while (n-- > 0) ghn_tic(); }
+
+static int Shootable(void)
+{
+    thinker_t *th;
+    int n = 0;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+        n += th->function.acp1 == (actionf_p1)P_MobjThinker && GH_MonsterInfo(((mobj_t *)th)->type) && ((mobj_t *)th)->health > 0;
+    return n;
+}
+
+static void Live(void)
+{
+    unsigned int h;
+    int t, x, y, a, n, mode, moved = 0;
+    fixed_t fx, fy;
+
+    Start(MODE_GATEHOUSE | MODE_LIVE, 7);
+    Check(GH_Live() && GH_CanSleep(), "live: the run starts standing still");
+    h = GH_WorldHash(); t = leveltime;
+    Tics(100);
+    Check(GH_WorldHash() == h && leveltime == t, "live: nothing moves until a thumb is down");
+
+    // Move, turn, lift.
+    KillAll();
+    fx = BP()->mo->x; fy = BP()->mo->y; t = leveltime;
+    GH_LiveStick(0, 0, 1600, 1); Tics(10);
+    a = GH_DebugState(62) & 0xffff;
+    GH_LiveStick(0, 0, 0, 0); Tics(1);
+    Check(a == 16000 && leveltime == t + 10, "live: a full right stick turns 88 degrees in 10 tics, then all stops (%d)", a);
+    for (n = 0; n < 4 && !moved; n++)
+    {
+        fx = BP()->mo->x; fy = BP()->mo->y;
+        GH_LiveStick(50, 0, 0, 1); Tics(12); GH_LiveStick(0, 0, 0, 0);
+        moved = P_AproxDistance(BP()->mo->x - fx, BP()->mo->y - fy) >> FRACBITS;
+        if (moved < 60) { moved = 0; GH_LiveStick(0, 0, 1600, 1); Tics(10); GH_LiveStick(0, 0, 0, 0); }
+    }
+    Check(moved >= 60, "live: running covers %d units in a third of a second", moved);
+    fx = BP()->mo->x; fy = BP()->mo->y;
+    Tics(50);
+    Check(BP()->mo->x == fx && BP()->mo->y == fy && GH_CanSleep(), "live: lifting stops the player on the spot");
+
+    // One tap, one shot, with nobody touching anything else.
+    n = BP()->ammo[am_clip];
+    GH_LiveTap(); Tics(80);
+    Check(BP()->ammo[am_clip] == n - 1 && GH_CanSleep(), "live: a tap fires once and the world stops again");
+    GH_LiveTap(); GH_LiveTap(); Tics(120);
+    Check(BP()->ammo[am_clip] == n - 3, "live: two quick taps fire twice");
+    ghn_key(1, 0xa3); Tics(100); ghn_key(0, 0xa3); Tics(60);
+    Check(BP()->ammo[am_clip] <= n - 7 && GH_CanSleep(), "live: holding fire keeps firing (%d shots)", n - 3 - BP()->ammo[am_clip]);
+    GH_DebugOp(20, wp_shotgun);
+    t = BP()->readyweapon;
+    GH_NextWeapon(); Tics(80);
+    Check(BP()->readyweapon != t && GH_CanSleep(), "live: the weapon button brings up the next one, and it finishes by itself");
+    ghn_press('i');
+    Check(GH_UiScreen() == UI_BAG && !GH_LiveRunning(), "live: the bag opens");
+    GH_LiveStick(50, 0, 0, 1); t = leveltime; Tics(20);
+    Check(leveltime == t, "live: and the world waits while it is open");
+    ghn_press(27);
+
+    // Saving in the middle of a fight, on every level.
+    for (mode = 0, n = 0; mode < 3; mode++)
+    {
+        unsigned int before, back, on, on2;
+        Start(mode | MODE_LIVE, 40 + mode);
+        gh_run.maxhp = 400; BP()->health = BP()->mo->health = 400;
+        GH_Noise(60);
+        for (t = 0; t < 12; t++)
+        {
+            GH_LiveStick(t % 3 ? 50 : -30, 0, t % 5 * 300 - 500, 1);
+            if (t % 4 == 0) GH_LiveTap();
+            Tics(20);
+        }
+        GH_LiveStick(0, 0, 0, 0);
+        ghn_settle(400);
+        GH_SaveNow();
+        before = GH_WorldHash();
+        x = BP()->mo->x; y = BP()->mo->y; a = BP()->mo->angle;
+        for (t = 0; t < 2; t++)
+        {
+            GH_UiOpen(UI_TITLE);
+            gamestate = GS_DEMOSCREEN;
+            ghn_settle(100);
+            ghn_press(13);
+            ghn_settle(100);
+            back = GH_WorldHash();
+            if (back == before && BP()->mo->x == x && BP()->mo->y == y && (int)BP()->mo->angle == a) n++;
+            else printf("mode %d: save differs\n", mode);
+        }
+        (void)on; (void)on2;
+    }
+    Check(n == 6, "live: a fight saved half way comes back exactly, on three levels");
+    x = Shootable();
+    Check(x >= 0, "live: %d creatures about", x);
+}
+
+// Where can free movement go that steps from cell to cell can't? Nowhere it
+// shouldn't: no wall, no rock top, and no spot without a way on.
+static void LiveWalk(void)
+{
+    enum { S = 16, N = GH_MAP_MAX * 4 };
+    static unsigned char seen[N][N];
+    static unsigned char out[N][N];     // ways on, a bit for each direction
+    static int qx[N * N], qy[N * N];
+    int mode;
+    for (mode = 0; mode < 3; mode++)
+    {
+        int h = 0, t = 0, d, crag = 0, solid = 0, cells = 0, x, y;
+        static unsigned char in[GH_MAP_MAX][GH_MAP_MAX];
+        mobj_t *mo;
+        Start(mode | MODE_LIVE, 9);
+        KillAll();
+        for (y = 0; y < gh_map.h; y++)
+            for (x = 0; x < gh_map.w; x++)
+                if (gh_map.c[y][x].door)        // every door open
+                {
+                    sector_t *s = R_PointInSubsector((x * 64 + 32) << FRACBITS, (y * 64 + 32) << FRACBITS)->sector;
+                    s->ceilingheight = s->floorheight + 96 * FRACUNIT;
+                }
+        mo = BP()->mo;
+        memset(out, 0, sizeof(out));
+        memset(seen, 0, sizeof(seen));
+        memset(in, 0, sizeof(in));
+        qx[t] = mo->x / (S * FRACUNIT); qy[t++] = mo->y / (S * FRACUNIT);
+        seen[qy[0]][qx[0]] = 1;
+        while (h < t)
+        {
+            int cx = qx[h], cy = qy[h++];
+            fixed_t z;
+            x = cx / 4; y = cy / 4;
+            if (!in[y][x])
+            {
+                in[y][x] = 1; cells++;
+                if (gh_map.c[y][x].solid) { solid++; if (solid < 4) printf("mode %d: in the wall at %d,%d\n", mode, x, y); }
+                if (gh_map.c[y][x].land == LAND_CRAG) { crag++; if (crag < 8) printf("mode %d: up on the rock at %d,%d floor %d\n", mode, x, y, gh_map.c[y][x].floor); }
+            }
+            GH_Place(mo, cx * S * FRACUNIT, cy * S * FRACUNIT);
+            P_CheckPosition(mo, mo->x, mo->y);
+            z = tmfloorz;
+            for (d = 0; d < 4; d++)
+            {
+                int nx = cx + bdx[d], ny = cy + bdy[d];
+                if (nx < 1 || ny < 1 || nx >= gh_map.w * 4 || ny >= gh_map.h * 4) continue;
+                GH_Place(mo, cx * S * FRACUNIT, cy * S * FRACUNIT);
+                mo->z = z;
+                mo->flags &= ~MF_PICKUP;
+                if (!P_TryMove(mo, nx * S * FRACUNIT, ny * S * FRACUNIT)) continue;
+                out[cy][cx] |= 1 << d;
+                if (seen[ny][nx]) continue;
+                seen[ny][nx] = 1;
+                qx[t] = nx; qy[t++] = ny;
+            }
+        }
+        Check(solid == 0 && crag == 0, "live: level %d has %d cells to run about in, none of them in a wall or up a rock (%d, %d)", mode, cells, solid, crag);
+        // Backward from the start: who can get back?
+        d = t;
+        memset(seen, 0, sizeof(seen));
+        h = 0; t = 1;       // qx[0], qy[0] is still the start
+        seen[qy[0]][qx[0]] = 1;
+        while (h < t)
+        {
+            int cx = qx[h], cy = qy[h++], k;
+            for (k = 0; k < 4; k++)
+            {
+                int nx = cx - bdx[k], ny = cy - bdy[k];
+                if (nx < 0 || ny < 0 || nx >= N || ny >= N || seen[ny][nx] || !(out[ny][nx] & 1 << k)) continue;
+                seen[ny][nx] = 1;
+                qx[t] = nx; qy[t++] = ny;
+            }
+        }
+        for (y = 0, x = 0; y < N; y++)
+            for (int i = 0; i < N; i++)
+                if (out[y][i] && !seen[y][i] && x++ < 8) printf("mode %d: no way back from %d,%d\n", mode, i / 4, y / 4);
+        Check(x == 0, "live: and nowhere to get stuck (%d of %d spots)", x, d);
+    }
+}
+
 int main(int argc, char **argv)
 {
     const char *g = argc > 2 ? argv[2] : "";
@@ -733,6 +914,8 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "rules")) Rules();
     if (!*g || !strcmp(g, "save")) Saves();
     if (!*g || !strcmp(g, "look")) Look();
+    if (!*g || !strcmp(g, "live")) Live();
+    if (!*g || !strcmp(g, "livewalk")) LiveWalk();
     if (!*g || !strcmp(g, "monsters")) Monsters();
     if (!*g || !strcmp(g, "levels") || !strcmp(g, "small")) Levels();
     if (!*g || !strcmp(g, "floors")) { Floors(); Descent(); }

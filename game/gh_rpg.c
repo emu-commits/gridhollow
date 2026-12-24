@@ -22,6 +22,7 @@
 
 #include "gh_rpg.h"
 #include "gh_level.h"
+#include "gh_live.h"
 #include "gh_monster.h"
 #include "gh_turn.h"
 
@@ -251,17 +252,22 @@ static int MonsterHits(mobj_t *mo, int bonus)
 // Deeper floors hit harder.
 static int DepthDamage(int d)
 {
-    int extra = gh_run.mode == MODE_DESCENT ? gh_run.depth - 1 : 0;
-    return d + d * extra * 20 / 100;
+    int extra = GH_MODE() == MODE_DESCENT ? gh_run.depth - 1 : 0;
+    // Full speed lets monsters attack far more often than once a turn, and the
+    // deeper floors are harder enough for what lives there.
+    return GH_Live() ? (d + 1) / 2 : d + d * extra * 20 / 100;
 }
 
 static void SayHit(mobj_t *t, int dmg, int crit)
 {
     int left = t->health - dmg;
-    if (left > 0)
+    if (left > 0 && !GH_Live())
         GH_Log("%s %s for %d%s", crit ? "You hit hard! The" : "You hit the", GH_NameOf(t), dmg,
                crit ? "." : left * 4 <= t->info->spawnhealth ? ". It is badly hurt." : ".");
 }
+
+// At full speed nobody reads who hit whom for how much.
+#define SAY(...) do { if (!GH_Live()) GH_Log(__VA_ARGS__); } while (0)
 
 static int s_raw; // damage already final: hazard floors
 
@@ -284,7 +290,7 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             return 0;
         damage = 1 + GH_Dice(1, damage) + damage / 2;
         if (!p)
-            GH_Log("The blast hits the %s for %d.", GH_NameOf(t), damage);
+            SAY("The blast hits the %s for %d.", GH_NameOf(t), damage);
     }
     else if (missile && source && source->player)
     {
@@ -293,17 +299,19 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         int crit;
         int wp = inflictor->type == MT_ROCKET ? wp_missile
                : inflictor->type == MT_PLASMA ? wp_plasma : wp_bfg;
-        if (t->type != MT_BARREL && GH_Rnd(100) >= GH_HitChance(t) + 15)
+        if (t->type != MT_BARREL && !GH_Live() && GH_Rnd(100) >= GH_HitChance(t) + 15)
         {
             GH_Log("Your shot glances off the %s.", GH_NameOf(t));
             return 0;
         }
         damage = PlayerDamage(wp, &crit);
+        if (GH_Live())
+            damage = damage * 3 / 2;
         SayHit(t, damage, crit);
     }
     else if (missile && src)
     {
-        if (p && !MonsterHits(source, 15))
+        if (p && !GH_Live() && !MonsterHits(source, 15))
         {
             GH_Log("The %s's shot grazes past you.", src->name);
             return 0;
@@ -332,9 +340,9 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             damage -= saved;
         }
         if (blast)
-            GH_Log("The blast hits you for %d.", damage);
+            SAY("The blast hits you for %d.", damage);
         else if (src)
-            GH_Log("The %s hits you for %d.", src->name, damage);
+            SAY("The %s hits you for %d.", src->name, damage);
         if (damage >= p->health)
             snprintf(gh_run.killer, sizeof(gh_run.killer), "%s",
                      blast && !src ? "an explosion" : src ? src->name : "the floor");
@@ -385,7 +393,7 @@ void GH_OnKill(mobj_t *source, mobj_t *target)
     GH_Log("The %s dies. +%d XP", m->name, m->xp);
     GH_GiveXp(m->xp);
     // Now and then a monster was carrying something.
-    if (gh_run.mode == MODE_DESCENT && GH_Rnd(100) < 12)
+    if (GH_MODE() == MODE_DESCENT && GH_Rnd(100) < 12)
     {
         static const mobjtype_t drops[] = { MT_CLIP, MT_MISC2, MT_MISC10, MT_MISC22 };
         mobj_t *mo = P_SpawnMobj(target->x, target->y, ONFLOORZ, drops[GH_Rnd(4)]);
@@ -400,12 +408,19 @@ extern fixed_t bulletslope;
 void P_BulletSlope(mobj_t *mo);
 void P_SetPsprite(player_t *player, int position, statenum_t stnum);
 
+static void LiveStrike(player_t *p, int wp, fixed_t range);
+
 // Flesh in the way is hit; a miss flies on past it and strikes the wall.
 static void Strike(player_t *p, int wp, fixed_t range)
 {
     mobj_t *mo = p->mo, *t;
     fixed_t slope;
 
+    if (GH_Live())
+    {
+        LiveStrike(p, wp, range);
+        return;
+    }
     gh_shot_done = 1;
     GH_Noise(wp == wp_fist ? 3 : wp == wp_chainsaw ? 8 : 14);
     if (s_weapons[wp].melee)
@@ -442,6 +457,41 @@ static void Strike(player_t *p, int wp, fixed_t range)
         if (wp == wp_chainsaw)
             S_StartSound(mo, sfx_sawful);
     }
+}
+
+// Full speed: what is in the sights is hit. The shotgun throws seven pellets, so
+// it is strong up close and weak far away, as in Doom.
+static void LiveStrike(player_t *p, int wp, fixed_t range)
+{
+    mobj_t *mo = p->mo;
+    angle_t an = GH_LiveAim(mo, range);
+    fixed_t slope = P_AimLineAttack(mo, an, range);
+    int crit, dmg = PlayerDamage(wp, &crit) * 3 / 2, i;
+
+    gh_shot_done = 1;
+    GH_Noise(wp == wp_fist ? 3 : wp == wp_chainsaw ? 8 : 14);
+    if (linetarget == NULL)
+        dmg = s_weapons[wp].melee ? 0 : dmg;
+    if (wp == wp_shotgun)
+    {
+        for (i = 0; i < 7; i++)
+            P_LineAttack(mo, an + ((GH_Rnd(256) - GH_Rnd(256)) << 18), range, slope, 1 + dmg * 2 / 7);
+        return;
+    }
+    if (wp == wp_chaingun)
+        an += (GH_Rnd(256) - GH_Rnd(256)) << 17;
+    if (s_weapons[wp].melee)
+    {
+        if (linetarget == NULL)
+        {
+            if (wp == wp_chainsaw)
+                S_StartSound(mo, sfx_sawful);
+            return;
+        }
+        S_StartSound(mo, wp == wp_chainsaw ? sfx_sawhit : sfx_punch);
+        mo->angle = an;
+    }
+    P_LineAttack(mo, an, range, slope, dmg);
 }
 
 static void Flash(player_t *p, int offset)
@@ -498,11 +548,20 @@ static void GHA_FireCGun(player_t *p, pspdef_t *psp)
     Strike(p, wp_chaingun, MISSILERANGE);
 }
 
+static void Launch(mobj_t *mo, mobjtype_t type)
+{
+    angle_t an = mo->angle;
+    if (GH_Live())
+        mo->angle = GH_LiveAim(mo, 16 * 64 * FRACUNIT);
+    P_SpawnPlayerMissile(mo, type);
+    mo->angle = an;
+}
+
 static void GHA_FireMissile(player_t *p, pspdef_t *psp)
 {
     (void)psp;
     UseAmmo(p, 1);
-    P_SpawnPlayerMissile(p->mo, MT_ROCKET);
+    Launch(p->mo, MT_ROCKET);
     GH_Noise(20);
     gh_shot_done = 1;
 }
@@ -512,13 +571,43 @@ static void GHA_FirePlasma(player_t *p, pspdef_t *psp)
     (void)psp;
     UseAmmo(p, 1);
     P_SetPsprite(p, ps_flash, weaponinfo[p->readyweapon].flashstate + (GH_Rand() & 1));
-    P_SpawnPlayerMissile(p->mo, MT_PLASMA);
+    Launch(p->mo, MT_PLASMA);
     GH_Noise(12);
     gh_shot_done = 1;
 }
 
 // ---------------------------------------------------------------------------
 // Monster attacks: one replacement for all of Doom's attack functions
+
+boolean P_CheckMeleeRange(mobj_t *actor);
+
+// Full speed: claws reach as far as in Doom, and bullets go where the monster
+// points, give or take, so a player on the move is missed more often.
+static void LiveMonsterAttack(mobj_t *mo, const gh_monster_t *m)
+{
+    mobj_t *t = mo->target;
+    if (m->mdice && P_CheckMeleeRange(mo))
+    {
+        if (mo->type != MT_SERGEANT && mo->type != MT_SHADOWS)
+            S_StartSound(mo, sfx_claw);
+        P_DamageMobj(t, mo, mo, DepthDamage(GH_Dice(m->mdice, m->msides)));
+        return;
+    }
+    if (!m->rdice)
+        return;
+    if (m->missile >= 0)
+    {
+        P_SpawnMissile(mo, t, m->missile);
+        return;
+    }
+    S_StartSound(mo, mo->type == MT_SHOTGUY ? sfx_shotgn : sfx_pistol);
+    {
+        int wide = gh_run.fx[FX_BLUR] > 0 ? 21 : 20;
+        fixed_t slope = P_AimLineAttack(mo, mo->angle, MISSILERANGE);
+        P_LineAttack(mo, mo->angle + ((GH_Rnd(256) - GH_Rnd(256)) << wide), MISSILERANGE, slope,
+                     DepthDamage(GH_Dice(m->rdice, m->rsides)));
+    }
+}
 
 static void GHA_MonsterAttack(mobj_t *mo)
 {
@@ -529,6 +618,11 @@ static void GHA_MonsterAttack(mobj_t *mo)
     if (t == NULL || m == NULL || t->health <= 0)
         return;
     A_FaceTarget(mo);
+    if (GH_Live())
+    {
+        LiveMonsterAttack(mo, m);
+        return;
+    }
     d = CellDist(mo, t);
     // The tripod's animation fires three times: one kick, or two rockets.
     if (++mo->gh.shots > (m->mdice && d <= 1 ? 1 : 2))
@@ -820,13 +914,13 @@ void GH_FloorStarted(void)
     if (gh_run.turns == 0 && gh_run.depth == 1)
     {
         p->health = p->mo->health = gh_run.maxhp;
-        p->ammo[am_clip] = 40;
-        GH_Log(gh_run.mode == MODE_GATEHOUSE
+        p->ammo[am_clip] = GH_Live() ? 80 : 40;
+        GH_Log(GH_MODE() == MODE_GATEHOUSE
                ? "The gatehouse. Find the blue key, then the way down."
-               : gh_run.mode == MODE_REACH
+               : GH_MODE() == MODE_REACH
                ? "Ochre Reach. The outpost to the north is locked up."
                : "You climb down into the hollow.");
-        if (gh_run.mode == MODE_REACH)
+        if (GH_MODE() == MODE_REACH)
             GH_Log("The blue key went down in the crater, to the north-west.");
     }
     else
@@ -838,7 +932,7 @@ void GH_FloorStarted(void)
 
 void GH_NextFloor(void)
 {
-    if (gh_run.mode != MODE_DESCENT || gh_run.depth >= GH_LAST_FLOOR)
+    if (GH_MODE() != MODE_DESCENT || gh_run.depth >= GH_LAST_FLOOR)
     {
         gh_run.over = 2;
         GH_Log("You made it out.");
@@ -847,7 +941,7 @@ void GH_NextFloor(void)
     gh_run.depth++;
     S_StartSound(NULL, sfx_telept);
     G_PlayerFinishLevel(consoleplayer);
-    Heal(gh_run.maxhp / 8);
+    Heal(gh_run.maxhp / (GH_Live() ? 2 : 8));
     gamemap = gh_run.depth > 9 ? 9 : gh_run.depth;
     gameaction = ga_loadlevel;
 }
@@ -868,6 +962,14 @@ void GH_AddStat(int which)
         Pl()->health += 8;
         Pl()->mo->health = Pl()->health;
     }
+}
+
+void GH_CheckExit(void)
+{
+    mobj_t *mo = Pl()->mo;
+    int cx = GH_CellOf(mo->x, 0), cy = GH_CellOf(mo->y, 1);
+    if (cx >= 0 && cy >= 0 && cx < gh_map.w && cy < gh_map.h && gh_map.c[cy][cx].feat == FEAT_EXIT)
+        GH_NextFloor();
 }
 
 void GH_EndTurn(void)
@@ -903,6 +1005,6 @@ void GH_EndTurn(void)
     p->powers[pw_invisibility] = gh_run.fx[FX_BLUR] > 0 ? 100000 : 0;
     if (p->health <= 0)
         return;
-    if (feat == FEAT_EXIT)
+    if (feat == FEAT_EXIT && !GH_Live())    // full speed looks every tic
         GH_NextFloor();
 }

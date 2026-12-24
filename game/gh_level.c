@@ -1016,7 +1016,7 @@ int GH_LumpCounts(int what) { return s_counts[what]; }
 void GH_PrepareLevel(int markerlump)
 {
     int i;
-    GH_MakeFloor(gh_run.mode, gh_run.depth, gh_run.seed);
+    GH_MakeFloor(GH_MODE(), gh_run.depth, gh_run.seed);
     if (!GH_BuildLumps())
         I_Error("GH_PrepareLevel: the level came out empty");
     GH_LevelComing();

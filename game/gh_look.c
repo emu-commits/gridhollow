@@ -21,6 +21,7 @@
 // picture as the camera turns away, and back in when it returns.
 
 #include "gh_look.h"
+#include "gh_live.h"
 #include "gh_turn.h"
 #include "gh_ui.h"
 
@@ -31,7 +32,7 @@ int gh_look_rows = 0;
 
 int GH_CanLook(void)
 {
-    return GH_GridActive() && GH_UiScreen() == UI_NONE && !automapactive;
+    return GH_GridActive() && GH_UiScreen() == UI_NONE && !automapactive && !GH_Live();
 }
 
 static int Clamp(int v, int max) { return v > max ? max : v < -max ? -max : v; }

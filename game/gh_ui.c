@@ -17,6 +17,7 @@
 
 #include "gh_ui.h"
 #include "gh_level.h"
+#include "gh_live.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
 #include "gh_turn.h"
@@ -44,6 +45,7 @@ int gh_small = 0;
 static int s_ui = UI_NONE;
 static int s_sel, s_back;       // highlighted row; screen that Back returns to
 static int s_scroll;            // message log
+static int s_live = 1;          // new runs are at full speed, not in turns
 extern int sfxVolume, usegamma;
 extern boolean automapactive;
 byte *R_GetColumn(int tex, int col);
@@ -247,6 +249,18 @@ static void DrawHud(void)
     snprintf(buf, sizeof(buf), "F%d", gh_run.depth);
     Text(SCREENWIDTH - 2 - TextWidth(buf, 1), y + 2, buf, C_GREY, 1);
 
+    // Full speed, standing still: two bars, and at the very start what to do.
+    if (GH_Live() && !automapactive && p->health > 0 && !GH_LiveRunning())
+    {
+        for (i = 0; i < 2; i++)
+        {
+            Fill(SCREENWIDTH - 21 + i * 8, 7, 5, 14, 0);
+            Fill(SCREENWIDTH - 22 + i * 8, 6, 5, 14, 82);
+        }
+        if (gh_run.turns < 3)
+            Centre(y - 14, "Touch a stick to move. Lift to pause.", C_WHITE, 1);
+    }
+
     for (i = 0; i < 3 && s_ui == UI_NONE; i++)
     {
         int turn = 0;
@@ -282,7 +296,7 @@ enum
 {
     ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_REACH, ROW_HELP, ROW_SOUND,
     ROW_BAG, ROW_LOG, ROW_QUIT, ROW_ABANDON, ROW_YES, ROW_TITLE, ROW_AGAIN, ROW_MIGHT,
-    ROW_AIM, ROW_TOUGH, ROW_GAMMA, ROW_ITEM = 100
+    ROW_AIM, ROW_TOUGH, ROW_GAMMA, ROW_PACE, ROW_ITEM = 100
 };
 
 static void BuildRows(void)
@@ -304,6 +318,8 @@ static void BuildRows(void)
             Row(ROW_GAMMA, buf, "");
             break;
         case UI_MODE:
+            Row(ROW_PACE, s_live ? "Pace: full speed" : "Pace: in turns",
+                s_live ? "Doom's own speed. Lift your thumbs and it all stops." : "One step at a time. Nothing moves until you do.");
             Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level. Start here.");
             Row(ROW_DESCENT, "The Descent", "Six new floors every run. Death is final.");
             Row(ROW_REACH, "Ochre Reach", "A test of open ground: a landing site on a far moon.");
@@ -318,7 +334,7 @@ static void BuildRows(void)
             Row(ROW_SOUND, buf, "");
             snprintf(buf, sizeof(buf), "Brightness: %d", usegamma + 1);
             Row(ROW_GAMMA, buf, "");
-            Row(ROW_QUIT, "Save and leave", "The run is saved after every turn.");
+            Row(ROW_QUIT, "Save and leave", GH_Live() ? "The run is saved whenever you pause." : "The run is saved after every turn.");
             Row(ROW_ABANDON, "Abandon this run", "");
             break;
         case UI_BAG:
@@ -331,15 +347,15 @@ static void BuildRows(void)
                     snprintf(note, sizeof(note), "%s", GH_ItemHelp(i));
                     Row(ROW_ITEM + i, buf, note);
                 }
-            Row(ROW_BACK, "Close", s_nrows ? "Using an item takes one turn." : "Your bag is empty.");
+            Row(ROW_BACK, "Close", !s_nrows ? "Your bag is empty." : GH_Live() ? "" : "Using an item takes one turn.");
             break;
         case UI_STAT:
             snprintf(buf, sizeof(buf), "Might %d", gh_run.might);
-            Row(ROW_MIGHT, buf, "Fists and grinder hit more often and harder.");
+            Row(ROW_MIGHT, buf, GH_Live() ? "Fists and grinder hit harder." : "Fists and grinder hit more often and harder.");
             snprintf(buf, sizeof(buf), "Aim %d", gh_run.aim);
-            Row(ROW_AIM, buf, "Guns hit more often, with more critical hits.");
+            Row(ROW_AIM, buf, GH_Live() ? "Guns hit harder, with more critical hits." : "Guns hit more often, with more critical hits.");
             snprintf(buf, sizeof(buf), "Toughness %d", gh_run.tough);
-            Row(ROW_TOUGH, buf, "+8 health, and monsters miss a little more.");
+            Row(ROW_TOUGH, buf, GH_Live() ? "+8 health, and hits hurt a little less." : "+8 health, and monsters miss a little more.");
             break;
         case UI_CONFIRM:
             Row(ROW_BACK, "Keep playing", "");
@@ -367,7 +383,7 @@ void GH_UiOpen(int screen)
      || screen == UI_MODE)
         s_back = s_ui;
     s_ui = screen;
-    s_sel = 0;
+    s_sel = screen == UI_MODE;  // on the first level, not on the pace
     s_scroll = 0;
     BuildRows();
 }
@@ -435,12 +451,12 @@ static void DrawTitle(void)
 static void DrawHelp(void)
 {
     static const char *const text[] = {
-        "The world waits for you. Every step, shot, use",
-        "or wait is one turn. Turning is free.",
+        "Full speed: left stick moves, right stick turns.",
+        "Tap the right stick to fire. Tap, then hold,",
+        "to keep firing. Lift both thumbs to pause.",
         "",
-        "Drag the view to look around. It springs back,",
-        "and looking costs no turn. Move with the pad.",
-        "Monsters hit only along rows and columns.",
+        "In turns: a step, shot, use or wait is one turn,",
+        "turning is free. Drag the view to look around.",
         "",
         "Keys: W A S D step  Q E turn  F or Ctrl fire",
         "Space use  Z wait  I bag  1-7 weapon",
@@ -480,19 +496,22 @@ static void DrawEnd(int won)
     WallBack(R_TextureNumForName(won ? "STONE3" : "MARBFACE"), won ? 8 : 14);
     Centre(gh_small ? 10 : 16, won ? "You made it out" : "You died", won ? C_GOLD : C_RED, 2);
     if (won)
-        snprintf(buf, sizeof(buf), gh_run.mode == MODE_GATEHOUSE
+        snprintf(buf, sizeof(buf), GH_MODE() == MODE_GATEHOUSE
                  ? "The gatehouse is behind you."
-                 : gh_run.mode == MODE_REACH ? "You leave Ochre Reach by its own gate." : "The hollow is quiet at last.");
+                 : GH_MODE() == MODE_REACH ? "You leave Ochre Reach by its own gate." : "The hollow is quiet at last.");
     else
         snprintf(buf, sizeof(buf), "Killed by %s%s on floor %d.",
                  !strncmp(gh_run.killer, "the ", 4) || !strncmp(gh_run.killer, "an ", 3) ? ""
                  : strchr("aeiou", gh_run.killer[0]) ? "an " : "a ", gh_run.killer, gh_run.depth);
     Centre(y, buf, C_WHITE, 1);
-    snprintf(buf, sizeof(buf), "Level %d   %d kills   %d turns", gh_run.level, gh_run.kills, gh_run.turns);
+    if (GH_Live())
+        snprintf(buf, sizeof(buf), "Level %d   %d kills   %d:%02d", gh_run.level, gh_run.kills, gh_run.turns / 60, gh_run.turns % 60);
+    else
+        snprintf(buf, sizeof(buf), "Level %d   %d kills   %d turns", gh_run.level, gh_run.kills, gh_run.turns);
     Centre(y + 14, buf, C_WHITE, 1);
     snprintf(buf, sizeof(buf), "Might %d   Aim %d   Toughness %d", gh_run.might, gh_run.aim, gh_run.tough);
     Centre(y + 28, buf, C_GREY, 1);
-    if (gh_run.mode == MODE_DESCENT)
+    if (GH_MODE() == MODE_DESCENT)
     {
         snprintf(buf, sizeof(buf), "Run number %u", gh_run.seed);
         Centre(y + 42, buf, C_DARK, 1);
@@ -616,20 +635,21 @@ static void Choose(int id)
                 s_ui = UI_NONE;
             break;
         case ROW_NEW: GH_UiOpen(UI_MODE); break;
+        case ROW_PACE: s_live = !s_live; break;
         case ROW_GATEHOUSE:
             GH_SaveDelete();
             s_ui = UI_NONE;
-            GH_NewRun(MODE_GATEHOUSE, GH_PlatSeed());
+            GH_NewRun(MODE_GATEHOUSE | (s_live ? MODE_LIVE : 0), GH_PlatSeed());
             break;
         case ROW_DESCENT:
             GH_SaveDelete();
             s_ui = UI_NONE;
-            GH_NewRun(MODE_DESCENT, GH_PlatSeed());
+            GH_NewRun(MODE_DESCENT | (s_live ? MODE_LIVE : 0), GH_PlatSeed());
             break;
         case ROW_REACH:
             GH_SaveDelete();
             s_ui = UI_NONE;
-            GH_NewRun(MODE_REACH, GH_PlatSeed());
+            GH_NewRun(MODE_REACH | (s_live ? MODE_LIVE : 0), GH_PlatSeed());
             break;
         case ROW_HELP: GH_UiOpen(UI_HELP); break;
         case ROW_LOG: GH_UiOpen(UI_LOG); break;

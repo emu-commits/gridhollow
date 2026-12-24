@@ -1,6 +1,6 @@
 // Let the bot play whole runs and report how they went.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   play gridhollow.wad mode(0|1|2) firstseed runs [verbose]
+//   play gridhollow.wad mode(0|1|2, +16 at full speed) firstseed runs [verbose]
 #include <stdio.h>
 #include "bot.c.inc"
 extern boolean nodrawers;
@@ -21,7 +21,7 @@ int main(int argc, char **argv)
         ghn_settle(300);
         while (r == 1 && !gh_run.over)
         {
-            r = BotFloor(4000);
+            r = GH_Live() ? LiveFloor(35 * 60 * 20) : BotFloor(4000);
             if (bot_verbose) printf("seed %d floor %d: result %d, level %d, hp %d/%d, %d kills, %d turns\n", seed + i,
                 gh_run.depth, r, gh_run.level, BP()->health, gh_run.maxhp, gh_run.kills, gh_run.turns);
         }

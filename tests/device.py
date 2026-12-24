@@ -7,7 +7,7 @@ Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 import os, struct, subprocess, sys, tempfile, time
 
 binary, wad = sys.argv[1:3]
-KEY = dict(enter=28, w=17, s=31, a=30, d=32, q=16, e=18, f=33, space=57, z=44, i=23, esc=1, down=108)
+KEY = dict(enter=28, w=17, s=31, a=30, d=32, q=16, e=18, f=33, space=57, z=44, i=23, esc=1, up=103, down=108)
 fails = 0
 
 def check(ok, what):
@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp:
     time.sleep(1.5)
     title = frame()
     check(len(title) == 320 * 170 * 2 and len(set(title)) > 40, "the title screen is on the 320x170 display")
-    press(fd, "enter"); press(fd, "down"); press(fd, "enter", 1.0)
+    press(fd, "enter"); press(fd, "up"); press(fd, "enter"); press(fd, "down"); press(fd, "down"); press(fd, "enter", 1.0)  # in turns, second level
     first = frame()
     check(first != title, "keys start a run")
     press(fd, "q"); press(fd, "w"); press(fd, "z")

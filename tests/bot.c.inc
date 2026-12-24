@@ -183,6 +183,8 @@ static int BGoal(int *gx, int *gy, int *retries)
     thinker_t *th;
     int x, y, bx = -1, by = -1, bd = 9999;
     BMap(0);
+    // Boxed in by something that burns, it has to wade.
+    if (GH_Live() && b_dist[gh_map.exity][gh_map.exitx] < 0) BMap(1);
     for (th = thinkercap.next; th != &thinkercap; th = th->next)
     {
         mobj_t *mo = (mobj_t *)th;
@@ -371,6 +373,8 @@ int LiveFloor(int maxtics)
             if (bot_verbose > 1 && tics > maxtics - 400) printf("  %d,%d to %d,%d by %d,%d off\n", BX(), BY(), gx, gy, x, y);
             turn = BTurnTo(GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1), &off);
             if (off < 3000) fwd = 50; else if (off < 7000) fwd = 15;
+            // Circling a barrel, say: back off and come at it from the side.
+            if (b_tries[gy][gx] > 260 && (tics >> 5 & 3) == 0) { fwd = -50; side = 40 * dodge; }
             if (GH_DoorClosed(x, y))
             {
                 if (off < 3000) { ghn_key(1, ' '); ghn_key(0, ' '); }

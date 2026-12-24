@@ -319,7 +319,7 @@ static void BuildRows(void)
             break;
         case UI_MODE:
             Row(ROW_PACE, s_live ? "Pace: full speed" : "Pace: in turns",
-                s_live ? "Doom's own speed. Lift your thumbs and it all stops." : "One step at a time. Nothing moves until you do.");
+                s_live ? "Doom's own speed. Lift your thumbs and it all stops." : "The world waits for you. Nothing moves until you do.");
             Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level. Start here.");
             Row(ROW_DESCENT, "The Descent", "Six new floors every run. Death is final.");
             Row(ROW_REACH, "Ochre Reach", "A test of open ground: a landing site on a far moon.");
@@ -441,7 +441,7 @@ static void DrawTitle(void)
     DrawPatchAt(W_CacheLumpName("TREDA0", PU_CACHE), 32, gh_small ? 110 : 130);
     DrawPatchAt(W_CacheLumpName("TREDA0", PU_CACHE), 288, gh_small ? 110 : 130);
     Centre(y, "GRIDHOLLOW", C_GOLD, 4);
-    Centre(y + 36, "One step at a time", C_GREY, 1);
+    Centre(y + 36, "The world waits for you", C_GREY, 1);
     DrawRows(70, 180, y + 56, GH_ScreenRows() - 26);
     if (s_nrows && s_rows[s_sel].note[0])
         Centre(GH_ScreenRows() - 22, s_rows[s_sel].note, C_WHITE, 1);

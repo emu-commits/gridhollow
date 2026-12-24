@@ -52,6 +52,7 @@ unsigned int GH_Rand(void);
 void GH_SeedRand(unsigned int seed);
 unsigned int GH_RandState(void);
 int GH_Rnd(int n);                      // 0..n-1
+int GH_RndDiff(void);                   // -255..255, mostly near 0; same order on every machine
 int GH_Dice(int count, int sides);
 
 // Monster table.

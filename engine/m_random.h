@@ -32,6 +32,10 @@ int M_Random (void);
 // As M_Random, but used only by the play simulation.
 int P_Random (void);
 
+// First minus second. Written as one expression, the compiler may roll them in
+// either order, and a run would go differently from one kind of machine to another.
+int P_SubRandom (void);
+
 // Fix randoms for demos.
 void M_ClearRandom (void);
 

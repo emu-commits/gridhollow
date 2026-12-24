@@ -53,6 +53,12 @@ int P_Random (void)
     return rndtable[prndindex];
 }
 
+int P_SubRandom (void)
+{
+    int r = P_Random();
+    return r - P_Random();
+}
+
 int M_Random (void)
 {
     rndindex = (rndindex+1)&0xff;

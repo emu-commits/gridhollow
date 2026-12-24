@@ -61,6 +61,7 @@ unsigned int GH_Rand(void)
 }
 
 int GH_Rnd(int n) { return n > 0 ? (int)((GH_Rand() >> 8) % (unsigned)n) : 0; }
+int GH_RndDiff(void) { int r = GH_Rnd(256); return r - GH_Rnd(256); }
 
 int GH_Dice(int count, int sides)
 {
@@ -475,11 +476,11 @@ static void LiveStrike(player_t *p, int wp, fixed_t range)
     if (wp == wp_shotgun)
     {
         for (i = 0; i < 7; i++)
-            P_LineAttack(mo, an + ((GH_Rnd(256) - GH_Rnd(256)) << 18), range, slope, 1 + dmg * 2 / 7);
+            P_LineAttack(mo, an + (GH_RndDiff() << 18), range, slope, 1 + dmg * 2 / 7);
         return;
     }
     if (wp == wp_chaingun)
-        an += (GH_Rnd(256) - GH_Rnd(256)) << 17;
+        an += GH_RndDiff() << 17;
     if (s_weapons[wp].melee)
     {
         if (linetarget == NULL)
@@ -604,7 +605,7 @@ static void LiveMonsterAttack(mobj_t *mo, const gh_monster_t *m)
     {
         int wide = gh_run.fx[FX_BLUR] > 0 ? 21 : 20;
         fixed_t slope = P_AimLineAttack(mo, mo->angle, MISSILERANGE);
-        P_LineAttack(mo, mo->angle + ((GH_Rnd(256) - GH_Rnd(256)) << wide), MISSILERANGE, slope,
+        P_LineAttack(mo, mo->angle + (GH_RndDiff() << wide), MISSILERANGE, slope,
                      DepthDamage(GH_Dice(m->rdice, m->rsides)));
     }
 }

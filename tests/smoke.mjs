@@ -398,6 +398,13 @@ check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(60
   await sleep(200);
   at('pointerdown', 300, 700, 10); await sleep(60); at('pointerup', 300, 700, 10);
   check(await waitFor(() => ui() === UI.none && st().asleep, 2000) && chosen === 1 && held === 1 && ammo() === ammo6, 'a tap on the right stick chooses: Resume, without a shot');
+  // A level gained raises a trait by itself, and says so over the view.
+  const t9 = mod._gh_state(49);
+  mod._gh_test(10, 100);
+  await sleep(300); await waitFor(() => st().asleep, 2000);
+  check(ui() === UI.none && mod._gh_state(49) === t9 + 100, `a level up needs no answer (${t9} -> ${mod._gh_state(49)})`);
+  shot('levelup.png');
+  mod._gh_test(19, 0);                // given while paused, so not saved yet
   // The run comes back where it was left.
   const w6 = mod._gh_state(54);
   mod = await boot();

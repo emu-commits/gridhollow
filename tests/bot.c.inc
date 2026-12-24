@@ -301,7 +301,7 @@ static int BTurnTo(fixed_t x, fixed_t y, int *off)
 
 int LiveFloor(int maxtics)
 {
-    int depth = gh_run.depth, retries = 0, tics, lastx = 0, lasty = 0, still = 0, dodge = 1;
+    int depth = gh_run.depth, retries = 0, tics, lastx = 0, lasty = 0, still = 0, dodge = 1, cell = -1, here = 0;
     memset(b_tries, 0, sizeof(b_tries));
     memset(b_skip, 0, sizeof(b_skip));
     for (tics = 0; tics < maxtics; tics += 4)
@@ -328,15 +328,15 @@ int LiveFloor(int maxtics)
             t = NULL;           // nothing to shoot with: walk on
         if (t)
         {
+            // Changing weapons takes time, and the target may be gone after it.
+            fixed_t tx = t->x, ty = t->y;
             BWeapon(best >> 22);
             if (weaponinfo[p->readyweapon].ammo == am_noammo && best > 64 * FRACUNIT) fwd = 50;
             else if (best < 160 * FRACUNIT && weaponinfo[p->readyweapon].ammo != am_noammo) fwd = -40;
-            turn = BTurnTo(t->x, t->y, &off);
+            turn = BTurnTo(tx, ty, &off);
             if (tics % 96 == 0) dodge = -dodge;
             side = 30 * dodge;
             if (off < 1500) GH_LiveTap();
-            if (bot_verbose > 1 && tics > maxtics - 40) printf("  at %d,%d z %d: %s hp %d at %d,%d z %d, %d away, off %d, wp %d, ammo %d %d\n", BX(), BY(), p->mo->z >> FRACBITS, GH_NameOf(t), t->health,
-                GH_CellOf(t->x, 0), GH_CellOf(t->y, 1), t->z >> FRACBITS, best >> FRACBITS, off, p->readyweapon, p->ammo[0], p->ammo[1]);
         }
         else
         {
@@ -358,8 +358,11 @@ int LiveFloor(int maxtics)
             if (bot_verbose > 1 && tics > maxtics - 400) printf("  %d,%d to %d,%d by %d,%d off\n", BX(), BY(), gx, gy, x, y);
             turn = BTurnTo(GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1), &off);
             if (off < 3000) fwd = 50; else if (off < 7000) fwd = 15;
+            // Running past the same corner over and over: take it slowly.
+            if (b_tries[gy][gx] > 260 && fwd > 20) fwd = 20;
             // Circling a barrel, say: back off and come at it from the side.
-            if (b_tries[gy][gx] > 260 && (tics >> 5 & 3) == 0) { fwd = -50; side = 40 * dodge; }
+            if (BX() * 100 + BY() != cell) { cell = BX() * 100 + BY(); here = 0; }
+            if (++here > 40 && (here >> 3 & 3) == 0) { fwd = -50; side = 40 * dodge; }
             if (GH_DoorClosed(x, y))
             {
                 if (off < 3000) { ghn_key(1, ' '); ghn_key(0, ' '); }

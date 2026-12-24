@@ -149,10 +149,10 @@ typedef struct
     }			d;
 } intercept_t;
 
-// Extended MAXINTERCEPTS, to allow for intercepts overrun emulation.
-
-#define MAXINTERCEPTS_ORIGINAL 128
-#define MAXINTERCEPTS          (MAXINTERCEPTS_ORIGINAL + 61)
+// Doom had 128 and wrote past the end, and ports copy what that overwrote (the
+// blockmap's origin and size among it) for the sake of old demos. Here a long
+// shot simply has room, and one past the limit is left out.
+#define MAXINTERCEPTS          1024
 
 extern intercept_t	intercepts[MAXINTERCEPTS];
 extern intercept_t*	intercept_p;
@@ -208,16 +208,8 @@ extern fixed_t		tmceilingz;
 
 extern	line_t*		ceilingline;
 
-// fraggle: I have increased the size of this buffer.  In the original Doom,
-// overrunning past this limit caused other bits of memory to be overwritten,
-// affecting demo playback.  However, in doing so, the limit was still
-// exceeded.  So we have to support more than 8 specials.
-//
-// We keep the original limit, to detect what variables in memory were
-// overwritten (see SpechitOverrun())
-
-#define MAXSPECIALCROSS 		20
-#define MAXSPECIALCROSS_ORIGINAL	8
+// Special lines touched by one move; Doom wrote past the end of 8 of them.
+#define MAXSPECIALCROSS 		64
 
 extern	line_t*	spechit[MAXSPECIALCROSS];
 extern	int	numspechit;

@@ -1090,10 +1090,29 @@ void P_PlayerInSpecialSector (player_t* player)
 boolean		levelTimer;
 int		levelTimeCount;
 
-void P_UpdateSpecials (void)
+//	ANIMATE FLATS AND TEXTURES GLOBALLY
+// Apart from the rest, so a loaded save can show the frame it was left on.
+void P_AnimateFlats (int time)
 {
     anim_t*	anim;
     int		pic;
+    int		i;
+
+    for (anim = anims ; anim < lastanim ; anim++)
+    {
+	for (i=anim->basepic ; i<anim->basepic+anim->numpics ; i++)
+	{
+	    pic = anim->basepic + ( (time/anim->speed + i)%anim->numpics );
+	    if (anim->istexture)
+		texturetranslation[i] = pic;
+	    else
+		flattranslation[i] = pic;
+	}
+    }
+}
+
+void P_UpdateSpecials (void)
+{
     int		i;
     line_t*	line;
 
@@ -1106,20 +1125,8 @@ void P_UpdateSpecials (void)
 	    G_ExitLevel();
     }
     
-    //	ANIMATE FLATS AND TEXTURES GLOBALLY
-    for (anim = anims ; anim < lastanim ; anim++)
-    {
-	for (i=anim->basepic ; i<anim->basepic+anim->numpics ; i++)
-	{
-	    pic = anim->basepic + ( (leveltime/anim->speed + i)%anim->numpics );
-	    if (anim->istexture)
-		texturetranslation[i] = pic;
-	    else
-		flattranslation[i] = pic;
-	}
-    }
+    P_AnimateFlats(leveltime);
 
-    
     //	ANIMATE LINE SPECIALS
     for (i = 0; i < numlinespecials; i++)
     {

@@ -366,6 +366,7 @@ void GH_SaveApply(void)
     IoInt(&facing);
     IoPlayer(p);
     IoSectorsAndLines();
+    P_AnimateFlats(leveltime > 0 ? leveltime - 1 : 0); // water as it was, before the clock runs
 
     for (th = thinkercap.next; th != &thinkercap; th = next)
     {

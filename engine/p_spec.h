@@ -43,6 +43,7 @@ void    P_SpawnSpecials (void);
 
 // every tic
 void    P_UpdateSpecials (void);
+void    P_AnimateFlats (int time);
 
 // when needed
 boolean

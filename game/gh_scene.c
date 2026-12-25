@@ -848,6 +848,7 @@ static void End(void)
 int GH_SceneActive(void) { return s_scene != NULL; }
 int GH_SceneAt(void) { return s_t; }
 void GH_SceneArm(void) { s_armed = 1; }
+void GH_SceneArmLeave(void) { s_armed = 2; }
 void GH_SceneSkip(void) { End(); }
 const char *GH_SceneCaption(void) { return !s_scene ? "" : s_scene->caption ? s_scene->caption : gh_moons[gh_run.look].name; }
 
@@ -871,11 +872,13 @@ static void Play(const scene_t *scene)
 
 void GH_SceneFloorStarted(void)
 {
-    const scene_t *scene = s_armed ? SceneFor(GH_MODE(), gh_run.depth) : NULL;
+    const scene_t *scene = s_armed == 2 ? &s_scenes[SC_LEAVING] : s_armed ? SceneFor(GH_MODE(), gh_run.depth) : NULL;
+    int leaving = s_armed == 2;
     s_armed = 0;
     if (scene == NULL)
         return;
-    GH_SaveNow();               // from here on it is a run to continue
+    if (!leaving)
+        GH_SaveNow();           // from here on it is a run to continue
     Play(scene);
 }
 

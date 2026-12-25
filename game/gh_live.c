@@ -22,6 +22,7 @@
 //   on glass is less exact than a mouse.
 
 #include "gh_live.h"
+#include "gh_ship.h"
 #include "gh_level.h"
 #include "gh_monster.h"
 #include "gh_place.h"
@@ -218,6 +219,8 @@ int GH_LiveRunning(void)
 
 int GH_LiveAtRest(void)
 {
+    if (GH_Aboard())
+        return 1;               // nothing moves there but the camera
     return !GH_LiveRunning() && !DoorMoving(0)
         && !Moving((actionf_p1)T_MoveFloor) && !Moving((actionf_p1)T_PlatRaise) && !Moving((actionf_p1)T_MoveCeiling);
 }

@@ -1742,6 +1742,20 @@ static void Ship(void)
     static const int skips[] = { 5, 30, 90, 130, 170, 200 };
     unsigned int before;
 
+    // Settings, Test levels: to the ship without playing the first moon.
+    GH_SaveDelete();
+    GH_UiOpen(UI_TESTS);
+    gamestate = GS_DEMOSCREEN;
+    ghn_settle(100);
+    while (GH_UiSelection() < 3) ghn_press(0xaf);
+    ghn_key(1, 13);
+    ghn_tic();
+    ghn_key(0, 13);
+    for (n = 0; !GH_SceneActive() && n < 100; n++) ghn_tic();
+    Check(GH_SceneActive() && !GH_SaveExists(), "%s: the test row opens with the ship leaving", how);
+    ghn_settle(1000);
+    Check(gh_run.place == PLACE_SHIP && gh_run.moon == 1 && gh_run.level == 8 && GH_SaveExists(), "%s: and leads aboard, with the gear for it", how);
+
     // The way up.
     Start(MODE_REACH | MODE_LIVE, 77);
     gh_run.bag[IT_MEDKIT] = 2;

@@ -22,6 +22,7 @@ extern gh_cam_t gh_cam;
 
 void GH_SceneArm(void);          // a run starts from the menu: play its level's scene, if it has one
 void GH_SceneFloorStarted(void); // the player stands in the level: an armed scene begins
+void GH_SceneArmLeave(void);     // or it opens with the ship leaving, for trying things out
 int GH_SceneLeave(void);         // the ship leaves this moon, and GH_LeaveMoon follows; 0: no scene here
 void GH_SceneForget(void);       // the level is going away
 int GH_SceneActive(void);

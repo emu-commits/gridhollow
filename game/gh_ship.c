@@ -499,10 +499,9 @@ static void Lend(void)
 
 void GH_ShipSkip(void)
 {
-    gh_run.place = PLACE_SHIP;
-    gh_run.moon = 1;
     gh_run.turns = 1;
-    s_lent = 1;
+    s_lent = 1;                 // the gear is handed over aboard
+    GH_SceneArmLeave();
 }
 
 void GH_ShipTic(void)

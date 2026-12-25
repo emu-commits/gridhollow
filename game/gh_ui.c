@@ -389,7 +389,7 @@ static void BuildRows(void)
                 s_live ? "Real time. Lift your thumbs and it all stops." : "Nothing moves until you do.");
             Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level.");
             Row(ROW_DESCENT, "The Descent", "Six floors, new every time.");
-            Row(ROW_SHIP, "Aboard the ship", "Begin after the first moon, with the gear for it.");
+            Row(ROW_SHIP, "After Ochre Reach", "Begin as the ship leaves, with the gear for it.");
             Row(ROW_BACK, "Back", "");
             break;
         case UI_SHIP:
@@ -890,7 +890,7 @@ static void Back(void)
     BuildRows();
 }
 
-#define START_ABOARD 0x100      // begin after the first moon, for trying things out
+#define START_ABOARD 0x100      // begin as the ship leaves the first moon, for trying things out
 
 // A new game replaces the saved one, so ask first when there is one.
 static void Begin(int mode)

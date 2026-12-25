@@ -8,5 +8,5 @@
 // name, "gridhollow": a new store loses saved games, a new address breaks links.
 #ifndef GH_NAME_H
 #define GH_NAME_H
-#define GH_NAME "Sevenhollow"
+#define GH_NAME "Ochre Reach"
 #endif

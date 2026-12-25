@@ -366,7 +366,7 @@ static void BuildRows(void)
         case UI_TITLE:
             if (GH_SaveExists())
                 Row(ROW_CONTINUE, "Continue", GH_SaveSummary());
-            Row(ROW_NEW, "New game", "Land on Ochre Reach.");
+            Row(ROW_NEW, "New game", "Land on the first moon.");
             Row(ROW_HELP, "How to play", "");
             Row(ROW_SETTINGS, "Settings", "");
             Row(ROW_CREDITS, "Credits", "");

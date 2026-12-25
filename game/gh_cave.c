@@ -108,7 +108,7 @@ static int Rnd(int x, int y, int salt, int n)
 static int Stands(int x, int y) { return Drawn(x, y) == 'F' || Drawn(x, y) == 'i' || Drawn(x, y) == 'j'; }
 
 // Steps from the nearest of the given cells, over open ground; 99 where none leads.
-// feet: round what stands in the way, not through it.
+// feet: 1 = round what stands in the way, not through it; 2 = and round the pools too.
 static void Walk(short d[H][W], int feet)
 {
     int x, y, again = 1;
@@ -117,7 +117,7 @@ static void Walk(short d[H][W], int feet)
             for (x = 1; x < W - 1; x++)
             {
                 int best = d[y][x];
-                if (!Open(x, y) || (feet && Stands(x, y)))
+                if (!Open(x, y) || (feet && Stands(x, y)) || (feet == 2 && Drawn(x, y) == '~'))
                     continue;
                 if (d[y][x - 1] + 1 < best) best = d[y][x - 1] + 1;
                 if (d[y][x + 1] + 1 < best) best = d[y][x + 1] + 1;
@@ -435,7 +435,11 @@ static void Dig(const gh_moon_t *m)
     Tunnel(MID, 7, s_wide[0] + side * 2, s_wide[1] - 6, 1.6f);
     Hole(s_wide[0], s_wide[1], 4.6f);
     for (i = 0; i < 3; i++)
-        Hole(s_wide[0] + R(7) - 3, s_wide[1] + R(9) - 4, 3 + R(16) * 0.1f);
+    {
+        int hx = s_wide[0] + R(7) - 3;      // one roll at a time: compilers differ on which of a call's arguments comes first
+        int hy = s_wide[1] + R(9) - 4;
+        Hole(hx, hy, 3 + R(16) * 0.1f);
+    }
     Tunnel(s_wide[0], s_wide[1] + 3, s_wide[0] + side * (R(4) - 1), 28, 1.7f);
     // The other is narrow and full of bends.
     for (i = 0; i < 5; i++)
@@ -449,7 +453,10 @@ static void Dig(const gh_moon_t *m)
     // They meet in the hall.
     s_all = 9 + R(4);
     for (x = MID - s_all; x <= MID + s_all; x += 3)
-        Hole(x, 30.5f + (R(20) - 10) * 0.1f, 3 + R(10) * 0.1f);
+    {
+        float hy = 30.5f + (R(20) - 10) * 0.1f;
+        Hole(x, hy, 3 + R(10) * 0.1f);
+    }
     Hole(MID, 32, 3.4f);
 
     // The rock takes some of it back: pillars where there is room to walk round them.
@@ -560,8 +567,8 @@ static void Put(int cx, int cy, int reach, int type)
         GH_MapAddThing(x, y, type, type < 3100 || type >= 9000 ? 270 : 0);
 }
 
-// Every open cell can be walked to and nothing is too steep.
-static int Whole(void)
+// Every open cell can be walked to, without a burn, and nothing is too steep.
+static int Whole(int burns)
 {
     static short d[H][W];
     int x, y;
@@ -569,11 +576,11 @@ static int Whole(void)
         for (x = 0; x < W; x++)
             d[y][x] = 9999;
     d[2][MID] = 0;
-    Walk(d, 1);
+    Walk(d, burns ? 2 : 1);
     for (y = 1; y < H - 1; y++)
         for (x = 1; x < W - 1; x++)
         {
-            if (!Open(x, y) || Stands(x, y))
+            if (!Open(x, y) || Stands(x, y) || (burns && Drawn(x, y) == '~'))
                 continue;
             if (d[y][x] >= 9999)
                 return 0;
@@ -622,7 +629,7 @@ void GH_MoonCave(void)
         rooms[2].h = -14 - R(4);
         rooms[3].h = rooms[2].h - 3;
         Build(&stuff, rooms, 4);
-        if (Whole())
+        if (Whole(m->burns))
             break;
     }
     if (gh_cave_tries >= 200)

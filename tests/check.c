@@ -1199,6 +1199,17 @@ static void ThereAndBack(int live)
     GH_SaveNow();
     h = GH_WorldHash();
     kept = GH_PlatRead(0, copy, sizeof(copy));
+    {   // whatever stands where the way comes out, he is put on open ground, not into the rock beside it
+        int n = 0, x1, y1;
+        for (y1 = 3; y1 <= 4; y1++) for (x1 = 20; x1 <= 22; x1++)
+            if (!gh_map.c[y1][x1].solid && !GH_CellHeld(x1, y1))
+                P_SpawnMobj(GH_CellCentreOf(x1, 0), GH_CellCentreOf(y1, 1), ONFLOORZ, MT_POSSESSED), n++;
+        ghn_settle(100);
+        Leave(0); Leave(0);
+        Check(n > 0 && !gh_map.c[BY()][BX()].solid && BY() > 1, "cave (%s): with %d creatures at the mouth he still arrives on open ground (%d,%d)", how, n, BX(), BY());
+        GH_PlatWrite(0, copy, kept);
+        Reload();
+    }
     Leave(0);
     Check(gh_run.place == 0 && Shootable() == alive && abs(Things(Any) - all) <= 2, "cave (%s): the surface is as it was left (%d things, %d alive)", how, Things(Any), Shootable());
     Check(BY() == 33 && BP()->mo->z == BP()->mo->floorz, "cave (%s): and he stands before the mouth", how);
@@ -1659,7 +1670,7 @@ static void Moon(int look)
     extern int gh_cave_tries;
     OnMoon(look, 1, 7);
     Check(gh_run.place == PLACE_SURFACE && gh_run.look == look && BX() == 28 && !strncmp(GH_SaveSummary(), name, strlen(name)), "%s: he stands on it, and the saved run says so", name);
-    for (seed = 1; seed <= 24; seed++)
+    for (seed = 1; seed <= 100; seed++)
     {
         gh_run.seed = seed * 7331;
         gh_run.moon = 1 + seed % 6;
@@ -1677,8 +1688,8 @@ static void Moon(int look)
         badcave += Sound(gh_moons[look].cave, seed);
         if (gh_cave_tries > tries) tries = gh_cave_tries;
     }
-    Check(bad == 0, "%s: 24 surfaces can be finished, with all of it in reach and no traps", name);
-    Check(badcave == 0, "%s: 24 caves can be, too", name);
+    Check(bad == 0, "%s: 100 surfaces can be finished, with all of it in reach and no traps", name);
+    Check(badcave == 0, "%s: 100 caves can be, too", name);
     Check(tries < 80 && lines < 32768, "%s: at most %d drawn for one, and the tables stay in range (%d)", name, tries, lines);
 
     for (seed = 1; seed <= 2; seed++)

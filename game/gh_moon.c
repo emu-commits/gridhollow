@@ -853,11 +853,12 @@ static void Fires(void)
 }
 
 // Can it be played? From the ship to the beacon without a burn, to the cave, down from
-// the ledge, and to everything that lies about; and the beacon is a walk away.
+// the ledge, and to everything that lies about; the beacon is a walk away; and nowhere
+// can he drop to a spot he can't walk out of.
 static int Works(const gh_moon_t *m)
 {
     const gh_gate_t *mouth = &gh_map.gates[0], *hatch = &gh_map.gates[1];
-    int i;
+    int i, x, y, d;
     Walk(0);
     if (s_far[gh_map.exity][gh_map.exitx] < 0) BAD(3);
     if (s_far[gh_map.exity][gh_map.exitx] < (m->crags ? 34 : 44)) BAD(4);
@@ -866,6 +867,15 @@ static int Works(const gh_moon_t *m)
     for (i = 0; i < gh_map.nthings; i++)
         if (GH_GenPickup(gh_map.things[i].type) && s_far[gh_map.things[i].y][gh_map.things[i].x] < 0)
             BAD(7);
+    for (y = 2; y < N - 2; y++)
+        for (x = 2; x < N - 2; x++)
+            for (d = 0; d < 4 && s_far[y][x] >= 0; d++)
+            {
+                int nx = x + (d == 0) - (d == 1), ny = y + (d == 2) - (d == 3);
+                const gh_cell_t *a = LandAt(x, y), *b = LandAt(nx, ny);
+                if (!b->solid && !a->rail && b->floor < a->floor - 24 && s_far[ny][nx] < 0 && b->feat != FEAT_HAZARD)
+                    BAD(7);
+            }
     return 1;
 }
 

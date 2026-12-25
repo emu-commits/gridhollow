@@ -125,7 +125,7 @@ void GH_Arrive(void)
     for (r = 1; r < 5 && GH_CellHeld(cx, cy); r++)
         for (y = g->ay - r; y <= g->ay + r; y++)
             for (x = g->ax - r; x <= g->ax + r; x++)
-                if (GH_CellHeld(cx, cy) && !GH_CellHeld(x, y) && GH_GateHere(x, y) < 0
+                if (GH_CellHeld(cx, cy) && !GH_CellHeld(x, y) && GH_GateHere(x, y) < 0 && !gh_map.c[y][x].solid && !gh_map.c[y][x].door
                  && abs(gh_map.c[y][x].floor - gh_map.c[g->ay][g->ax].floor) <= 24)
                     cx = x, cy = y;
     GH_Place(mo, GH_CellCentreOf(cx, 0), GH_CellCentreOf(cy, 1));

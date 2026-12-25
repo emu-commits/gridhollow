@@ -10,7 +10,7 @@ level can also be played in turns, one grid step at a time.
 
 ![The gatehouse](docs/screenshots/gatehouse.png)
 
-![Four fights in the gatehouse yard: crossbow, crystal scepter, fire wand and bladed staff against an imp, a horned demon, a fiend and a serpent](docs/screenshots/blasphemer.png)
+![Four fights on Ochre Reach: crossbow, crystal scepter, fire wand and bladed staff against an imp, a horned demon, a fiend and a serpent](docs/screenshots/blasphemer.png)
 
 ![Six floors of the Descent](docs/screenshots/descent.png)
 
@@ -49,7 +49,7 @@ level can also be played in turns, one grid step at a time.
   pairs, an antlered fiend that has to reach you but is quick about it, and a slow, tough
   horned demon that throws burning skulls.
 - **The Gatehouse**, a hand-made level of five rooms with a key, a locked door and
-  the way down. All four new weapons and all four new creatures are in it. Win and death screens end the run.
+  the way down. Win and death screens end the run.
 - **The Descent** ([game/gh_gen.c](game/gh_gen.c)): six floors, new every run.
   Hand-made room pieces are turned, mirrored and joined at random, with loops, a
   locked way down, treasure rooms behind a second key, and a boss on the last
@@ -59,7 +59,9 @@ level can also be played in turns, one grid step at a time.
 - **Ochre Reach** ([game/gh_outdoor.c](game/gh_outdoor.c)), a test of open-air
   levels: a landing site on a desert moon, with an outpost to the north, a crater,
   a lookout, a canyon with a cave and a pond. Rovers, domes, rocks and dry plants
-  stand about, and machines that walk on two legs. Find the blue key, open the outpost
+  stand about, and machines that walk on two legs. All the new weapons and creatures
+  are here: the staff and the wand lie on the way out of the landing pad, the crossbow by
+  the wreck in the crater, the scepter in the cave. Find the blue key, open the outpost
   and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn,
   or at full speed whenever you lift your thumbs,

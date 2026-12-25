@@ -22,7 +22,9 @@ this engine go outdoors. December 2026.
 - **Something that isn't a demon.** One walking machine, from the same kit.
 
 ## What it still lacks
-- **People and wildlife.** The kit's are cartoon animals, so they were left out.
+- **People and wildlife.** The kit's are cartoon animals, so they were left out. Blasphemer's
+  imp, serpent, fiend and horned demon stand out better on open sand than Freedoom's do, but
+  they are demons all the same.
 - **Water.** One deep blue floor, no shore or foam.
 - **Far-off detail.** Rough textures shimmer and flicker at a distance, because the
   engine always draws them at full detail.
@@ -34,7 +36,7 @@ this engine go outdoors. December 2026.
   shorelines stop looking like stacked boxes. Long straight cliffs still do.
 - **Sun and shadow.** Shadows are worked out once, when the level is built. They do
   more for the look than any texture.
-- **Room for big views.** The busiest view has 4,900 wall pieces, where Doom had room
+- **Room for big views.** The busiest view has 5,500 wall pieces, where Doom had room
   for 256. Limits on walls, floors, sprites and view spans were raised, two that were
   written past unchecked now have checks or enough room, and floors are looked up faster.
 - **Roofs.** The engine can't show a roof from above, or anything under anything else:
@@ -49,7 +51,7 @@ this engine go outdoors. December 2026.
 - `gh_cell_t.stands` gives a prop's height, so it throws a shadow when the level is built.
 - Rocks and plants are scattered from the level's own numbers, the same on every visit,
   and never where they would shut a path (`make check` walks them all).
-- The engine draws at most 256 sprites in a view. The busiest view here has about 160.
+- The engine draws at most 256 sprites in a view. The busiest view here has about 195.
   Each sprite is checked against every wall piece that may hide it, so
   `engine/r_things.c` keeps a short list of those.
 

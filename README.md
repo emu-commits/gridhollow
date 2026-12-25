@@ -1,12 +1,14 @@
-# Gridhollow
+# Sevenhollow
 
-**Gridhollow** (code name) is an open-source roguelike RPG built on
-the original Doom engine, by way of [doomgeneric](https://github.com/ozkl/doomgeneric).
+**Sevenhollow** is an open-source action RPG built on the original Doom engine, by way of
+[doomgeneric](https://github.com/ozkl/doomgeneric). It began under the code name Gridhollow, which
+the repository, the web address and the source files keep.
 You run and gun in real time with two thumbs, the world freezes the moment
-you lift them, and the whole thing runs in a phone browser from GitHub Pages. Every
-level can also be played in turns, one grid step at a time.
+you lift them, and the whole thing runs in a phone browser from GitHub Pages.
 
 **Play the prototype:** https://emu-commits.github.io/gridhollow/
+
+![The title screen: a figure on an ochre moon, the next moon ahead with one vault lit](docs/screenshots/title.png)
 
 ![The gatehouse](docs/screenshots/gatehouse.png)
 
@@ -21,14 +23,14 @@ level can also be played in turns, one grid step at a time.
 ![The landing on Ochre Reach: a spark among the stars, the ship braking, dust on the pad, and the view as you step out](docs/screenshots/landing.png)
 
 ## The game so far
-- **Full speed** ([game/gh_live.c](game/gh_live.c)), the default for a new run.
+- **Full speed** ([game/gh_live.c](game/gh_live.c)), the way a new game plays.
   Doom's own movement and monsters, on twin sticks, with the player at a pace a
   thumb can steer: a full push covers 233 units a second, about Skyrim's sprint for
   his height, against 583 in Doom. The world runs only while a
   thumb is on a stick or a key is held; otherwise everything hangs where it is and
   the page stops drawing. Shots bend a little toward a monster in sight, healing
   items use themselves when health runs low, and monsters hit less than half as
-  hard as in turns, because they hit more often. **Pace** in the New run menu switches to:
+  hard as in turns, because they hit more often. The test levels can still be played in:
 - **Turns on a grid** ([game/gh_turn.c](game/gh_turn.c)). You stand on the centre
   of a 64x64-unit cell (one floor flat), face one of four directions and move one
   cell per action. A step, shot, use, item or wait runs the world for one short
@@ -60,16 +62,16 @@ level can also be played in turns, one grid step at a time.
   throw their cleavers; a wraith that drifts over rock and heals on what it takes from you;
   and a boss, the witch on her maw, who spits three flames at a time and calls wraiths when
   she is losing.
-- **The Gatehouse**, a hand-made level of five rooms with a key, a locked door and
+- **The Gatehouse** (a test level, under Settings), a hand-made level of five rooms with a key, a locked door and
   the way down. Win and death screens end the run.
-- **The Descent** ([game/gh_gen.c](game/gh_gen.c)): six floors, new every run.
+- **The Descent** (a test level too, [game/gh_gen.c](game/gh_gen.c)): six floors, new every run.
   Hand-made room pieces are turned, mirrored and joined at random, with loops, a
   locked way down, treasure rooms behind a second key, and a boss on the last
   floor. Monsters and finds change with depth, and each floor has its own look.
   Death is final: the save goes with you. Add `?seed=123` to the page address to
   play the same floors again.
-- **Ochre Reach** ([game/gh_outdoor.c](game/gh_outdoor.c)), a test of open-air
-  levels: a landing site on a desert moon, with an outpost to the north, a crater,
+- **Ochre Reach** ([game/gh_outdoor.c](game/gh_outdoor.c)), the first moon and
+  where a new game starts: a landing site on a desert moon, with an outpost to the north, a crater,
   a lookout, a canyon with a cave and a pond. Rovers, domes, rocks and dry plants
   stand about, and machines that walk on two legs. All the new weapons and creatures
   are here: the staff and the wand lie on the way out of the landing pad, the crossbow by
@@ -155,5 +157,5 @@ GPL-2.0, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Game data is
 time, plus sprites made from the [Ultimate Space Kit](https://quaternius.com/packs/ultimatespacekit.html)
 by Quaternius (CC0) and weapons, creatures and sounds from
 [Blasphemer](https://github.com/Blasphemer/blasphemer) and
-[Lästermaul](https://github.com/GeorgePieVG/lastermaul) (both BSD-3-Clause). Gridhollow uses no id Software game data and is not affiliated with id
+[Lästermaul](https://github.com/GeorgePieVG/lastermaul) (both BSD-3-Clause). Sevenhollow uses no id Software game data and is not affiliated with id
 Software.

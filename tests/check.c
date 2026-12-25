@@ -236,7 +236,7 @@ static void Rules(void)
     Check(GH_DebugState(0) && BP()->health == 80 && gh_run.turns == 0, "Play again starts a fresh run (%d, %d health, %d turns)", GH_DebugState(0), BP()->health, gh_run.turns);
     PressN("`");
     Check(GH_UiScreen() == UI_PAUSE, "Esc or ` pauses");
-    for (i = 0; i < 6; i++) PressN("s");
+    for (i = 0; i < 5; i++) PressN("s");
     ghn_press(13);
     Check(GH_UiScreen() == UI_TITLE && GH_SaveExists(), "Save and leave goes to the title (\"%s\")", GH_SaveSummary());
 }
@@ -516,10 +516,39 @@ static void Descent(void)
     gamestate = GS_DEMOSCREEN;
     ghn_settle(100);
     GH_UiKey(1, 13);
-    GH_UiKey(1, 13);
     GH_Drawer();
-    Check(GH_UiScreen() == UI_NONE, "a picked level starts even if a frame is drawn first");
+    Check(GH_UiScreen() == UI_NONE, "a new game starts even if a frame is drawn first");
     ghn_settle(300);
+    GH_SceneSkip();
+    ghn_settle(300);
+    Check(GH_MODE() == MODE_REACH && GH_Live(), "and it is Ochre Reach, at full speed");
+    // With a saved game, a new one asks first, and only a yes replaces it.
+    i = gh_run.seed;
+    GH_SaveNow();
+    GH_UiOpen(UI_TITLE);
+    gamestate = GS_DEMOSCREEN;
+    ghn_settle(100);
+    ghn_press(0xaf); ghn_press(13);
+    Check(GH_UiScreen() == UI_CONFIRM && GH_SaveExists(), "a new game over a saved one asks first");
+    ghn_press(13);
+    Check(GH_UiScreen() == UI_TITLE && GH_UiSelection() == 1 && GH_SaveExists(), "keeping it goes back to the same row");
+    ghn_seed = i + 1;
+    ghn_press(13); ghn_press(0xaf); ghn_press(13);
+    Check(GH_UiScreen() == UI_NONE && (int)gh_run.seed == i + 1, "starting over starts a new one");
+    GH_SceneSkip();
+    ghn_settle(300);
+    // Back from the test levels is Settings, then the title.
+    GH_SaveDelete();
+    GH_UiOpen(UI_TITLE);
+    gamestate = GS_DEMOSCREEN;
+    ghn_settle(100);
+    ghn_press(0xaf); ghn_press(0xaf); ghn_press(13);
+    ghn_press(0xaf); ghn_press(0xaf); ghn_press(13);
+    n = GH_UiScreen();
+    ghn_press(27);
+    Check(n == UI_TESTS && GH_UiScreen() == UI_SETTINGS && GH_UiSelection() == 2, "test levels go back to the settings");
+    ghn_press(27);
+    Check(GH_UiScreen() == UI_TITLE && GH_UiSelection() == 2, "and those to the title");
     // An open page for days: the engine's clock must not wrap.
     Start(MODE_DESCENT, 33);
     KillAll();
@@ -1152,6 +1181,7 @@ static void LiveWalk(void)
 // The landing scene of Ochre Reach
 
 // Start a run the way a player does, from the menu, and stop as soon as it is there.
+// row 2 is a new game; 0 and 1 are the test levels, under Settings.
 static void FromMenu(int live, int row, int seed)
 {
     static int pace = 1;    // the menu remembers it
@@ -1161,14 +1191,28 @@ static void FromMenu(int live, int row, int seed)
     GH_SaveDelete();
     GH_UiOpen(UI_TITLE);
     ghn_settle(100);
-    ghn_press(13);
-    if (pace != !!live)     // the pace row, and back to the first level
+    if (row == 2 && !live)  // no menu starts it in turns any more; old saved runs can be
     {
-        pace = !pace;
-        ghn_press(0xad); ghn_press(13); ghn_press(0xaf);
+        GH_UiOpen(UI_NONE);
+        GH_NewRun(MODE_REACH, seed);
+        GH_SceneArm();
+        ghn_tic(); ghn_tic();
+        return;
     }
-    for (; row > 0; row--)
-        ghn_press(0xaf);
+    if (row < 2)
+    {
+        ghn_press(0xaf); ghn_press(0xaf); ghn_press(13);
+        ghn_press(0xaf); ghn_press(0xaf); ghn_press(13);
+        if (GH_UiScreen() != UI_TESTS)
+            printf("FromMenu: the test levels are not where they were\n");
+        if (pace != !!live) // the pace row, and back to the first level
+        {
+            pace = !pace;
+            ghn_press(0xad); ghn_press(13); ghn_press(0xaf);
+        }
+        for (; row > 0; row--)
+            ghn_press(0xaf);
+    }
     ghn_key(1, 13); ghn_tic(); ghn_key(0, 13);
     ghn_tic();
 }

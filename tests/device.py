@@ -42,7 +42,9 @@ with tempfile.TemporaryDirectory() as tmp:
     time.sleep(1.5)
     title = frame()
     check(len(title) == 320 * 170 * 2 and len(set(title)) > 40, "the title screen is on the 320x170 display")
-    press(fd, "enter"); press(fd, "up"); press(fd, "enter"); press(fd, "down"); press(fd, "down"); press(fd, "enter", 1.0)  # in turns, second level
+    press(fd, "down"); press(fd, "down"); press(fd, "enter")                 # settings
+    press(fd, "down"); press(fd, "down"); press(fd, "enter")                 # test levels
+    press(fd, "up"); press(fd, "enter"); press(fd, "down"); press(fd, "down"); press(fd, "enter", 1.0)  # in turns, second level
     first = frame()
     check(first != title, "keys start a run")
     press(fd, "q"); press(fd, "w"); press(fd, "z")

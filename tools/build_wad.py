@@ -391,15 +391,16 @@ def patch(rows, left, top):
 # 4 serve the other side too, mirrored by the engine.
 own_sprites = []
 for f in sorted((root / "art").glob("*/*.png")):
-    if f.parent.name == "landing":      # below
+    if f.parent.name in ("landing", "title"):   # below
         continue
     name, left, top = f.stem.split("_")
     if name[5] in "234":
         name += name[4] + str(10 - int(name[5]))
     own_sprites.append((name, patch(png(f), int(left), int(top))))
-# The ship of the landing scene (art/landing, made by tools/landing/landing.py). Not
-# one of Doom's sprites: game/gh_scene.c draws these.
-for f in sorted((root / "art" / "landing").glob("*.png")):
+# The ship of the landing scene (art/landing, made by tools/landing/landing.py) and the
+# title picture and lettering (art/title, by tools/title/title.py). Not Doom's sprites:
+# game/gh_scene.c and game/gh_title.c draw these.
+for f in sorted((root / "art" / "landing").glob("*.png")) + sorted((root / "art" / "title").glob("*.png")):
     name, left, top = f.stem.split("_")
     out.append((name, patch(png(f), int(left), int(top))))
 sprites = [(n, b) for n, b in between("S_START", "S_END") if n[:4] in SPRITES]

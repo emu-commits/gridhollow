@@ -1,6 +1,6 @@
 # Credits and licenses
 
-Gridhollow is free software under the GNU General Public License, version 2
+Sevenhollow (code name Gridhollow) is free software under the GNU General Public License, version 2
 (see `LICENSE`).
 
 ## Engine
@@ -44,6 +44,8 @@ Gridhollow is free software under the GNU General Public License, version 2
 - `art/landing/` holds the ship of the landing scene. It is our own: the lander from
   the level, drawn by `tools/landing/` with the Freedoom textures the level gives it.
   Its sound is made from noise by `tools/build_wad.py`.
+- `art/title/` and `web/icon.png` hold the title picture, the lettering and the icon. They are
+  our own, drawn by `tools/title/`; the grain of rock and ground is Freedoom's.
 - `art/lastermaul/` holds weapons, creatures, shots and sounds from **Lästermaul**
   (https://github.com/GeorgePieVG/lastermaul, commit `1012165`), BSD-3-Clause, copyright
   the contributors to the Lästermaul project. Its license is in `art/lastermaul/COPYING` and
@@ -57,6 +59,6 @@ Gridhollow is free software under the GNU General Public License, version 2
   - Sounds: AntonR (ratman, orc's death, blade's hit, burning blade, the orb's burst), Burgish
     (orc), the LibreQuake project (wraith, witch, blade's swing), Freedoom (the orb),
     Blasphemer (eye staff)
-- Levels, rules, screens and the 5x7 font are Gridhollow's own.
-- Gridhollow does not use or distribute any of id Software's commercial game
+- Levels, rules, screens and the 5x7 font are Sevenhollow's own.
+- Sevenhollow does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

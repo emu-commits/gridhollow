@@ -12,8 +12,8 @@
 
 enum
 {
-    UI_NONE, UI_TITLE, UI_MODE, UI_PAUSE, UI_BAG, UI_LOG, UI_HELP,
-    UI_DEAD, UI_WON, UI_CONFIRM
+    UI_NONE, UI_TITLE, UI_TESTS, UI_PAUSE, UI_BAG, UI_LOG, UI_HELP,
+    UI_DEAD, UI_WON, UI_CONFIRM, UI_SETTINGS, UI_CREDITS, UI_COUNT
 };
 
 // Layout. The small layout is for 320x170 screens with square pixels.

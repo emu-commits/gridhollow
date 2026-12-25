@@ -1,18 +1,17 @@
 {
-  "name": "Gridhollow",
-  "short_name": "Gridhollow",
+  "name": "@NAME@",
+  "short_name": "@NAME@",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "any",
   "background_color": "#000000",
   "theme_color": "#000000",
-  "description": "A roguelike RPG built on the Doom engine. Lift your thumbs and the world waits.",
+  "description": "An action RPG built on the Doom engine. Seven moons, and someone always a moon ahead of you.",
   "scope": "./",
   "categories": ["games"],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -18,9 +18,11 @@
 #include "gh_ui.h"
 #include "gh_level.h"
 #include "gh_live.h"
+#include "gh_name.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
 #include "gh_scene.h"
+#include "gh_title.h"
 #include "gh_turn.h"
 
 #include "doomdef.h"
@@ -46,10 +48,11 @@ int gh_small = 0;
 static int s_ui = UI_NONE;
 static int s_sel, s_back;       // highlighted row; screen that Back returns to
 static int s_scroll;            // message log
-static int s_live = 1;          // new runs are at full speed, not in turns
+static int s_was[UI_COUNT];     // the row each screen was left on, for coming back to it
+static int s_live = 1;          // test levels start at full speed, not in turns
+static int s_start;             // the level that waits for "Start over"
 extern int sfxVolume, usegamma;
 extern boolean automapactive;
-byte *R_GetColumn(int tex, int col);
 
 int GH_ScreenRows(void) { return gh_small ? 170 : 200; }
 int GH_ViewRows(void) { return gh_small ? 136 : 160; }
@@ -66,7 +69,7 @@ int GH_UiSelection(void) { return s_sel; }
 // ---------------------------------------------------------------------------
 // Drawing
 
-enum { C_WHITE, C_GREY, C_DARK, C_GOLD, C_GREEN, C_BLUE, C_RED };
+enum { C_WHITE, C_GREY, C_DARK, C_GOLD, C_GREEN, C_BLUE, C_RED, C_BONE };
 
 static void Fill(int x, int y, int w, int h, int color)
 {
@@ -77,28 +80,10 @@ static void Fill(int x, int y, int w, int h, int color)
         memset(I_VideoBuffer + y * SCREENWIDTH + x, color, w);
 }
 
-static void DrawPatchAt(patch_t *p, int x, int y)
-{
-    int w = SHORT(p->width), cx, i;
-    x -= SHORT(p->leftoffset);
-    y -= SHORT(p->topoffset);
-    for (cx = 0; cx < w; cx++)
-    {
-        column_t *col = (column_t *)((byte *)p + LONG(p->columnofs[cx]));
-        for (; col->topdelta != 0xff; col = (column_t *)((byte *)col + col->length + 4))
-            for (i = 0; i < col->length; i++)
-            {
-                int yy = y + col->topdelta + i, xx = x + cx;
-                if (yy >= 0 && yy < SCREENHEIGHT && xx >= 0 && xx < SCREENWIDTH)
-                    I_VideoBuffer[yy * SCREENWIDTH + xx] = ((byte *)col + 3)[i];
-            }
-    }
-}
-
 // Palette index of each text color, and how many steps darker the bottom row of
 // large text gets.
 static const struct { byte c, fade; } s_colors[] = {
-    { 82, 12 }, { 94, 8 }, { 103, 4 }, { 161, 5 }, { 114, 7 }, { 197, 5 }, { 176, 7 }
+    { 82, 12 }, { 94, 8 }, { 103, 4 }, { 161, 5 }, { 114, 7 }, { 197, 5 }, { 176, 7 }, { 129, 5 }
 };
 
 // First and last used column of a glyph; the font is spaced by shape.
@@ -293,10 +278,10 @@ static void DrawScene(void)
     // The name comes up letter by letter.
     snprintf(name, sizeof(name), "%s", GH_SceneCaption());
     n = (GH_SceneAt() - 18) / 2;
-    i = (SCREENWIDTH - TextWidth(name, 2)) / 2;
+    i = (SCREENWIDTH - GH_LettersWidth(name, LETTERS_SMALL)) / 2;
     if (n < (int)strlen(name))
         name[n > 0 ? n : 0] = 0;
-    Text(i, y + (gh_small ? 0 : 4), name, C_GOLD, 2);
+    GH_Letters(i, y + (gh_small ? 14 : 18), name, LETTERS_SMALL);
     Centre(GH_ScreenRows() - (gh_small ? 10 : 12), gh_small ? "Any key skips" : "Tap to skip", C_DARK, 1);
 }
 
@@ -304,7 +289,8 @@ static void DrawScene(void)
 // Screens
 
 #define MAX_ROWS 14
-typedef struct { char text[56], note[72]; int id, off, color; } row_t;
+// gauge: 0 for none, else one more than the lit marks out of five.
+typedef struct { char text[56], note[72]; int id, gauge; } row_t;
 static row_t s_rows[MAX_ROWS];
 static int s_nrows, s_rowy, s_rowh;     // where the rows were last drawn
 
@@ -317,15 +303,14 @@ static row_t *Row(int id, const char *text, const char *note)
     snprintf(r->text, sizeof(r->text), "%s", text);
     snprintf(r->note, sizeof(r->note), "%s", note ? note : "");
     r->id = id;
-    r->color = C_WHITE;
     return r;
 }
 
 enum
 {
-    ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_REACH, ROW_HELP, ROW_SOUND,
-    ROW_BAG, ROW_LOG, ROW_QUIT, ROW_ABANDON, ROW_YES, ROW_TITLE, ROW_AGAIN,
-    ROW_GAMMA, ROW_PACE, ROW_ITEM = 100
+    ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_HELP, ROW_SETTINGS, ROW_CREDITS,
+    ROW_SOUND, ROW_GAMMA, ROW_TESTS, ROW_PACE, ROW_BAG, ROW_LOG, ROW_QUIT, ROW_YES, ROW_TITLE, ROW_AGAIN,
+    ROW_ITEM = 100
 };
 
 static void BuildRows(void)
@@ -339,19 +324,23 @@ static void BuildRows(void)
         case UI_TITLE:
             if (GH_SaveExists())
                 Row(ROW_CONTINUE, "Continue", GH_SaveSummary());
-            Row(ROW_NEW, "New run", "");
+            Row(ROW_NEW, "New game", "Land on Ochre Reach.");
             Row(ROW_HELP, "How to play", "");
-            snprintf(buf, sizeof(buf), "Sound: %d", sfxVolume * 10 / 15);
-            Row(ROW_SOUND, buf, "");
-            snprintf(buf, sizeof(buf), "Brightness: %d", usegamma + 1);
-            Row(ROW_GAMMA, buf, "");
+            Row(ROW_SETTINGS, "Settings", "");
+            Row(ROW_CREDITS, "Credits", "");
             break;
-        case UI_MODE:
+        case UI_SETTINGS:
+            Row(ROW_SOUND, "Sound", "")->gauge = 1 + sfxVolume / 3;     // Doom volumes run 0..15
+            Row(ROW_GAMMA, "Brightness", "")->gauge = 2 + usegamma;
+            if (gamestate == GS_DEMOSCREEN)
+                Row(ROW_TESTS, "Test levels", "Early levels, kept for trying things out.");
+            Row(ROW_BACK, "Back", "");
+            break;
+        case UI_TESTS:
             Row(ROW_PACE, s_live ? "Pace: full speed" : "Pace: in turns",
-                s_live ? "Real time. Lift your thumbs and it all stops." : "The world waits for you. Nothing moves until you do.");
-            Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level. Start here.");
-            Row(ROW_DESCENT, "The Descent", "Six new floors every run. Death is final.");
-            Row(ROW_REACH, "Ochre Reach", "A test of open ground: a landing site on a far moon.");
+                s_live ? "Real time. Lift your thumbs and it all stops." : "Nothing moves until you do.");
+            Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level.");
+            Row(ROW_DESCENT, "The Descent", "Six floors, new every time.");
             Row(ROW_BACK, "Back", "");
             break;
         case UI_PAUSE:
@@ -359,12 +348,8 @@ static void BuildRows(void)
             Row(ROW_BAG, "Bag", "");
             Row(ROW_LOG, "Messages", "");
             Row(ROW_HELP, "How to play", "");
-            snprintf(buf, sizeof(buf), "Sound: %d", sfxVolume * 10 / 15);
-            Row(ROW_SOUND, buf, "");
-            snprintf(buf, sizeof(buf), "Brightness: %d", usegamma + 1);
-            Row(ROW_GAMMA, buf, "");
-            Row(ROW_QUIT, "Save and leave", GH_Live() ? "The run is saved whenever you pause." : "The run is saved after every turn.");
-            Row(ROW_ABANDON, "Abandon this run", "");
+            Row(ROW_SETTINGS, "Settings", "");
+            Row(ROW_QUIT, "Save and leave", GH_Live() ? "The game is saved whenever you pause." : "The game is saved after every turn.");
             break;
         case UI_BAG:
             for (i = 0; i < NUM_IT; i++)
@@ -379,16 +364,17 @@ static void BuildRows(void)
             Row(ROW_BACK, "Close", !s_nrows ? "Your bag is empty." : GH_Live() ? "" : "Using an item takes one turn.");
             break;
         case UI_CONFIRM:
-            Row(ROW_BACK, "Keep playing", "");
-            Row(ROW_YES, "Abandon it", "This deletes the saved run.");
+            Row(ROW_BACK, "Keep my saved game", GH_SaveSummary());
+            Row(ROW_YES, "Start over", "Your saved game is lost.");
             break;
         case UI_DEAD:
         case UI_WON:
-            Row(ROW_AGAIN, "Play again", "");
+            Row(ROW_AGAIN, s_ui == UI_DEAD ? "Try again" : "Play again", "");
             Row(ROW_TITLE, "Title screen", "");
             break;
         case UI_LOG:
         case UI_HELP:
+        case UI_CREDITS:
             Row(ROW_BACK, "Close", "");
             break;
         default:
@@ -400,102 +386,121 @@ static void BuildRows(void)
 
 void GH_UiOpen(int screen)
 {
+    // The test levels open from the settings only: Back() knows that way.
     if (screen == UI_BAG || screen == UI_LOG || screen == UI_HELP || screen == UI_CONFIRM
-     || screen == UI_MODE)
+     || screen == UI_SETTINGS || screen == UI_CREDITS)
         s_back = s_ui;
+    s_was[s_ui] = s_sel;
     s_ui = screen;
-    s_sel = screen == UI_MODE;  // on the first level, not on the pace
+    s_sel = screen == UI_TESTS; // on the first level, not on the pace
     s_scroll = 0;
     BuildRows();
 }
 
+// A small square, like the mouth of a vault from far off: dark, or lit.
+static void Mouth(int x, int y, int lit)
+{
+    Fill(x, y, 5, 5, lit ? 163 : 103);
+    Fill(x + 1, y + 1, 3, 3, lit ? 160 : 108);
+}
+
 static void DrawRows(int x, int w, int top, int bottom)
 {
-    int h = s_nrows ? (bottom - top) / s_nrows : 0, i;
+    // The order in which the dots of a 4x4 patch go out, for light that fades to the right.
+    static const byte order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    int h = s_nrows ? (bottom - top) / s_nrows : 0, i, k, xx, yy;
     if (h > 18) h = 18;
     s_rowy = top;
     s_rowh = h;
     for (i = 0; i < s_nrows; i++)
     {
-        int y = top + i * h;
-        if (i == s_sel)
-        {
-            Fill(x, y, w, h - 1, 107);
-            Fill(x, y, 2, h - 1, 162);
-        }
-        Text(x + 8, y + (h - 8) / 2, s_rows[i].text, i == s_sel ? C_GOLD : s_rows[i].color, 1);
+        int y = top + i * h, mid = y + (h - 8) / 2;
+        for (yy = y; i == s_sel && yy < y + h - 1; yy++)
+            for (xx = 0; xx < w; xx++)
+                if (xx * 17 / w <= 16 - order[yy & 3][xx & 3])
+                    I_VideoBuffer[yy * SCREENWIDTH + x + xx] = xx < w / 3 ? 237 : 239;
+        Mouth(x + 4, mid + 1, i == s_sel);
+        k = Text(x + 15, mid, s_rows[i].text, i == s_sel ? C_GOLD : C_BONE, 1);
+        for (xx = 0; s_rows[i].gauge && xx < 5; xx++)
+            Mouth((k > x + 80 ? k : x + 80) + 6 + xx * 8, mid + 1, xx < s_rows[i].gauge - 1);
     }
 }
 
-static void Panel(const char *title, int color)
+static void Panel(const char *title)
 {
-    int rows = GH_ScreenRows();
-    Dim(20);
-    Centre(gh_small ? 6 : 8, title, color, 2);
-    Fill(20, gh_small ? 24 : 28, SCREENWIDTH - 40, 1, 104);
-    if (s_nrows && s_rows[s_sel].note[0])
-        Centre(rows - 12, s_rows[s_sel].note, C_GREY, 1);
-}
-
-static void WallBack(int tex, int shade)
-{
-    int x, y, w = 128, rows = GH_ScreenRows();
-    const lighttable_t *map;
-    for (x = 0; x < SCREENWIDTH; x++)
+    int rows = GH_ScreenRows(), x, y = gh_small ? 25 : 30;
+    if (gamestate != GS_DEMOSCREEN)
+        Dim(20);
+    GH_LettersCentred(y - 6, title, LETTERS_SMALL);
+    for (x = 24; x < SCREENWIDTH - 24; x++)     // a line that fades at both ends
     {
-        const byte *col = R_GetColumn(tex, x & (w - 1));
-        int dx = x < 160 ? 160 - x : x - 160;
-        for (y = 0; y < rows; y++)
-        {
-            int dy = y < 90 ? 90 - y : y - 90;
-            int l = shade + (dx + dy) / 14;
-            map = colormaps + (l > 31 ? 31 : l) * 256;
-            I_VideoBuffer[y * SCREENWIDTH + x] = map[col[y & 127]];
-        }
+        int in = x < 160 ? x - 24 : SCREENWIDTH - 25 - x;
+        I_VideoBuffer[y * SCREENWIDTH + x] = in > 90 ? 146 : in > 50 ? 148 : in > 20 ? 150 : 239;
     }
+    if (s_nrows && s_rows[s_sel].note[0])
+        Centre(rows - 13, s_rows[s_sel].note, C_GREY, 1);
 }
 
 static void DrawTitle(void)
 {
-    int y = gh_small ? 16 : 24;
-    WallBack(R_TextureNumForName("STONE3"), 10);
-    DrawPatchAt(W_CacheLumpName("TREDA0", PU_CACHE), 32, gh_small ? 110 : 130);
-    DrawPatchAt(W_CacheLumpName("TREDA0", PU_CACHE), 288, gh_small ? 110 : 130);
-    Centre(y, "GRIDHOLLOW", C_GOLD, 4);
-    Centre(y + 36, "The world waits for you", C_GREY, 1);
-    DrawRows(70, 180, y + 56, GH_ScreenRows() - 26);
+    int rows = GH_ScreenRows();
+    GH_TitlePicture(0);
+    GH_LettersCentred(gh_small ? 37 : 50, GH_NAME, LETTERS_BIG);
+    DrawRows(18, 136, gh_small ? 56 : 74, gh_small ? 136 : 154);
     if (s_nrows && s_rows[s_sel].note[0])
-        Centre(GH_ScreenRows() - 22, s_rows[s_sel].note, C_WHITE, 1);
-    Centre(GH_ScreenRows() - 10, "Doom engine. Art: Freedoom, Blasphemer, Lastermaul", C_DARK, 1);
+        Text(22, rows - 14, s_rows[s_sel].note, C_BONE, 1);
+}
+
+// Lines of text; one that starts with * is a heading.
+static void DrawText(int x, int y, const char *const *text, int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        Text(x, y + i * (gh_small ? 9 : 10), text[i] + (text[i][0] == '*'), text[i][0] == '*' ? C_GOLD : C_BONE, 1);
 }
 
 static void DrawHelp(void)
 {
     static const char *const text[] = {
-        "Full speed: left stick moves, right stick turns.",
-        "Tap the right stick to fire. Tap, then hold,",
-        "to keep firing. Lift both thumbs to pause.",
-        "",
-        "In turns: a step, shot, use or wait is one turn,",
-        "turning is free. Drag the view to look around.",
-        "",
-        "Keys: W A S D step  Q E turn  F or Ctrl fire",
-        "Space use  Z wait  I bag  1-7 weapon",
-        "Tab map  L messages  Esc menu",
-        "",
-        "Glowing red pads lead down. Death ends the run.",
+        "*Sticks",
+        "Left moves you, right turns you.",
+        "Tap the right one to attack. Tap, then hold,",
+        "to keep on. Lift both thumbs: the world stops.",
+        "Drag the picture to look around.",
+        "*Keys",
+        "W A S D move   Q E turn   F attack   Space use",
+        "1-7 weapon   I bag   Tab map   Esc menu",
+        "*The way on",
+        "A glowing red pad takes you off a moon.",
+        "If you die, you start over.",
     };
-    int i, y = gh_small ? 28 : 36;
-    Panel("How to play", C_GOLD);
-    for (i = 0; i < (int)(sizeof(text) / sizeof(text[0])); i++)
-        Text(14, y + i * (gh_small ? 9 : 10), text[i], C_WHITE, 1);
-    DrawRows(110, 100, GH_ScreenRows() - 32, GH_ScreenRows() - 14);
+    Panel("How to play");
+    DrawText(18, gh_small ? 31 : 38, text, sizeof(text) / sizeof(text[0]));
+    DrawRows(110, 100, GH_ScreenRows() - (gh_small ? 32 : 38), GH_ScreenRows() - 14);
+}
+
+static void DrawCredits(void)
+{
+    static const char *const text[] = {
+        "*Engine",
+        "doomgeneric, from id Software's Doom source",
+        "*Art and sounds",
+        "Freedoom, Blasphemer, Lastermaul,",
+        "Ultimate Space Kit by Quaternius",
+        "*Free software",
+        "GNU GPL version 2, with no warranty.",
+        "Not affiliated with id Software. The code, and",
+        "all the names: github.com/emu-commits/gridhollow",
+    };
+    Panel("Credits");
+    DrawText(18, gh_small ? 34 : 42, text, sizeof(text) / sizeof(text[0]));
+    DrawRows(110, 100, GH_ScreenRows() - (gh_small ? 32 : 38), GH_ScreenRows() - 14);
 }
 
 static void DrawLog(void)
 {
     int i, n = gh_small ? 11 : 13, y = gh_small ? 28 : 34;
-    Panel("Messages", C_GOLD);
+    Panel("Messages");
     for (i = 0; i < n; i++)
     {
         int turn = 0;
@@ -510,20 +515,26 @@ static void DrawLog(void)
     DrawRows(110, 100, GH_ScreenRows() - 30, GH_ScreenRows() - 12);
 }
 
+static const char *Article(const char *who)
+{
+    return !strncmp(who, "the ", 4) || !strncmp(who, "an ", 3) ? "" : strchr("aeiou", who[0]) ? "an " : "a ";
+}
+
 static void DrawEnd(int won)
 {
     char buf[80];
     int y = gh_small ? 34 : 44;
-    WallBack(R_TextureNumForName(won ? "STONE3" : "MARBFACE"), won ? 8 : 14);
-    Centre(gh_small ? 10 : 16, won ? "You made it out" : "You died", won ? C_GOLD : C_RED, 2);
+    GH_TitlePicture(won ? 14 : 22);
+    GH_LettersCentred(gh_small ? 24 : 32, won ? "You made it out" : "You died", LETTERS_SMALL);
     if (won)
         snprintf(buf, sizeof(buf), GH_MODE() == MODE_GATEHOUSE
                  ? "The gatehouse is behind you."
-                 : GH_MODE() == MODE_REACH ? "You leave Ochre Reach by its own gate." : "The hollow is quiet at last.");
+                 : GH_MODE() == MODE_REACH ? "Over the next moon, a beacon is already lit." : "The hollow is quiet at last.");
+    else if (GH_MODE() == MODE_REACH)
+        snprintf(buf, sizeof(buf), "Killed by %s%s on Ochre Reach.", Article(gh_run.killer), gh_run.killer);
     else
         snprintf(buf, sizeof(buf), "Killed by %s%s on floor %d.",
-                 !strncmp(gh_run.killer, "the ", 4) || !strncmp(gh_run.killer, "an ", 3) ? ""
-                 : strchr("aeiou", gh_run.killer[0]) ? "an " : "a ", gh_run.killer, gh_run.depth);
+                 Article(gh_run.killer), gh_run.killer, gh_run.depth);
     Centre(y, buf, C_WHITE, 1);
     if (GH_Live())
         snprintf(buf, sizeof(buf), "Level %d   %d kills   %d:%02d", gh_run.level, gh_run.kills, gh_run.turns / 60, gh_run.turns % 60);
@@ -585,31 +596,36 @@ void GH_Drawer(void)
         return;
     BuildRows();
     if (gamestate == GS_DEMOSCREEN && s_ui != UI_TITLE)
-        WallBack(R_TextureNumForName("STONE3"), 10);
+        GH_TitlePicture(s_ui == UI_HELP || s_ui == UI_CREDITS ? 25 : 20);
 
     switch (s_ui)
     {
         case UI_TITLE: DrawTitle(); break;
-        case UI_MODE:
-            Panel("New run", C_GOLD);
-            DrawRows(70, 180, 50, GH_ScreenRows() - 24);
+        case UI_SETTINGS:
+            Panel("Settings");
+            DrawRows(80, 160, 50, GH_ScreenRows() - 24);
+            break;
+        case UI_TESTS:
+            Panel("Test levels");
+            DrawRows(80, 160, 50, GH_ScreenRows() - 24);
             break;
         case UI_PAUSE:
-            Panel("Paused", C_GOLD);
+            Panel("Paused");
             DrawRows(80, 160, gh_small ? 30 : 40, GH_ScreenRows() - 16);
             break;
         case UI_BAG:
-            Panel("Bag", C_GOLD);
+            Panel("Bag");
             snprintf(buf, sizeof(buf), "HP %d/%d  Level %d  Might %d  Aim %d  Toughness %d",
                      players[consoleplayer].health, gh_run.maxhp, gh_run.level, gh_run.might, gh_run.aim, gh_run.tough);
             Centre(gh_small ? 28 : 33, buf, C_GREY, 1);
             DrawRows(60, 200, gh_small ? 40 : 46, GH_ScreenRows() - 14);
             break;
         case UI_CONFIRM:
-            Panel("Abandon this run?", C_RED);
-            DrawRows(90, 140, 60, GH_ScreenRows() - 24);
+            Panel("Start over");
+            DrawRows(80, 160, 60, GH_ScreenRows() - 24);
             break;
         case UI_HELP: DrawHelp(); break;
+        case UI_CREDITS: DrawCredits(); break;
         case UI_LOG: DrawLog(); break;
         case UI_DEAD: DrawEnd(0); break;
         case UI_WON: DrawEnd(1); break;
@@ -638,12 +654,29 @@ int GH_UiCanGoBack(void)
 
 static void Back(void)
 {
-    int to = s_ui == UI_PAUSE ? UI_NONE : s_back;
+    int to = s_ui == UI_PAUSE ? UI_NONE : s_ui == UI_TESTS ? UI_SETTINGS : s_back;
     if (gamestate == GS_DEMOSCREEN && to == UI_NONE)
         to = UI_TITLE;
+    if (to == UI_SETTINGS)
+        s_back = UI_TITLE;
     s_ui = to;
-    s_sel = 0;
+    s_sel = s_was[to];
     BuildRows();
+}
+
+// A new game replaces the saved one, so ask first when there is one.
+static void Begin(int mode)
+{
+    if (s_ui != UI_CONFIRM && GH_SaveExists())
+    {
+        s_start = mode;
+        GH_UiOpen(UI_CONFIRM);
+        return;
+    }
+    GH_SaveDelete();
+    s_ui = UI_NONE;
+    GH_NewRun(mode, GH_PlatSeed());
+    GH_SceneArm();
 }
 
 static void Choose(int id)
@@ -656,29 +689,18 @@ static void Choose(int id)
             if (GH_SaveLoad())
                 s_ui = UI_NONE;
             break;
-        case ROW_NEW: GH_UiOpen(UI_MODE); break;
+        case ROW_NEW: Begin(MODE_REACH | MODE_LIVE); break;
+        case ROW_GATEHOUSE: Begin(MODE_GATEHOUSE | (s_live ? MODE_LIVE : 0)); break;
+        case ROW_DESCENT: Begin(MODE_DESCENT | (s_live ? MODE_LIVE : 0)); break;
+        case ROW_YES: Begin(s_start); break;
         case ROW_PACE: s_live = !s_live; break;
-        case ROW_GATEHOUSE:
-            GH_SaveDelete();
-            s_ui = UI_NONE;
-            GH_NewRun(MODE_GATEHOUSE | (s_live ? MODE_LIVE : 0), GH_PlatSeed());
-            break;
-        case ROW_DESCENT:
-            GH_SaveDelete();
-            s_ui = UI_NONE;
-            GH_NewRun(MODE_DESCENT | (s_live ? MODE_LIVE : 0), GH_PlatSeed());
-            break;
-        case ROW_REACH:
-            GH_SaveDelete();
-            s_ui = UI_NONE;
-            GH_NewRun(MODE_REACH | (s_live ? MODE_LIVE : 0), GH_PlatSeed());
-            GH_SceneArm();
-            break;
+        case ROW_SETTINGS: GH_UiOpen(UI_SETTINGS); break;
+        case ROW_TESTS: GH_UiOpen(UI_TESTS); break;
+        case ROW_CREDITS: GH_UiOpen(UI_CREDITS); break;
         case ROW_HELP: GH_UiOpen(UI_HELP); break;
         case ROW_LOG: GH_UiOpen(UI_LOG); break;
         case ROW_BAG: GH_UiOpen(UI_BAG); break;
         case ROW_SOUND:
-            // Doom volumes run 0..15.
             sfxVolume = sfxVolume >= 15 ? 0 : sfxVolume + 3;
             S_SetSfxVolume(sfxVolume * 8);
             GH_SaveSettings();
@@ -690,12 +712,6 @@ static void Choose(int id)
             break;
         case ROW_QUIT:
             GH_SaveNow();
-            ToTitle();
-            break;
-        case ROW_ABANDON: GH_UiOpen(UI_CONFIRM); s_back = UI_PAUSE; break;
-        case ROW_YES:
-            GH_SaveDelete();
-            gh_run.active = 0;
             ToTitle();
             break;
         case ROW_TITLE:

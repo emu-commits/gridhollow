@@ -73,14 +73,18 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 const waitFor = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(50); } return fn(); };
 
 // The title screen waits without drawing; taps pick rows.
-const UI = { none: 0, title: 1, mode: 2, pause: 3, bag: 4 };
+const UI = { none: 0, title: 1, tests: 2, pause: 3, bag: 4, settings: 10 };
+// Rows of the title without a saved game: 82 new game, 100 how to play, 118 settings.
+const toTests = async () => {
+  mod._gh_tap(160, 118); await waitFor(() => ui() === UI.settings && st().asleep, 2000);
+  mod._gh_tap(160, 94); return waitFor(() => ui() === UI.tests && st().asleep, 2000);
+};
 const ui = () => mod._gh_state(40);
 const shot = (name) => writeFileSync(path.join(path.dirname(absPng), name), png(last));
 check(await waitFor(() => ui() === UI.title && st().asleep, 8000), 'the title screen comes up and the loop sleeps');
 shot('title.png');
 { const f = frames; await sleep(500); check(frames === f, 'nothing is drawn while the title waits'); }
-mod._gh_tap(160, 88);
-check(await waitFor(() => ui() === UI.mode && st().asleep, 2000), 'a tap on New run opens the choice');
+check(await toTests(), 'taps on Settings and Test levels open them');
 mod._gh_tap(160, 58);                 // the pace: from full speed to turns
 await sleep(100);
 mod._gh_tap(160, 76);
@@ -288,16 +292,12 @@ check(now.x === at.x && now.y === at.y && now.facing === at.facing && mod._gh_st
   `the world is exactly as it was left (at ${now.x}, ${now.y})`);
 last = last || live;
 
-// The open-air level, picked from the menu: it loads, draws and takes turns.
+// A new game: the open-air level loads, draws and runs.
 const indoor = last;
 slots[0] = null;
 mod = await boot();
 check(await waitFor(() => ui() === UI.title && st().asleep, 8000), 'third start: title screen');
-mod._gh_tap(160, 88);
-await waitFor(() => ui() === UI.mode && st().asleep, 2000);
-mod._gh_tap(160, 58);
-await sleep(100);
-mod._gh_tap(160, 113);
+mod._gh_tap(160, 82);
 // It opens with the ship landing: five seconds that need no touch.
 check(await waitFor(() => mod._gh_state(63) > 0, 5000), 'Ochre Reach opens with the landing scene');
 {
@@ -313,20 +313,22 @@ check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(52
 shot('open.png');
 const o0 = st();
 await tap('w'.charCodeAt(0));
-await waitFor(() => st().turns > o0.turns && st().asleep, 3000);
-check(st().y - o0.y === 64, 'a step north works out in the open');
+await waitFor(() => st().y !== o0.y && st().asleep, 3000);
+check(st().y > o0.y && mod._gh_state(60) === 1, `a push north works out in the open, at full speed (${st().y - o0.y} units)`);
 // A second run: a key skips it.
 await tap(27); await waitFor(() => ui() === UI.pause && st().asleep, 2000);
-for (let i = 0; i < 6; i++) await tap(0xaf);
+for (let i = 0; i < 5; i++) await tap(0xaf);
 await tap(13); await waitFor(() => ui() === UI.title && st().asleep, 2000);
-mod._gh_tap(160, 88 + 18); await sleep(300);
-if (ui() !== UI.mode) { mod._gh_tap(160, 88); await sleep(300); }
-if (ui() === UI.mode) {
-  mod._gh_tap(160, 113);
+// Rows with a saved game: 82 continue, 98 new game. It asks before the old one goes.
+mod._gh_tap(160, 98);
+check(await waitFor(() => ui() === 9 && st().asleep, 2000), 'a new game over a saved one asks first');
+shot('startover.png');
+mod._gh_tap(160, 87);
+{
   const seen = await waitFor(() => mod._gh_state(63) > 10, 5000);
   await tap(13); await sleep(200);
   check(seen && mod._gh_state(63) === 0 && ui() === UI.none, 'a key skips the scene');
-} else check(false, 'back to the choice of level');
+}
 last = indoor;
 
 // Full speed, with the page's own twin sticks: the world runs while a thumb is
@@ -336,10 +338,9 @@ let shownControls = -1;
 mod = await boot({ ghControls: (m) => { shownControls = m; } });
 await waitFor(() => ui() === UI.title && st().asleep, 8000);
 check(shownControls === 3, 'the title screen shows the sticks for menus, with no way back');
-mod._gh_tap(160, 88);
-await waitFor(() => ui() === UI.mode && st().asleep, 2000);
-check(shownControls === 2, 'the choice of level has a way back');
-shot('pace.png');
+await toTests();
+check(shownControls === 2, 'the test levels have a way back');
+shot('tests.png');
 mod._gh_tap(160, 76);
 check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(60) === 1 && shownControls === 1, 'a new run is at full speed and shows the sticks');
 {

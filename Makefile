@@ -19,7 +19,7 @@ ENGINE_SRC = dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loo
   st_lib st_stuff s_sound tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc \
   i_input i_video doomgeneric
 
-GAME_SRC = gh_turn gh_live gh_look gh_monster gh_rpg gh_level gh_gen gh_outdoor gh_scene gh_ui gh_save
+GAME_SRC = gh_turn gh_live gh_look gh_monster gh_rpg gh_level gh_gen gh_outdoor gh_scene gh_title gh_ui gh_save
 GAME_HDR = $(wildcard game/*.h) game/gh_assets.def game/gh_things.def
 
 OBJS = $(addprefix $(OBJDIR)/engine/,$(addsuffix .o,$(ENGINE_SRC))) $(OBJDIR)/platform/gh_web.o $(OBJDIR)/platform/gh_sound.o \
@@ -34,7 +34,7 @@ LDFLAGS += -O2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sEXIT_RUNTIME=0 \
 
 all: $(OUTDIR)/index.html
 
-$(OUTDIR)/index.html: $(OBJS) web/shell.html web/sw.js web/manifest.webmanifest tools/finish_web.py $(WAD)
+$(OUTDIR)/index.html: $(OBJS) web/shell.html web/sw.js web/manifest.webmanifest web/icon.png game/gh_name.h tools/finish_web.py $(WAD)
 	@mkdir -p $(OUTDIR)
 	$(CC) $(OBJS) $(LDFLAGS) -o $@
 	python3 tools/finish_web.py $(OUTDIR)

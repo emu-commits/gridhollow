@@ -217,7 +217,7 @@ void GH_CraterCave(void)
             gh_cell_t *c = &gh_map.c[y][x];
             char ch = Drawn(x, y);
             int cut = y >= 36, up = rock[y][x] > 3 ? 3 : rock[y][x];
-            int light = 240 - 10 * fire[y][x], least = cut ? 136 : 144;
+            int light = 240 - 10 * fire[y][x], least = cut ? 144 : 168;
             if (!Open(x, y))
             {
                 if (ch == 'o')

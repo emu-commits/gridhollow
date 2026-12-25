@@ -20,6 +20,7 @@
 #include "gh_live.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
+#include "gh_scene.h"
 #include "gh_turn.h"
 
 #include "doomdef.h"
@@ -276,6 +277,26 @@ static void DrawHud(void)
             TextFit(3, y + 10 + i * (gh_small ? 8 : 10) + !gh_small, SCREENWIDTH - 6, line,
                     turn >= gh_run.turns - 1 ? C_WHITE : C_GREY);
     }
+}
+
+// While a scene plays: black above and below, its name, and how to skip it.
+static void DrawScene(void)
+{
+    int y = GH_ViewRows(), rows = GH_ScreenRows() - y, i, n;
+    char name[32];
+
+    if (GH_SceneDark())
+        Dim(GH_SceneDark());
+    Fill(0, 0, SCREENWIDTH, 10, 0);
+    Fill(0, y - 6, SCREENWIDTH, rows + 6, 0);
+    // The name comes up letter by letter.
+    snprintf(name, sizeof(name), "%s", GH_SceneCaption());
+    n = (GH_SceneAt() - 18) / 2;
+    i = (SCREENWIDTH - TextWidth(name, 2)) / 2;
+    if (n < (int)strlen(name))
+        name[n > 0 ? n : 0] = 0;
+    Text(i, y + (gh_small ? 0 : 4), name, C_GOLD, 2);
+    Centre(GH_ScreenRows() - (gh_small ? 10 : 12), gh_small ? "Any key skips" : "Tap to skip", C_DARK, 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -550,7 +571,9 @@ void GH_Drawer(void)
     char buf[80];
 
     Palette();
-    if (gamestate == GS_LEVEL && s_ui == UI_NONE)
+    if (gamestate == GS_LEVEL && s_ui == UI_NONE && GH_SceneActive())
+        DrawScene();
+    else if (gamestate == GS_LEVEL && s_ui == UI_NONE)
         DrawHud();
     else if (gamestate == GS_LEVEL)
         Fill(0, GH_ViewRows(), SCREENWIDTH, GH_ScreenRows() - GH_ViewRows(), 0);
@@ -648,6 +671,7 @@ static void Choose(int id)
             GH_SaveDelete();
             s_ui = UI_NONE;
             GH_NewRun(MODE_REACH | (s_live ? MODE_LIVE : 0), GH_PlatSeed());
+            GH_SceneArm();
             break;
         case ROW_HELP: GH_UiOpen(UI_HELP); break;
         case ROW_LOG: GH_UiOpen(UI_LOG); break;
@@ -680,6 +704,7 @@ static void Choose(int id)
         case ROW_AGAIN:
             s_ui = UI_NONE;
             GH_NewRun(gh_run.mode, GH_PlatSeed());
+            GH_SceneArm();
             break;
         default:
             if (id >= ROW_ITEM && id < ROW_ITEM + NUM_IT)

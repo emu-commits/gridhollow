@@ -35,6 +35,7 @@
 #include "r_local.h"
 #include "gh_ui.h" // Gridhollow: view size
 #include "gh_look.h" // Gridhollow
+#include "gh_scene.h" // Gridhollow
 #include "r_sky.h"
 
 
@@ -843,6 +844,14 @@ void R_SetupFrame (player_t* player)
     extralight = player->extralight;
 
     viewz = player->viewz;
+    if (gh_cam.on) // Gridhollow: a scene has a camera of its own (gh_scene.c)
+    {
+	viewx = gh_cam.x;
+	viewy = gh_cam.y;
+	viewz = gh_cam.z;
+	viewangle = gh_cam.angle;
+	extralight = 0;
+    }
     
     viewsin = finesine[viewangle>>ANGLETOFINESHIFT];
     viewcos = finecosine[viewangle>>ANGLETOFINESHIFT];

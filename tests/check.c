@@ -1,7 +1,7 @@
 // Native checks: levels, rules, monsters, screens and saves. Runs the real
 // engine on a clock that jumps, so the whole set takes seconds.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   check gridhollow.wad [group]      groups: rules save look arms levels monsters small floors open views
+//   check gridhollow.wad [group]      groups: rules save look scene arms levels monsters small floors open views
 #include <stdarg.h>
 #include <math.h>
 #include <stdio.h>
@@ -10,6 +10,7 @@
 #include "gh_live.h"
 #include "gh_look.h"
 #include "gh_save.h"
+#include "gh_scene.h"
 #include "i_video.h"
 #include "r_data.h"
 #include "r_main.h"
@@ -1072,6 +1073,142 @@ static void LiveWalk(void)
     }
 }
 
+// ---------------------------------------------------------------------------
+// The landing scene of Ochre Reach
+
+// Start a run the way a player does, from the menu, and stop as soon as it is there.
+static void FromMenu(int live, int row, int seed)
+{
+    static int pace = 1;    // the menu remembers it
+    ghn_seed = seed;
+    gh_run.active = 0;
+    gamestate = GS_DEMOSCREEN;
+    GH_SaveDelete();
+    GH_UiOpen(UI_TITLE);
+    ghn_settle(100);
+    ghn_press(13);
+    if (pace != !!live)     // the pace row, and back to the first level
+    {
+        pace = !pace;
+        ghn_press(0xad); ghn_press(13); ghn_press(0xaf);
+    }
+    for (; row > 0; row--)
+        ghn_press(0xaf);
+    ghn_key(1, 13); ghn_tic(); ghn_key(0, 13);
+    ghn_tic();
+}
+
+// The same keys with the test clock at the same place in its second: its steps are a
+// little longer than a tic, so now and then one press lasts two.
+static void PlayOn(const char *keys)
+{
+    ghn_ms = (ghn_ms / 1000 + 1) * 1000;
+    ghn_tic();
+    ghn_settle(100);
+    PressN(keys);
+}
+
+static void Scene(int live)
+{
+    static byte start[SCREENWIDTH * SCREENHEIGHT];
+    const char *moves = live ? "wwwdwef" : "wwdweffz";
+    const char *how = gh_small ? "small" : live ? "full speed" : "in turns";
+    unsigned int plain, after;
+    int n, t, moved, tics, same = 1, going = 1, dice = 1;
+    static const int skips[] = { 5, 40, 90, 121, 122, 124, 140, 150, 170 };
+    fixed_t top;
+
+    // What the run is without a scene.
+    Start(MODE_REACH | live, 77);
+    plain = GH_WorldHash();
+    top = R_PointInSubsector(1824 << FRACBITS, 608 << FRACBITS)->sector->floorheight;
+    D_Display();
+    memcpy(start, I_VideoBuffer, sizeof(start));
+    PlayOn(moves);
+    after = GH_WorldHash();
+
+    FromMenu(live, 2, 77);
+    Check(GH_SceneActive() && gh_run.mode == (MODE_REACH | live) && gh_run.seed == 77, "scene (%s): a new run on Ochre Reach opens with the landing", how);
+    Check(GH_SaveExists() && !GH_GridActive() && !GH_CanLook() && !GH_CanSleep(), "scene: the run is saved already, and there is nothing to control");
+    t = leveltime;
+    moved = 0;
+    for (n = 0; GH_SceneActive() && n < 1000; n++)
+    {
+        ghn_tic();
+        going &= leveltime == t;
+        moved += R_PointInSubsector(1824 << FRACBITS, 608 << FRACBITS)->sector->floorheight != top;
+    }
+    tics = n;
+    Check(n >= 170 && n <= 185, "scene: it runs by itself for %d tics, %.1f seconds", n, n / 35.0);
+    Check(going, "scene: the world stands still all through");
+    Check(moved > 100 && moved < 130, "scene: the lander is off its pad until it lands (%d tics)", moved);
+    ghn_settle(100);
+    D_Display();
+    Check(GH_WorldHash() == plain && !memcmp(start, I_VideoBuffer, sizeof(start)), "scene: then the level is exactly as it always starts, and looks it");
+    PlayOn(moves);
+    Check(GH_WorldHash() == after, "scene: and the run goes as it would have without");
+
+    // Skipped at any moment, by a key that does nothing else.
+    for (n = 0; n < (int)(sizeof(skips) / sizeof(skips[0])); n++)
+    {
+        FromMenu(live, 2, 77);
+        Tics(skips[n]);
+        going = GH_SceneActive();
+        ghn_press(n & 1 ? 'f' : 27);
+        same &= going && !GH_SceneActive() && GH_UiScreen() == UI_NONE && GH_WorldHash() == plain;
+        PlayOn(moves);
+        dice &= GH_WorldHash() == after;
+    }
+    Check(same, "scene: a key skips it, at any moment, and does nothing else");
+    Check(dice, "scene: a run after a skipped one goes the same way too");
+
+    // Continue: from the save made at the start, and no scene.
+    FromMenu(live, 2, 77);
+    Tics(60);
+    gamestate = GS_DEMOSCREEN;      // the page was closed in the middle
+    GH_UiOpen(UI_TITLE);
+    Check(GH_SaveLoad(), "scene: a run left in the middle of it can be continued");
+    GH_UiOpen(UI_NONE);
+    for (n = 0; n < 60; n++)
+    {
+        ghn_tic();
+        going &= !GH_SceneActive();
+    }
+    Check(going && GH_WorldHash() == plain, "scene: and starts without it, lander and all");
+
+    if (live)
+    {
+        // Thumbs: resting them changes nothing, a tap on either stick skips.
+        FromMenu(live, 2, 77);
+        Tics(20);
+        GH_LiveStick(0, 0, 0, 1); Tics(30);
+        GH_LiveStick(30, 0, 0, 1); Tics(20);
+        GH_LiveStick(0, 0, 0, 0); Tics(2);
+        going = GH_SceneActive();
+        GH_LiveStick(0, 0, 0, 1); Tics(3);
+        GH_LiveStick(0, 0, 0, 0); Tics(1);
+        same = !GH_SceneActive() && GH_WorldHash() == plain;
+        FromMenu(live, 2, 77);
+        Tics(20);
+        GH_LiveTap(); Tics(2);
+        Check(going && same && !GH_SceneActive() && GH_WorldHash() == plain, "scene: a resting thumb doesn't skip it, a tap does, without a shot");
+        // A thumb that is down when it ends goes straight on to play.
+        FromMenu(live, 2, 77);
+        Tics(100);
+        GH_LiveStick(40, 0, 0, 1);
+        Tics(tics - 100 + 10);
+        Check(!GH_SceneActive() && leveltime > t + 3, "scene: a thumb held to the end walks on from there");
+        GH_LiveStick(0, 0, 0, 0);
+        ghn_settle(100);
+    }
+    FromMenu(live, 0, 77);
+    going = GH_SceneActive();
+    ghn_settle(300);
+    FromMenu(live, 1, 77);
+    Check(!going && !GH_SceneActive(), "scene: the other levels have none");
+    ghn_settle(300);
+}
+
 int main(int argc, char **argv)
 {
     const char *g = argc > 2 ? argv[2] : "";
@@ -1084,6 +1221,7 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "look")) Look();
     if (!*g || !strcmp(g, "arms")) Arms();
     if (!*g || !strcmp(g, "live")) Live();
+    if (!*g || !strcmp(g, "scene")) { Scene(MODE_LIVE); Scene(0); gh_small = 1; GH_SetSmall(1); Scene(MODE_LIVE); GH_SetSmall(0); }
     if (!*g || !strcmp(g, "livewalk")) LiveWalk();
     if (!*g || !strcmp(g, "monsters")) Monsters();
     if (!*g || !strcmp(g, "levels") || !strcmp(g, "small")) Levels();

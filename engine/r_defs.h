@@ -368,6 +368,8 @@ typedef struct vissprite_s
     lighttable_t*	colormap;
    
     int			mobjflags;
+
+    int			scene;	// Gridhollow: a scene's own picture (GH_SceneDraw), or 0
     
 } vissprite_t;
 

@@ -293,6 +293,45 @@ def dmx(path):
 for f in sorted((root / "art").glob("*/sounds/*.wav")):
     out.append(("DS" + f.stem, dmx(f)))
 
+
+def landing_sound():
+    """The ship of the landing scene, made from noise: a roar that swells as it comes
+    down, a thud as it lands, then the engines spool down. In step with DOWN in
+    game/gh_scene.c. 8 bits, 8000 a second."""
+    rate, down = 8000, len(re.findall(r"^GH_FLY", (root / "game" / "gh_landing.def").read_text(), re.M)) - 1
+    land, pick = down / 35, random.Random(9)
+    out, low, mid, hiss, last = [], 0.0, 0.0, 0.0, 0.0
+    for i in range(int((land + 1.25) * rate)):
+        t = i / rate
+        left = land - t
+        n = pick.uniform(-1, 1)
+        low += 0.10 * (n - low)
+        mid += 0.42 * (n - mid)
+        hiss = 0.5 * (n - last)
+        last = n
+        swell = min(1, t / 0.4) * (0.10 + 0.90 * max(0, min(1, (t - 0.5) / (land - 0.9))) ** 1.6)
+        fire = max(0, min(1, (t - 1.15) / 0.5))
+        if left < 0:
+            swell *= math.exp(left * 5.0)
+            fire = math.exp(left * 3.0)
+        wobble = 1 + 0.16 * math.sin(t * 61) * math.sin(t * 7.3)
+        v = swell * wobble * (1.7 * low + 0.62 * (mid - low) * (0.4 + 0.6 * fire)) + 0.05 * hiss * fire * swell
+        if left < 0:
+            a = -left
+            # Low enough to feel, with enough above it for a phone's speaker.
+            turn = 2 * math.pi * (62 * a + 6 * (1 - math.exp(-a * 24)))
+            v += math.exp(-a * 10) * (0.6 * math.sin(turn) + 0.35 * math.sin(2.02 * turn) + 0.2 * math.sin(3.1 * turn)) \
+                + 0.8 * math.exp(-a * 22) * mid
+            v += 0.05 * hiss * math.exp(-abs(a - 0.35) * 4)       # steam
+        out.append(v)
+    # Pressed together, so that the start is heard and the end doesn't break up.
+    body = bytes(int(round(128 + 122 * math.tanh(2.6 * v))) for v in out)
+    pad = bytes([128]) * 16
+    return struct.pack("<HHI", 3, rate, len(body) + 32) + pad + body + pad
+
+
+out.append(("DSGHLAND", landing_sound()))
+
 # User interface graphics: small font, status bar, menu bits the engine loads at start.
 for name, body in lumps:
     if re.match(r"(STCFN\d+|STT|STY|STG|STKEYS|STARMS|STBAR|STDISK|STCDROM|STF|STPB|M_PAUSE|M_SKULL|AMMNUM)", name) and body:
@@ -349,10 +388,17 @@ def patch(rows, left, top):
 # 4 serve the other side too, mirrored by the engine.
 own_sprites = []
 for f in sorted((root / "art").glob("*/*.png")):
+    if f.parent.name == "landing":      # below
+        continue
     name, left, top = f.stem.split("_")
     if name[5] in "234":
         name += name[4] + str(10 - int(name[5]))
     own_sprites.append((name, patch(png(f), int(left), int(top))))
+# The ship of the landing scene (art/landing, made by tools/landing/landing.py). Not
+# one of Doom's sprites: game/gh_scene.c draws these.
+for f in sorted((root / "art" / "landing").glob("*.png")):
+    name, left, top = f.stem.split("_")
+    out.append((name, patch(png(f), int(left), int(top))))
 sprites = [(n, b) for n, b in between("S_START", "S_END") if n[:4] in SPRITES]
 gone = sorted(set(SPRITES) - {n[:4] for n, _ in sprites})
 if gone:

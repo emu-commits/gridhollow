@@ -26,6 +26,7 @@
 #include "gh_monster.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
+#include "gh_scene.h"
 #include "gh_turn.h"
 #include "gh_ui.h"
 
@@ -64,6 +65,8 @@ void GH_LiveReset(void)
     s_shots = s_use = s_run = s_keyturn = 0;
 }
 
+void GH_LiveNewFloor(void) { s_second = 0; }
+
 static int Limit(int v, int max) { return v > max ? max : v < -max ? -max : v; }
 
 void GH_LiveStick(int fwd, int side, int turn, int touching)
@@ -72,10 +75,16 @@ void GH_LiveStick(int fwd, int side, int turn, int touching)
     s_side = Limit(side, GH_LIVE_SIDE);
     s_turn = Limit(turn, GH_LIVE_TURN);
     s_touching = touching != 0;
+    GH_SceneTouch(s_touching);
 }
 
 void GH_LiveTap(void)
 {
+    if (GH_SceneActive())
+    {
+        GH_SceneSkip();
+        return;
+    }
     // One more can wait while the gun is busy, so quick taps all count.
     if (s_shots == 0)
         gh_shot_done = 0;
@@ -134,6 +143,8 @@ int GH_NextWeapon(void)
     player_t *p = P();
     int now = p->pendingweapon != wp_nochange ? p->pendingweapon : p->readyweapon, i, k;
 
+    if (GH_SceneActive())
+        return 0;
     for (i = 0; i < n && order[i] != now; i++) {}
     for (k = 1; k < n; k++)
     {

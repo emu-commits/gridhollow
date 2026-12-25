@@ -41,6 +41,9 @@ Gridhollow is free software under the GNU General Public License, version 2
     Rei: winged imp. Protox: its spark
   - Sounds: Jute Gyte (crossbow, horned demon, serpent's ember), Artisticdude (fiend),
     SuperSomariDX (staff, scepter, imp, serpent)
+- `art/landing/` holds the ship of the landing scene. It is our own: the lander from
+  the level, drawn by `tools/landing/` with the Freedoom textures the level gives it.
+  Its sound is made from noise by `tools/build_wad.py`.
 - Levels, rules, screens and the 5x7 font are Gridhollow's own.
 - Gridhollow does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

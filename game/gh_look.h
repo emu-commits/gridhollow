@@ -10,6 +10,8 @@
 #ifndef GH_LOOK_H
 #define GH_LOOK_H
 
+#include "gh_scene.h"
+
 #define GH_LOOK_ROWS 84          // furthest the horizon moves up or down, in rows
 
 extern int gh_look_yaw;          // camera turned left of the player's facing, 65536 = full circle
@@ -20,7 +22,7 @@ int GH_Look(int yaw, int rows);  // returns 1 if the picture changed and should 
 void GH_LookCheck(void);         // look ahead again if looking is no longer possible
 
 // Engine hooks (engine/r_main.c, r_segs.c, r_things.c).
-#define GH_LOOKING() (gh_look_yaw || gh_look_rows)
+#define GH_LOOKING() (gh_look_yaw || gh_look_rows || gh_cam.on)
 int GH_LookGunX(void);           // screen pixels the gun slides right
 int GH_LookGunY(void);           // and down
 

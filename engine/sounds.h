@@ -238,6 +238,7 @@ typedef enum
     sfx_snkatk,
     sfx_mumdth,
     sfx_wizsit,
+    sfx_ghland, // Gridhollow: the landing scene
     NUMSFX
 } sfxenum_t;
 

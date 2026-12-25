@@ -242,5 +242,6 @@ sfxinfo_t S_sfx[] =
   SOUND("snkatk", 70),
   SOUND("mumdth", 70),
   SOUND("wizsit", 70),
+  SOUND("ghland", 10), // Gridhollow
 };
 

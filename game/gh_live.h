@@ -40,6 +40,7 @@ int GH_LiveCanSleep(void);
 int GH_LiveAtRest(void);         // frozen, and nothing in motion that a save would lose
 void GH_LiveRunFor(int tics);   // let something play out
 void GH_LiveReset(void);
+void GH_LiveNewFloor(void);      // seconds count from here
 void GH_LiveUnsaved(void);       // save at the next pause
 int GH_LiveDebug(int what);
 

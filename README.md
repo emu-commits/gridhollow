@@ -16,6 +16,8 @@ level can also be played in turns, one grid step at a time.
 
 ![Ochre Reach: the open ground, the outpost with its hauler and dish, the crater, a rover and a walking machine, the round hab and the pond](docs/screenshots/ochre-reach.png)
 
+![The landing on Ochre Reach: a spark among the stars, the ship braking, dust on the pad, and the view as you step out](docs/screenshots/landing.png)
+
 ## The game so far
 - **Full speed** ([game/gh_live.c](game/gh_live.c)), the default for a new run.
   Doom's own movement and monsters, on twin sticks, with the player at a pace a
@@ -63,6 +65,9 @@ level can also be played in turns, one grid step at a time.
   are here: the staff and the wand lie on the way out of the landing pad, the crossbow by
   the wreck in the crater, the scepter in the cave. Find the blue key, open the outpost
   and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
+  It opens with your ship coming down on the pad ([game/gh_scene.c](game/gh_scene.c)):
+  five seconds, inside the game, skipped by a tap and not shown again when you
+  continue a run.
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn,
   or at full speed whenever you lift your thumbs,
   in the browser, so closing the page loses nothing. Death deletes it.

@@ -298,12 +298,35 @@ await waitFor(() => ui() === UI.mode && st().asleep, 2000);
 mod._gh_tap(160, 58);
 await sleep(100);
 mod._gh_tap(160, 113);
+// It opens with the ship landing: five seconds that need no touch.
+check(await waitFor(() => mod._gh_state(63) > 0, 5000), 'Ochre Reach opens with the landing scene');
+{
+  const t0 = performance.now(), f0 = frames, s0 = st().leveltime, w0 = writes;
+  check(slots[0] && slots[0].length > 1000 && w0 > 0, 'the run is saved before the scene plays');
+  await waitFor(() => mod._gh_state(63) > 65, 5000); shot('scene1.png');
+  await waitFor(() => mod._gh_state(63) > 112, 5000); shot('scene2.png');
+  await waitFor(() => mod._gh_state(63) === 0, 9000);
+  const s = (performance.now() - t0) / 1000;
+  check(s > 4 && s < 7 && frames - f0 > 60 && st().leveltime - s0 <= 1, `it plays by itself for ${s.toFixed(1)} s, ${frames - f0} frames, and the world waits`);
+}
 check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(52) === 5656, 'Ochre Reach starts');
 shot('open.png');
 const o0 = st();
 await tap('w'.charCodeAt(0));
 await waitFor(() => st().turns > o0.turns && st().asleep, 3000);
 check(st().y - o0.y === 64, 'a step north works out in the open');
+// A second run: a key skips it.
+await tap(27); await waitFor(() => ui() === UI.pause && st().asleep, 2000);
+for (let i = 0; i < 6; i++) await tap(0xaf);
+await tap(13); await waitFor(() => ui() === UI.title && st().asleep, 2000);
+mod._gh_tap(160, 88 + 18); await sleep(300);
+if (ui() !== UI.mode) { mod._gh_tap(160, 88); await sleep(300); }
+if (ui() === UI.mode) {
+  mod._gh_tap(160, 113);
+  const seen = await waitFor(() => mod._gh_state(63) > 10, 5000);
+  await tap(13); await sleep(200);
+  check(seen && mod._gh_state(63) === 0 && ui() === UI.none, 'a key skips the scene');
+} else check(false, 'back to the choice of level');
 last = indoor;
 
 // Full speed, with the page's own twin sticks: the world runs while a thumb is

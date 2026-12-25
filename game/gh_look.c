@@ -39,6 +39,8 @@ static int Clamp(int v, int max) { return v > max ? max : v < -max ? -max : v; }
 
 int GH_Look(int yaw, int rows)
 {
+    if (GH_SceneActive())
+        return 0;           // the camera is busy
     if (!GH_CanLook())
         yaw = rows = 0;
     yaw = Clamp(yaw, 32768);
@@ -52,7 +54,7 @@ int GH_Look(int yaw, int rows)
 
 void GH_LookCheck(void)
 {
-    if (!GH_CanLook())
+    if (!GH_CanLook() && !GH_SceneActive())
         gh_look_yaw = gh_look_rows = 0;
 }
 

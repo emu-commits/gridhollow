@@ -33,6 +33,7 @@
 #include "gh_monster.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
+#include "gh_scene.h"
 #include "gh_ui.h"
 
 #include "doomdef.h"
@@ -129,7 +130,7 @@ int GH_GridActive(void) { return GridActive(); }
 static int GridActive(void)
 {
     player_t *p = Player();
-    return gamestate == GS_LEVEL && !demoplayback && !netgame && !paused
+    return gamestate == GS_LEVEL && !demoplayback && !netgame && !paused && !GH_SceneActive()
         && p->mo != NULL && p->playerstate == PST_LIVE && p->health > 0;
 }
 
@@ -167,6 +168,8 @@ int GH_FilterKey(int pressed, int *keyp)
 {
     int key = *keyp, act;
 
+    if (GH_SceneKey(pressed))
+        return 1;
     if (GH_UiKey(pressed, key))
         return 1;
     if (GH_Live() && GH_LiveKey(pressed, key))
@@ -633,6 +636,8 @@ int GH_TurnTic(void)
         return 1;
     if (GH_UiScreen() != UI_NONE && GH_UiScreen() != UI_DEAD)
         return 0;
+    if (GH_SceneTic())
+        return 0;
     if (p->health <= 0 && mo != NULL)
     {
         // Let the body fall, then show how the run ended.
@@ -677,8 +682,12 @@ int GH_TurnTic(void)
         else
         {
             GH_FloorStarted();
+            GH_LiveNewFloor();
+            GH_SceneFloorStarted();
         }
         s_save_due = 1;
+        if (GH_SceneActive())
+            return 0;
     }
     if (GH_Live())
     {
@@ -772,7 +781,11 @@ void GH_Ticker(void)
 }
 
 // The new body can land at the old one's address, so forget it by hand.
-void GH_LevelComing(void) { s_mo = NULL; }
+void GH_LevelComing(void)
+{
+    s_mo = NULL;
+    GH_SceneForget();
+}
 
 int GH_BetweenTurns(void)
 {
@@ -843,6 +856,8 @@ int GH_CanSleep(void)
     int i;
 
     if (gameaction != ga_nothing)
+        return 0;
+    if (GH_SceneActive())
         return 0;
     if (GH_UiScreen() != UI_NONE)
         return 1; // screens only change on a key or tap
@@ -917,6 +932,7 @@ int GH_DebugState(int what)
         case 59: return (int)gh_run.seed;
         case 16: return mo ? (Player()->viewz - mo->z) >> FRACBITS : 0; // eye height
         case 60: case 61: case 62: return GH_LiveDebug(what);
+        case 63: return GH_SceneActive() ? 1 + GH_SceneAt() : 0;
         default: return GH_MonsterDebug(what);
     }
 }

@@ -35,6 +35,7 @@
 #include "r_local.h"
 
 extern fixed_t projectiony; // Gridhollow
+#include "gh_scene.h" // Gridhollow
 
 #include "doomstat.h"
 
@@ -326,6 +327,7 @@ vissprite_t* R_NewVisSprite (void)
 	return &overflowsprite;
     
     vissprite_p++;
+    vissprite_p[-1].scene = 0; // Gridhollow
     return vissprite_p-1;
 }
 
@@ -476,6 +478,9 @@ void R_ProjectSprite (mobj_t* thing)
     angle_t		ang;
     fixed_t		iscale;
     
+    if (gh_cam.on && thing->player)
+	return; // Gridhollow: a scene's camera is not to see the player's body
+
     // transform the origin point
     tr_x = thing->x - viewx;
     tr_y = thing->y - viewy;
@@ -985,6 +990,9 @@ void R_DrawSprite (vissprite_t* spr)
 		
     mfloorclip = clipbot;
     mceilingclip = cliptop;
+    if (spr->scene) // Gridhollow
+	GH_SceneDraw (spr, clipbot, cliptop);
+    else
     R_DrawVisSprite (spr, spr->x1, spr->x2);
 }
 
@@ -999,6 +1007,7 @@ void R_DrawMasked (void)
     vissprite_t*	spr;
     drawseg_t*		ds;
 	
+    GH_SceneSprites (); // Gridhollow
     R_SortVisSprites ();
     R_ListClipSegs ();
 
@@ -1021,7 +1030,7 @@ void R_DrawMasked (void)
     
     // draw the psprites on top of everything
     //  but does not draw on side views
-    if (!viewangleoffset)		
+    if (!viewangleoffset && (!gh_cam.on || gh_cam.gun)) // Gridhollow: a scene's camera has no gun
 	R_DrawPlayerSprites ();
 }
 

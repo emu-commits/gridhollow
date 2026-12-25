@@ -299,7 +299,10 @@
   }
   // ---- end of drag to look ----
   var look = makeLook(viewEl, function (yaw, rows) { return ready && Module._gh_look(yaw, rows); },
-    function (e) { return tapScreen(e) || controls > 0; });
+    function (e) {
+      if (ready && controls === 0 && Module._gh_state(63)) { press(13); return true; } // a scene is playing: skip it
+      return tapScreen(e) || controls > 0;
+    });
 
   // ---- Twin sticks for full-speed runs (see gh_stick in platform/web/gh_web.c) ----
   // The left stick moves, the right one turns; a tap on the right one fires, and

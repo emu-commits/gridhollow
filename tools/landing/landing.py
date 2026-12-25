@@ -9,7 +9,7 @@
 #   game/gh_landing.def               camera and ship for every tic of the flight
 #
 # The ship is the lander that stands on the pad in the level: its shape and its
-# pictures are read from game/gh_outdoor.c, so what flies in is what stands there
+# pictures are read from game/gh_land.c, so what flies in is what stands there
 # afterwards. Only what the pad hides is added here: the belly and the engines.
 # Each picture is drawn through the engine's own camera at one moment of the flight,
 # one dot for one dot on the screen, so it is as sharp as a view can be, and the
@@ -70,9 +70,9 @@ def moment(t):
 
 def lander():
     """The lander's cells and what they are made of, from the level's source."""
-    src = (ROOT / "game" / "gh_outdoor.c").read_text()
+    src = (ROOT / "game" / "gh_land.c").read_text()
     rows = re.findall(r'"([^"]*)"', re.search(r"lander\[\] = \{(.*?)\};", src, re.S).group(1))
-    x0, top = map(int, re.search(r"Stamp\(lander, \d+, (\d+), (\d+)\)", src).groups())
+    x0, top = map(int, re.search(r"LandStamp\(lander, \d+, (\d+), (\d+)\)", src).groups())
     kinds = {}
     for ch, up, side, flat, land in re.findall(r"\{ '(\w)', (\d+),\s*TX_(\w+),\s*FL_(\w+),\s*LAND_(\w+),", src):
         kinds[ch] = (int(up), side, flat, land == "ROUND")

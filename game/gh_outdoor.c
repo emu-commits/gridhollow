@@ -28,51 +28,14 @@
 #include <string.h>
 
 #include "gh_gen.h"
+#include "gh_land.h"
 #include "gh_level.h"
 #include "gh_outdoor.h"
 #include "gh_place.h"
 
-#define N 56
-#define SKYTOP 640
 #define SUNLIT 224
 
-enum { K_GROUND, K_CRAG, K_KEEP };      // K_KEEP: placed by hand, noise stays out
-
-static signed char s_h[N][N];           // height / 8
-static unsigned char s_kind[N][N];
-static unsigned char s_canyon[N][N];
-static unsigned char s_prop[N][N];      // cells that hold a thing
-
-static unsigned int Hash(int x, int y, int salt)
-{
-    unsigned int h = x * 374761393u + y * 668265263u + salt * 2246822519u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    return h ^ (h >> 16);
-}
-
-static int Rnd(int x, int y, int salt, int n) { return (int)(Hash(x, y, salt) % (unsigned)n); }
-
-// Smooth noise, 0..255, with bumps about `size` cells wide.
-static int Noise(int x, int y, int size, int salt)
-{
-    int cx = x / size, cy = y / size, fx = x % size * 256 / size, fy = y % size * 256 / size;
-    int a = Hash(cx, cy, salt) & 255, b = Hash(cx + 1, cy, salt) & 255;
-    int c = Hash(cx, cy + 1, salt) & 255, d = Hash(cx + 1, cy + 1, salt) & 255;
-    int s = a + (b - a) * fx / 256, t = c + (d - c) * fx / 256;
-    return s + (t - s) * fy / 256;
-}
-
-// Distance in tenths of a cell.
-static int Dist(int x0, int y0, int x1, int y1)
-{
-    int d = 100 * ((x0 - x1) * (x0 - x1) + (y0 - y1) * (y0 - y1)), r = 0;
-    while ((r + 1) * (r + 1) <= d)
-        r++;
-    return r;
-}
-
-static int Inside(int x, int y, int x0, int y0, int x1, int y1) { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
-static gh_cell_t *At(int x, int y) { return &gh_map.c[y][x]; }
+static unsigned char s_canyon[LAND_N][LAND_N];
 
 // ---------------------------------------------------------------------------
 // The lie of the land
@@ -117,45 +80,45 @@ enum { HATCH_X = 9, HATCH_Y = 43 };
 
 static void Lie(void)
 {
-    int x, y, i, pass;
+    int x, y, i;
 
-    for (y = 0; y < N; y++)
-        for (x = 0; x < N; x++)
+    for (y = 0; y < LAND_N; y++)
+        for (x = 0; x < LAND_N; x++)
         {
-            int edge = x < N - 1 - x ? x : N - 1 - x, d;
+            int edge = x < LAND_N - 1 - x ? x : LAND_N - 1 - x, d;
             if (y < edge) edge = y;
-            if (N - 1 - y < edge) edge = N - 1 - y;
-            s_kind[y][x] = K_GROUND;
+            if (LAND_N - 1 - y < edge) edge = LAND_N - 1 - y;
+            land_kind[y][x] = K_GROUND;
             s_canyon[y][x] = 0;
-            s_h[y][x] = (Noise(x, y, 12, 1) * 3 + Noise(x, y, 7, 2)) / 230;
+            land_h[y][x] = (LandNoise(x, y, 12, 1) * 3 + LandNoise(x, y, 7, 2)) / 230;
 
             // Hills around the edge, thicker in the corners.
-            if (edge < 3 + Noise(x, y, 5, 3) * 4 / 256)
-                s_kind[y][x] = K_CRAG;
+            if (edge < 3 + LandNoise(x, y, 5, 3) * 4 / 256)
+                land_kind[y][x] = K_CRAG;
 
             // The crater: a raised lip, then three steps down to a flat floor.
-            d = Dist(x, y, 13, 27);
+            d = LandDist(x, y, 13, 27);
             if (d < 105)
-                s_h[y][x] = d < 35 ? -7 : d < 75 ? -7 + (d - 35) * 11 / 40 : d < 85 ? 4 : 4 - (d - 85) * 2 / 10;
+                land_h[y][x] = d < 35 ? -7 : d < 75 ? -7 + (d - 35) * 11 / 40 : d < 85 ? 4 : 4 - (d - 85) * 2 / 10;
         }
 
     // The canyon and the high ground it cuts through.
     for (y = 12; y <= 38; y++)
-        for (x = 37; x < N; x++)
+        for (x = 37; x < LAND_N; x++)
         {
-            int in = Inside(x, y, RAVINE_X, RAVINE_TOP - 14, RAVINE_X + 15, RAVINE_TOP);
+            int in = LandInside(x, y, RAVINE_X, RAVINE_TOP - 14, RAVINE_X + 15, RAVINE_TOP);
             if (in && s_ravine[RAVINE_TOP - y][x - RAVINE_X] == ' ')
             {
-                s_kind[y][x] = K_GROUND;
-                s_h[y][x] = y < 28 ? (y < 24 ? -4 : -2) : 0;
+                land_kind[y][x] = K_GROUND;
+                land_h[y][x] = y < 28 ? (y < 24 ? -4 : -2) : 0;
             }
-            else if (in || Noise(x, y, 5, 4) > 70 || x > 42)
-                s_kind[y][x] = K_CRAG;
+            else if (in || LandNoise(x, y, 5, 4) > 70 || x > 42)
+                land_kind[y][x] = K_CRAG;
             s_canyon[y][x] = 1;
             if (x == 37 && (y == 28 || y == 29))    // the way in
             {
-                s_kind[y][x] = K_GROUND;
-                s_h[y][x] = 0;
+                land_kind[y][x] = K_GROUND;
+                land_h[y][x] = 0;
             }
         }
 
@@ -163,17 +126,17 @@ static void Lie(void)
     for (y = 34; y < 52; y++)
         for (x = 3; x < 20; x++)
         {
-            int d = Dist(x, y, 10, 43) + Noise(x, y, 3, 5) / 40;
-            if (d < 36) { s_h[y][x] = 18; s_kind[y][x] = K_KEEP; }
-            else if (d < 72) { s_kind[y][x] = K_KEEP; At(x, y)->land = LAND_CRAG; s_h[y][x] = d < 47 ? 14 : d < 58 ? 10 : 6; }
+            int d = LandDist(x, y, 10, 43) + LandNoise(x, y, 3, 5) / 40;
+            if (d < 36) { land_h[y][x] = 18; land_kind[y][x] = K_KEEP; }
+            else if (d < 72) { land_kind[y][x] = K_KEEP; LandAt(x, y)->land = LAND_CRAG; land_h[y][x] = d < 47 ? 14 : d < 58 ? 10 : 6; }
         }
     for (i = 0; i < 6; i++)
         for (y = 42; y <= 43; y++)
         {
             x = 18 - i;
-            At(x, y)->land = LAND_BUILT;
-            s_kind[y][x] = K_KEEP;
-            s_h[y][x] = 3 + i * 3;
+            LandAt(x, y)->land = LAND_BUILT;
+            land_kind[y][x] = K_KEEP;
+            land_h[y][x] = 3 + i * 3;
         }
 
     for (y = MOUTH_Y0; y <= MOUTH_END + 1; y++)
@@ -181,89 +144,32 @@ static void Lie(void)
         {
             int way = x == MOUTH_X || x == MOUTH_X + 1;
             if (way && y <= MOUTH_Y1)
-                s_h[y][x] = MOUTH_DOWN;
+                land_h[y][x] = MOUTH_DOWN;
             else if (y >= MOUTH_Y1)
             {
-                s_kind[y][x] = K_CRAG;
-                At(x, y)->land = 0;
+                land_kind[y][x] = K_CRAG;
+                LandAt(x, y)->land = 0;
             }
         }
 
     // Level ground where people built.
     for (y = 2; y < 19; y++)
         for (x = 20; x <= 36; x++)
-            if (s_kind[y][x] == K_GROUND || Inside(x, y, 21, 3, 35, 17))
+            if (land_kind[y][x] == K_GROUND || LandInside(x, y, 21, 3, 35, 17))
             {
-                s_h[y][x] = 0;
-                s_kind[y][x] = K_GROUND;
+                land_h[y][x] = 0;
+                land_kind[y][x] = K_GROUND;
             }
     for (y = 36; y < 53; y++)
         for (x = 21; x <= 42; x++)
-            if (Inside(x, y, 23, 38, 41, 51) || s_kind[y][x] == K_GROUND)
+            if (LandInside(x, y, 23, 38, 41, 51) || land_kind[y][x] == K_GROUND)
             {
-                s_h[y][x] = 0;
-                s_kind[y][x] = K_GROUND;
+                land_h[y][x] = 0;
+                land_kind[y][x] = K_GROUND;
             }
 
-    // No step of more than 24 units between two cells of ground.
-    for (pass = 0; pass < 40; pass++)
-        for (y = 1; y < N - 1; y++)
-            for (x = 1; x < N - 1; x++)
-                if (s_kind[y][x] == K_GROUND)
-                {
-                    static const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
-                    for (i = 0; i < 4; i++)
-                        if (s_kind[y + dy[i]][x + dx[i]] == K_GROUND && s_h[y][x] > s_h[y + dy[i]][x + dx[i]] + 3)
-                            s_h[y][x] = s_h[y + dy[i]][x + dx[i]] + 3;
-                }
-
-    // Crags rise away from the ground they stand on, in broken terraces.
-    {
-        static unsigned char far[N][N];
-        for (y = 0; y < N; y++)
-            for (x = 0; x < N; x++)
-                far[y][x] = s_kind[y][x] == K_CRAG ? 99 : 0;
-        for (pass = 1; pass < 8; pass++)
-            for (y = 0; y < N; y++)
-                for (x = 0; x < N; x++)
-                    if (far[y][x] == 99)
-                        for (i = 0; i < 4; i++)
-                        {
-                            int nx = x + (i == 0) - (i == 1), ny = y + (i == 2) - (i == 3);
-                            if (nx >= 0 && ny >= 0 && nx < N && ny < N && far[ny][nx] == pass - 1)
-                                far[y][x] = pass;
-                        }
-        for (y = 0; y < N; y++)
-            for (x = 0; x < N; x++)
-                if (s_kind[y][x] == K_CRAG)
-                {
-                    static const unsigned char rise[8] = { 0, 6, 10, 13, 15, 17, 18, 19 };
-                    int f = far[y][x] > 7 ? 7 : far[y][x];
-                    s_h[y][x] = rise[f] + Noise(x, y, 3, 6) * 6 / 256 - 1 + (s_canyon[y][x] ? 5 : 0);
-                }
-    }
-}
-
-// Rock must stay out of a step's reach of any ground beside it.
-static void Steepen(void)
-{
-    int x, y, i, pass;
-    for (pass = 0; pass < 4; pass++)    // raising it past one neighbour can bring it level with another
-    for (y = 2; y < N - 2; y++)
-        for (x = 2; x < N - 2; x++)
-        {
-            gh_cell_t *c = At(x, y);
-            if (c->land != LAND_CRAG || c->cf != FL_F_SKY1)
-                continue;
-            for (i = 0; i < 4; i++)
-            {
-                const gh_cell_t *o = At(x + (i == 0) - (i == 1), y + (i == 2) - (i == 3));
-                if (o->rail && o->floor >= 120 && c->floor > o->floor - 32)
-                    c->floor = o->floor - 32;   // keep the view from the lookout clear
-                else if (o->land != LAND_CRAG && c->floor < o->floor + 32 && c->floor > o->floor - 32)
-                    c->floor = o->floor + 32;
-            }
-        }
+    LandSmooth();
+    LandCrags(s_canyon);
 }
 
 // ---------------------------------------------------------------------------
@@ -280,7 +186,7 @@ static void Rock(gh_cell_t *c, int x, int y)
 
 static void Soil(gh_cell_t *c, int x, int y)
 {
-    int n = Noise(x, y, 6, 7), d = Dist(x, y, 13, 27);
+    int n = LandNoise(x, y, 6, 7), d = LandDist(x, y, 13, 27);
     c->land = LAND_GROUND;
     c->ff = FL_FLAT5_5;
     c->riser = TX_GHSAND;
@@ -294,7 +200,7 @@ static void Soil(gh_cell_t *c, int x, int y)
         c->ff = FL_RROCK16;
         c->riser = TX_GHROUGH;
     }
-    if (d < 45 + Noise(x, y, 3, 8) / 16)
+    if (d < 45 + LandNoise(x, y, 3, 8) / 16)
     {
         c->ff = FL_FLOOR6_2;    // scorched
         c->riser = TX_GHSCORCH;
@@ -305,176 +211,38 @@ static void Soil(gh_cell_t *c, int x, int y)
 static void Cells(void)
 {
     int x, y;
-    for (y = 1; y < N - 1; y++)
-        for (x = 1; x < N - 1; x++)
+    for (y = 1; y < LAND_N - 1; y++)
+        for (x = 1; x < LAND_N - 1; x++)
         {
-            gh_cell_t *c = At(x, y);
+            gh_cell_t *c = LandAt(x, y);
             int land = c->land;
             c->solid = 0;
-            c->floor = s_h[y][x] * 8;
-            c->ceil = SKYTOP;
+            c->floor = land_h[y][x] * 8;
+            c->ceil = LAND_SKYTOP;
             c->cf = FL_F_SKY1;
             c->light = SUNLIT;
             c->wall = TX_ZIMMER5;
-            if (s_kind[y][x] == K_CRAG || (s_kind[y][x] == K_KEEP && land == LAND_CRAG))
+            if (land_kind[y][x] == K_CRAG || (land_kind[y][x] == K_KEEP && land == LAND_CRAG))
                 Rock(c, x, y);
             else
                 Soil(c, x, y);
-            if (s_kind[y][x] == K_KEEP && land != LAND_CRAG)
+            if (land_kind[y][x] == K_KEEP && land != LAND_CRAG)
             {
                 // The way up the mesa and the lookout on top.
                 c->side = TX_ZIMMER5;
-                c->ff = s_h[y][x] < 18 ? FL_RROCK16 : FL_AQF026;
+                c->ff = land_h[y][x] < 18 ? FL_RROCK16 : FL_AQF026;
                 c->riser = TX_GHROUGH;
                 c->rail = TX_AQMETL22;
-                c->land = s_h[y][x] < 18 ? LAND_GROUND : LAND_BUILT;
+                c->land = land_h[y][x] < 18 ? LAND_GROUND : LAND_BUILT;
             }
             // The outermost ring ends in the sky, not in a wall.
-            if (x == 1 || y == 1 || x == N - 2 || y == N - 2)
+            if (x == 1 || y == 1 || x == LAND_N - 2 || y == LAND_N - 2)
                 c->ceil = c->floor;
         }
 }
 
 // ---------------------------------------------------------------------------
 // Things people brought
-
-typedef struct
-{
-    char ch;
-    short up;                   // above the ground it stands on
-    unsigned char side, top, land, rail;
-} block_t;
-
-static const block_t s_blocks[] = {
-    // The lander, on its pad.
-    { 'n', 48,  TX_SHAWN02,  FL_FLAT23,   LAND_ROUND, 0 },
-    { 'h', 72,  TX_SHAWN02,  FL_FLAT23,   LAND_ROUND, 0 },
-    { 'c', 96,  TX_SILVER2,  FL_FLAT23,   LAND_ROUND, 0 },
-    { 't', 112, TX_SHAWN01,  FL_AQF017,   LAND_BUILT, 0 },
-    { 'w', 32,  TX_AQTRIM07, FL_FLOOR0_5, LAND_ROUND, 0 },
-    { 'e', 88,  TX_AQLITE11, FL_AQF026,   LAND_BUILT, 0 },
-    // The outpost.
-    { '1', 64,  TX_CRATE1,   FL_CRATOP2,  LAND_BUILT, 0 },
-    { '2', 128, TX_CRATE2,   FL_CRATOP1,  LAND_BUILT, 0 },
-    { 'o', 96,  TX_AQPANL08, FL_FLAT23,   LAND_ROUND, 0 },
-    { 'm', 64,  TX_AQPIPE10, FL_AQF026,   LAND_ROUND, 0 },
-    { 'k', 40,  TX_COMPTALL, FL_CONS1_1,  LAND_BUILT, 0 },
-    // Pieces of something that came down hard.
-    { 'x', 64,  TX_CEMENT3,  FL_AQF026,   LAND_ROUND, 0 },
-    { 'y', 36,  TX_CEMENT6,  FL_AQF026,   LAND_ROUND, 0 },
-};
-
-static void Block(int x, int y, char ch)
-{
-    gh_cell_t *c = At(x, y);
-    unsigned i;
-    for (i = 0; i < sizeof(s_blocks) / sizeof(s_blocks[0]); i++)
-        if (s_blocks[i].ch == ch)
-        {
-            const block_t *b = &s_blocks[i];
-            c->floor += b->up;
-            c->side = c->riser = b->side;
-            c->ff = b->top;
-            c->land = b->land;
-            c->rail = b->rail;
-            s_kind[y][x] = K_KEEP;
-        }
-}
-
-static void Stamp(const char *const *rows, int nrows, int x0, int top)
-{
-    int x, y;
-    for (y = 0; y < nrows; y++)
-        for (x = 0; rows[y][x]; x++)
-            if (rows[y][x] != ' ')
-                Block(x0 + x, top - y, rows[y][x]);
-}
-
-// Something of our own standing on a cell, with its shadow.
-static void Prop(int x, int y, int type, int angle)
-{
-    static const struct { short type; unsigned char high; } tall[] = {
-        { 9100, 44 }, { 9101, 44 }, { 9102, 60 }, { 9104, 30 }, { 9105, 96 }, { 9106, 90 }, { 9107, 24 },
-        { 9110, 48 }, { 9112, 62 }, { 9114, 80 }, { 9115, 44 },
-    };
-    unsigned i;
-    GH_MapAddThing(x, y, type, angle);
-    s_prop[y][x] = 1;
-    for (i = 0; i < sizeof(tall) / sizeof(tall[0]); i++)
-        if (tall[i].type == type)
-            At(x, y)->stands = tall[i].high;
-}
-
-static void Plate(int x, int y, int floor, int flat)
-{
-    gh_cell_t *c = At(x, y);
-    c->floor = floor;
-    c->ff = flat;
-    c->side = TX_AQPIPE10;
-    c->riser = TX_STEP4;
-    c->land = LAND_BUILT;
-    s_kind[y][x] = K_KEEP;
-}
-
-// A big round thing on a slab of three by three cells, too high to step on from
-// any side.
-static void OnSlab(int cx, int cy, int type)
-{
-    int x, y, top = 0;
-    for (y = cy - 2; y <= cy + 2; y++)
-        for (x = cx - 2; x <= cx + 2; x++)
-            if (s_kind[y][x] == K_GROUND && At(x, y)->floor > top)
-                top = At(x, y)->floor;
-    for (y = cy - 1; y <= cy + 1; y++)
-        for (x = cx - 1; x <= cx + 1; x++)
-        {
-            Plate(x, y, top + 32, FL_FLOOR0_5);
-            At(x, y)->side = At(x, y)->riser = TX_AQPANL05;
-        }
-    Prop(cx, cy, type, 0);
-}
-
-static void LandingPad(void)
-{
-    static const char *const lander[] = {
-        "  n  ",
-        " hch ",
-        " hhh ",
-        "whthw",
-        "whthw",
-        " hth ",
-        " e e ",
-    };
-    int x, y;
-    for (y = 5; y <= 15; y++)
-        for (x = 23; x <= 33; x++)
-        {
-            int rim = x == 23 || x == 33 || y == 5 || y == 15;
-            Plate(x, y, 40, rim ? FL_AQF018 : (x + y) & 1 ? FL_FLOOR0_5 : FL_AQF068);
-            At(x, y)->rail = TX_AQMETL22;
-        }
-    for (x = 27; x <= 29; x++)
-    {
-        Plate(x, 15, 32, FL_STEP2);
-        Plate(x, 16, 16, FL_STEP2);
-    }
-    Stamp(lander, 7, 26, 12);
-}
-
-static void Roofed(int x, int y, int floor, int ceil, int ff, int cf, int wall, int light)
-{
-    gh_cell_t *c = At(x, y);
-    c->floor = floor;
-    c->ceil = ceil;
-    c->ff = ff;
-    c->cf = cf;
-    c->wall = c->side = wall;
-    c->riser = TX_STEP4;
-    c->light = light;
-    c->land = LAND_BUILT;
-    c->room = 1;
-    s_kind[y][x] = K_KEEP;
-}
 
 static void Outpost(void)
 {
@@ -493,27 +261,27 @@ static void Outpost(void)
     for (y = 43; y <= 50; y++)
         for (x = 25; x <= 35; x++)
         {
-            if (Inside(x, y, 26, 44, 34, 49))
+            if (LandInside(x, y, 26, 44, 34, 49))
             {
                 int lamp = (x == 28 || x == 32) && (y == 45 || y == 48);
-                Roofed(x, y, 0, 104, (x + y) & 1 ? FL_FLOOR0_7 : FL_FLOOR0_5, lamp ? FL_TLITE6_6 : FL_CEIL5_1,
+                LandRoofed(x, y, 0, 104, (x + y) & 1 ? FL_FLOOR0_7 : FL_FLOOR0_5, lamp ? FL_TLITE6_6 : FL_CEIL5_1,
                        TX_STARGR2, lamp ? 240 : 192);
             }
             else
             {
-                Plate(x, y, 128, FL_AQF017);
-                At(x, y)->side = y == 43 && (x == 27 || x == 33) ? TX_LITEMET : TX_ICKWALL2;
-                At(x, y)->riser = At(x, y)->side;
+                LandPlate(x, y, 128, FL_AQF017);
+                LandAt(x, y)->side = y == 43 && (x == 27 || x == 33) ? TX_LITEMET : TX_ICKWALL2;
+                LandAt(x, y)->riser = LandAt(x, y)->side;
             }
         }
-    Roofed(30, 43, 0, 72, FL_FLOOR0_5, FL_CEIL5_1, TX_ICKWALL2, 208);
-    At(30, 43)->door = DOOR_BLUE;
-    Block(26, 49, 'k');
-    Block(27, 49, 'k');
-    Block(33, 49, 'k');
-    Block(34, 49, 'k');
+    LandRoofed(30, 43, 0, 72, FL_FLOOR0_5, FL_CEIL5_1, TX_ICKWALL2, 208);
+    LandAt(30, 43)->door = DOOR_BLUE;
+    LandBlock(26, 49, 'k');
+    LandBlock(27, 49, 'k');
+    LandBlock(33, 49, 'k');
+    LandBlock(34, 49, 'k');
     {
-        gh_cell_t *c = At(30, 48);
+        gh_cell_t *c = LandAt(30, 48);
         c->feat = FEAT_EXIT;
         c->ff = FL_GATE1;
         c->light = 255;
@@ -521,16 +289,16 @@ static void Outpost(void)
         gh_map.exitx = 30;
         gh_map.exity = 48;
     }
-    Stamp(yard, 7, 23, 43);
+    LandStamp(yard, 7, 23, 43);
     // A glass dome in the east and a round hab in the west, on their slabs.
-    OnSlab(39, 47, 9106);
-    OnSlab(22, 49, 9105);
+    LandOnSlab(39, 47, 9106);
+    LandOnSlab(22, 49, 9105);
     for (y = 38; y <= 40; y += 2)
         for (x = 36; x <= 40; x += 2)
-            if (s_kind[y][x] == K_GROUND)
-                Prop(x, y, 9104, 270);
+            if (land_kind[y][x] == K_GROUND)
+                LandProp(x, y, 9104, 270);
     // The mast: a tall light on a drum.
-    Block(24, 46, 'm');
+    LandBlock(24, 46, 'm');
     GH_MapAddThing(24, 46, 48, 0);
 }
 
@@ -542,14 +310,14 @@ static void Cave(void)
             if (s_cave[CAVE_Y1 - y][x - CAVE_X0] == ' ')
             {
                 int deep = CAVE_Y1 - y;
-                Roofed(x, y, -32 - (deep > 2 ? 16 : deep * 8), 72 + (deep > 1) * 16, FL_FLOOR6_2, FL_RROCK03, TX_ASHWALL2,
+                LandRoofed(x, y, -32 - (deep > 2 ? 16 : deep * 8), 72 + (deep > 1) * 16, FL_FLOOR6_2, FL_RROCK03, TX_ASHWALL2,
                        deep < 2 ? 176 : 144);
-                At(x, y)->riser = TX_GHSCORCH;
+                LandAt(x, y)->riser = TX_GHSCORCH;
             }
     for (y = CAVE_Y0 + 2; y <= CAVE_Y0 + 3; y++)
         for (x = 48; x <= 49; x++)
         {
-            gh_cell_t *c = At(x, y);        // something glows down here
+            gh_cell_t *c = LandAt(x, y);        // something glows down here
             c->ff = FL_NUKAGE1;
             c->floor -= 8;
             c->feat = FEAT_HAZARD;
@@ -564,19 +332,19 @@ static void Mouth(void)
         for (x = MOUTH_X; x <= MOUTH_X + 1; x++)
         {
             int in = y - MOUTH_Y1;
-            Roofed(x, y, MOUTH_DOWN * 8, MOUTH_DOWN * 8 + 104 - in * 8, FL_RROCK16, FL_RROCK03, TX_STONE6, 176 - in * 32);
-            At(x, y)->riser = TX_GHROUGH;
+            LandRoofed(x, y, MOUTH_DOWN * 8, MOUTH_DOWN * 8 + 104 - in * 8, FL_RROCK16, FL_RROCK03, TX_STONE6, 176 - in * 32);
+            LandAt(x, y)->riser = TX_GHROUGH;
             if (y == MOUTH_END)
-                At(x, y)->feat = FEAT_GATE;
+                LandAt(x, y)->feat = FEAT_GATE;
         }
     gh_map.gates[0] = (gh_gate_t){ MOUTH_X, MOUTH_END, PLACE_CRATER_CAVE, 0, MOUTH_X, MOUTH_Y1, 270, 0 };
     gh_map.gates[1] = (gh_gate_t){ HATCH_X, HATCH_Y, PLACE_CRATER_CAVE, 1, HATCH_X + 2, HATCH_Y, 0, 1 };
     gh_map.gates[2] = gh_map.gates[0];          // the mouth is two cells wide
     gh_map.gates[2].x++;
     gh_map.ngates = 3;
-    At(HATCH_X, HATCH_Y)->feat = FEAT_GATE;
-    At(HATCH_X, HATCH_Y)->ff = FL_AQF068;
-    At(HATCH_X, HATCH_Y)->riser = TX_AQPIPE10;
+    LandAt(HATCH_X, HATCH_Y)->feat = FEAT_GATE;
+    LandAt(HATCH_X, HATCH_Y)->ff = FL_AQF068;
+    LandAt(HATCH_X, HATCH_Y)->riser = TX_AQPIPE10;
 }
 
 // Whatever stands around a place with a ceiling is as high as its roof and
@@ -584,16 +352,16 @@ static void Mouth(void)
 static void Roofs(void)
 {
     int x, y, i;
-    for (y = 1; y < N - 1; y++)
-        for (x = 1; x < N - 1; x++)
+    for (y = 1; y < LAND_N - 1; y++)
+        for (x = 1; x < LAND_N - 1; x++)
         {
-            gh_cell_t *c = At(x, y);
+            gh_cell_t *c = LandAt(x, y);
             int near = 0, top = c->floor;
             if (c->cf != FL_F_SKY1)
                 continue;
             for (i = 0; i < 9; i++)
             {
-                const gh_cell_t *o = At(x + i % 3 - 1, y + i / 3 - 1);
+                const gh_cell_t *o = LandAt(x + i % 3 - 1, y + i / 3 - 1);
                 int side = i & 1;                       // shares an edge
                 if (o->solid || o->cf == FL_F_SKY1)
                     continue;
@@ -601,12 +369,12 @@ static void Roofs(void)
             }
             if (!near)
                 continue;
-            if (Inside(x, y, 24, 42, 36, 51))
+            if (LandInside(x, y, 24, 42, 36, 51))
                 top = 128;
             else
             {
                 top = (x < 20 ? MOUTH_ROOF : CAVE_ROOF) * 8;
-                if (s_kind[y][x] == K_CRAG)
+                if (land_kind[y][x] == K_CRAG)
                     c->floor = top;
             }
             if (c->floor >= top || near & 2)
@@ -621,9 +389,9 @@ static void Oasis(void)
     for (y = 6; y < 17; y++)
         for (x = 5; x < 19; x++)
         {
-            int d = Dist(x, y, 11, 11) + Noise(x, y, 3, 9) / 12;
-            gh_cell_t *c = At(x, y);
-            if (s_kind[y][x] != K_GROUND || d >= 60)
+            int d = LandDist(x, y, 11, 11) + LandNoise(x, y, 3, 9) / 12;
+            gh_cell_t *c = LandAt(x, y);
+            if (land_kind[y][x] != K_GROUND || d >= 60)
                 continue;
             if (d < 50)
                 c->floor = 0;       // a level bank, so the water lies flat
@@ -632,7 +400,7 @@ static void Oasis(void)
                 c->ff = FL_FWATER1;
                 c->floor = -8;
                 c->riser = c->side = TX_GHGRASS;
-                s_kind[y][x] = K_KEEP;
+                land_kind[y][x] = K_KEEP;
             }
             else
             {
@@ -646,24 +414,24 @@ static void Oasis(void)
 static void Boulders(void)
 {
     int x, y, i;
-    for (y = 4; y < N - 4; y++)
-        for (x = 4; x < N - 4; x++)
+    for (y = 4; y < LAND_N - 4; y++)
+        for (x = 4; x < LAND_N - 4; x++)
         {
-            gh_cell_t *c = At(x, y);
-            int ok = s_kind[y][x] == K_GROUND && !s_canyon[y][x] && Rnd(x, y, 11, 100) < 9;
+            gh_cell_t *c = LandAt(x, y);
+            int ok = land_kind[y][x] == K_GROUND && !s_canyon[y][x] && LandRnd(x, y, 11, 100) < 9;
             for (i = 0; i < 25 && ok; i++)
             {
                 int nx = x + i % 5 - 2, ny = y + i / 5 - 2;
-                if (s_kind[ny][nx] == K_KEEP || (i % 5 > 0 && i % 5 < 4 && i / 5 > 0 && i / 5 < 4
-                    && (nx != x || ny != y) && At(nx, ny)->peak))
+                if (land_kind[ny][nx] == K_KEEP || (i % 5 > 0 && i % 5 < 4 && i / 5 > 0 && i / 5 < 4
+                    && (nx != x || ny != y) && LandAt(nx, ny)->peak))
                     ok = 0;
             }
-            if (!ok || Inside(x, y, 27, 16, 31, 42))
+            if (!ok || LandInside(x, y, 27, 16, 31, 42))
                 continue;
             Rock(c, x, y);
-            c->floor += 32 + Rnd(x, y, 12, 3) * 8;
-            c->peak = 8 + Rnd(x, y, 13, 3) * 8;
-            c->side = c->riser = Rnd(x, y, 14, 3) ? TX_ZIMMER5 : TX_STONE6;
+            c->floor += 32 + LandRnd(x, y, 12, 3) * 8;
+            c->peak = 8 + LandRnd(x, y, 13, 3) * 8;
+            c->side = c->riser = LandRnd(x, y, 14, 3) ? TX_ZIMMER5 : TX_STONE6;
         }
 }
 
@@ -676,8 +444,8 @@ static void Trail(void)
         for (k = 0; k < 2; k++)
         {
             int x = 28 + wander[i] + k, y = 17 + i;
-            gh_cell_t *c = At(x, y);
-            if (s_kind[y][x] != K_GROUND)
+            gh_cell_t *c = LandAt(x, y);
+            if (land_kind[y][x] != K_GROUND)
                 continue;
             c->ff = FL_RROCK09;
             c->riser = TX_GHSOIL;
@@ -737,7 +505,7 @@ static void Leavings(void)
     };
     unsigned i;
     for (i = 0; i < sizeof(list) / sizeof(list[0]); i++)
-        Prop(list[i][0], list[i][1], list[i][2], list[i][3]);
+        LandProp(list[i][0], list[i][1], list[i][2], list[i][3]);
 }
 
 // Loose rock and dry plants over the open ground. What blocks the way only stands
@@ -747,35 +515,35 @@ static void Litter(void)
     static const short rocks[] = { 9110, 9110, 9112, 9114, 9110, 9112 };
     int x, y, i, pass;
     for (i = 0; i < gh_map.nthings; i++)
-        s_prop[gh_map.things[i].y][gh_map.things[i].x] = 1;
+        land_prop[gh_map.things[i].y][gh_map.things[i].x] = 1;
     for (pass = 0; pass < 2; pass++)
-        for (y = 3; y < N - 3; y++)
-            for (x = 3; x < N - 3; x++)
+        for (y = 3; y < LAND_N - 3; y++)
+            for (x = 3; x < LAND_N - 3; x++)
             {
-                const gh_cell_t *c = At(x, y);
-                int n = Rnd(x, y, 21 + pass, 1000), clear = 1;
-                int green = Inside(x, y, 4, 5, 19, 18), pit = Dist(x, y, 13, 27) < 75, canyon = s_canyon[y][x];
-                if (s_kind[y][x] != K_GROUND || c->land != LAND_GROUND || s_prop[y][x] || c->cf != FL_F_SKY1
-                 || c->ff == FL_FWATER1 || Inside(x, y, 27, 16, 32, 42)
-                 || Inside(x, y, MOUTH_X - 1, MOUTH_Y0 - 3, MOUTH_X + 2, MOUTH_Y1))
+                const gh_cell_t *c = LandAt(x, y);
+                int n = LandRnd(x, y, 21 + pass, 1000), clear = 1;
+                int green = LandInside(x, y, 4, 5, 19, 18), pit = LandDist(x, y, 13, 27) < 75, canyon = s_canyon[y][x];
+                if (land_kind[y][x] != K_GROUND || c->land != LAND_GROUND || land_prop[y][x] || c->cf != FL_F_SKY1
+                 || c->ff == FL_FWATER1 || LandInside(x, y, 27, 16, 32, 42)
+                 || LandInside(x, y, MOUTH_X - 1, MOUTH_Y0 - 3, MOUTH_X + 2, MOUTH_Y1))
                     continue;
                 if (pass)       // small things, stepped over
                 {
                     if (n < 36)
-                        Prop(x, y, n & 1 ? 9111 : 9113, 0);
+                        LandProp(x, y, n & 1 ? 9111 : 9113, 0);
                     else if (n < (green ? 270 : canyon ? 100 : 62) && !pit)
-                        Prop(x, y, n % 3 ? 9121 : 9120, 0);
+                        LandProp(x, y, n % 3 ? 9121 : 9120, 0);
                     continue;
                 }
                 for (i = 0; i < 9; i++)
                 {
-                    const gh_cell_t *o = At(x + i % 3 - 1, y + i / 3 - 1);
-                    if (o->land != LAND_GROUND || o->peak || s_prop[y + i / 3 - 1][x + i % 3 - 1]
+                    const gh_cell_t *o = LandAt(x + i % 3 - 1, y + i / 3 - 1);
+                    if (o->land != LAND_GROUND || o->peak || land_prop[y + i / 3 - 1][x + i % 3 - 1]
                      || o->ff == FL_FWATER1 || o->floor > c->floor + 24 || o->floor < c->floor - 24)
                         clear = 0;
                 }
                 if (n < 45 && clear)
-                    Prop(x, y, pit || (canyon && n < 30) ? 9115 : rocks[n % 6], 0);
+                    LandProp(x, y, pit || (canyon && n < 30) ? 9115 : rocks[n % 6], 0);
             }
 }
 
@@ -783,8 +551,8 @@ void GH_OutdoorLevel(void)
 {
     static const char *const wreck[] = { "x ", "xy", " y" };
 
-    GH_MapClear(N, N);
-    memset(s_prop, 0, sizeof(s_prop));
+    GH_MapClear(LAND_N, LAND_N);
+    memset(land_prop, 0, sizeof(land_prop));
     gh_map.outdoor = 1;
     gh_map.sky = SKY_OUTDOOR;
     gh_map.door_tex = TX_DOOR3;
@@ -792,15 +560,15 @@ void GH_OutdoorLevel(void)
     gh_map.step_tex = TX_STEP4;
     Lie();
     Cells();
-    LandingPad();
+    LandPad();
     Outpost();
     Cave();
     Mouth();
-    Stamp(wreck, 3, 14, 28);
+    LandStamp(wreck, 3, 14, 28);
     Oasis();
     Boulders();
     Trail();
-    Steepen();
+    LandSteepen();
     Roofs();
     Things();
     Leavings();

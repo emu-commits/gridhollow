@@ -813,8 +813,8 @@ static void LiveMonsterAttack(mobj_t *mo, const gh_monster_t *m)
     {
         int wide = gh_run.fx[FX_BLUR] > 0 ? 21 : 20;
         fixed_t slope = P_AimLineAttack(mo, mo->angle, MISSILERANGE);
-        P_LineAttack(mo, mo->angle + (GH_RndDiff() << wide), MISSILERANGE, slope,
-                     DepthDamage(GH_Dice(m->rdice, m->rsides)));
+        int dmg = DepthDamage(GH_Dice(m->rdice, m->rsides));    // rolled first: arguments have no set order
+        P_LineAttack(mo, mo->angle + (GH_RndDiff() << wide), MISSILERANGE, slope, dmg);
     }
 }
 

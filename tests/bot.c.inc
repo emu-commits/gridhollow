@@ -184,6 +184,8 @@ static int BLoot(mobj_t *mo)
 
 // Where to go next: the nearest thing worth having, then what is left to hunt,
 // then the way out. 0 = found, 1 = look again, -2 = no way on.
+static fixed_t b_itemx, b_itemy;        // where in its cell the wanted item lies
+
 static int BGoal(int *gx, int *gy, int *retries)
 {
     player_t *p = BP();
@@ -197,8 +199,9 @@ static int BGoal(int *gx, int *gy, int *retries)
         mobj_t *mo = (mobj_t *)th;
         if (th->function.acp1 != (actionf_p1)P_MobjThinker || !BLoot(mo)) continue;
         x = GH_CellOf(mo->x, 0); y = GH_CellOf(mo->y, 1);
-        if (b_dist[y][x] > 0 && b_dist[y][x] < bd && !b_skip[y][x] && gh_map.c[y][x].feat != FEAT_EXIT)
-        { bd = b_dist[y][x]; bx = x; by = y; }
+        // At full speed an item can lie in this very cell and still be out of reach.
+        if (b_dist[y][x] >= !GH_Live() && b_dist[y][x] < bd && !b_skip[y][x] && gh_map.c[y][x].feat != FEAT_EXIT)
+        { bd = b_dist[y][x]; bx = x; by = y; b_itemx = mo->x; b_itemy = mo->y; }
     }
     if (bx < 0)
     {
@@ -350,7 +353,6 @@ int LiveFloor(int maxtics)
             int gx = -1, gy = -1, r = BGoal(&gx, &gy, &retries), x, y, k = 0;
             if (r == 1) continue;
             if (r < 0) return r;
-            if (P_AproxDistance(p->mo->x - GH_CellCentreOf(gx, 0), p->mo->y - GH_CellCentreOf(gy, 1)) < 12 * FRACUNIT) b_skip[gy][gx] = 1;
             // One it can't get to in a minute is not worth it.
             if (++b_tries[gy][gx] > 520) b_skip[gy][gx] = 1;
             x = gx; y = gy;
@@ -363,7 +365,10 @@ int LiveFloor(int maxtics)
                     { x = nx; y = ny; break; }
                 }
             if (bot_verbose > 1 && tics > maxtics - 400) printf("  %d,%d to %d,%d by %d,%d off\n", BX(), BY(), gx, gy, x, y);
-            turn = BTurnTo(GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1), &off);
+            if (b_dist[gy][gx] == 0)
+                turn = BTurnTo(b_itemx, b_itemy, &off);
+            else
+                turn = BTurnTo(GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1), &off);
             if (off < 3000) fwd = 50; else if (off < 7000) fwd = 15;
             // Running past the same corner over and over: take it slowly.
             if (b_tries[gy][gx] > 520 && fwd > 20) fwd = 20;

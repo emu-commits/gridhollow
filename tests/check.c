@@ -9,6 +9,7 @@
 #include "gh_gen.h"
 #include "gh_live.h"
 #include "gh_look.h"
+#include "gh_moon.h"
 #include "gh_save.h"
 #include "gh_scene.h"
 #include "i_video.h"
@@ -1570,6 +1571,286 @@ static void Scene(int live)
     ghn_settle(300);
 }
 
+// ---------------------------------------------------------------------------
+// The moons after the first, and the ship between them
+
+// Stands the player on moon `look` with `behind` moons behind him, without the scenes.
+static void OnMoon(int look, int behind, int seed)
+{
+    Start(MODE_REACH | MODE_LIVE, seed);
+    gh_run.moon = behind;
+    GH_LandOn(look);
+    Tics(4);
+    GH_SceneSkip();
+    ghn_settle(200);
+}
+
+// What gh_map holds now: can it be finished, is everything in reach, is there no trap?
+static int Sound(const char *what, int seed)
+{
+    static unsigned char used[GH_MAP_MAX][GH_MAP_MAX];
+    int x, y, d, i, bad = 0;
+    WalkFloor(1 << DOOR_SEALED, 0);
+    if (b_dist[gh_map.exity][gh_map.exitx] < 0) { printf("%s, seed %d: no way to the end\n", what, seed); bad++; }
+    for (i = 0; i < gh_map.ngates; i++)
+        if (b_dist[gh_map.gates[i].y][gh_map.gates[i].x] < 0 || b_dist[gh_map.gates[i].ay][gh_map.gates[i].ax] < 0
+         || gh_map.c[gh_map.gates[i].y][gh_map.gates[i].x].feat != FEAT_GATE)
+        { printf("%s, seed %d: gate %d is cut off\n", what, seed, i); bad++; }
+    memset(used, 0, sizeof(used));
+    for (i = 0; i < gh_map.nthings; i++)
+    {
+        const gh_thing_t *t = &gh_map.things[i];
+        int who = GH_GenPickup(t->type);
+        for (d = 0; d < NUMMOBJTYPES; d++)
+            who |= mobjinfo[d].doomednum == t->type && GH_MonsterInfo(d);
+        if ((who && b_dist[t->y][t->x] < 0) || gh_map.c[t->y][t->x].solid || used[t->y][t->x]++)
+        { printf("%s, seed %d: thing %d at %d,%d is out of place\n", what, seed, t->type, t->x, t->y); bad++; }
+    }
+    for (y = 1; y < gh_map.h - 1; y++)
+        for (x = 1; x < gh_map.w - 1; x++)
+            for (d = 0; d < 4 && b_dist[y][x] >= 0; d++)
+            {
+                const gh_cell_t *c = &gh_map.c[y][x], *o = &gh_map.c[y + bdy[d]][x + bdx[d]];
+                if (c->land == LAND_CRAG || (!o->solid && !c->rail && o->floor < c->floor - 24 && b_dist[y + bdy[d]][x + bdx[d]] < 0 && o->feat != FEAT_HAZARD))
+                { printf("%s, seed %d: a trap at %d,%d\n", what, seed, x, y); bad++; }
+            }
+    return bad;
+}
+
+// Holes in the picture and room in the engine's tables, from every `hop`-th cell.
+static void Around(const char *what, int hop)
+{
+    extern drawseg_t drawsegs[], *ds_p;
+    extern vissprite_t vissprites[], *vissprite_p;
+    extern visplane_t visplanes[], *lastvisplane;
+    int x, y, f, i, n = 0, holes = 0, pieces = 0, planes = 0, sprites = 0;
+    player_t *p = BP();
+    WalkFloor(1 << DOOR_SEALED, 1);
+    for (y = 1; y < gh_map.h - 1; y++)
+        for (x = 1; x < gh_map.w - 1; x++)
+        {
+            if (b_dist[y][x] < 0 || gh_map.c[y][x].door || n++ % hop) continue;
+            GH_Place(p->mo, GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1));
+            p->mo->z = p->mo->floorz;
+            p->viewz = p->mo->z + 41 * FRACUNIT;
+            for (f = 0; f < 4; f++)
+            {
+                int h = 0;
+                p->mo->angle = (angle_t)f << 30;
+                memset(I_VideoBuffer, 251, 320 * GH_ViewRows());
+                R_RenderPlayerView(p);
+                for (i = 0; i < 320 * GH_ViewRows(); i++) h += I_VideoBuffer[i] == 251;
+                if (h > 2) { if (holes++ < 4) printf("%s: hole of %d at %d,%d facing %d\n", what, h, x, y, f); }
+                if (ds_p - drawsegs > pieces) pieces = ds_p - drawsegs;
+                if (lastvisplane - visplanes > planes) planes = lastvisplane - visplanes;
+                if (vissprite_p - vissprites > sprites) sprites = vissprite_p - vissprites;
+            }
+        }
+    Check(holes == 0, "%s: no view leaves a hole", what);
+    Check(pieces < MAXDRAWSEGS * 9 / 10 && planes < 2048 * 9 / 10 && sprites < MAXVISSPRITES * 9 / 10,
+          "%s: the busiest view fits (%d wall pieces, %d planes, %d sprites)", what, pieces, planes, sprites);
+}
+
+static void Moon(int look)
+{
+    const char *name = gh_moons[look].name;
+    int seed, bad = 0, badcave = 0, tries = 0, lines = 0, i, same;
+    unsigned int h, on;
+    extern int gh_cave_tries;
+    OnMoon(look, 1, 7);
+    Check(gh_run.place == PLACE_SURFACE && gh_run.look == look && BX() == 28 && !strncmp(GH_SaveSummary(), name, strlen(name)), "%s: he stands on it, and the saved run says so", name);
+    for (seed = 1; seed <= 24; seed++)
+    {
+        gh_run.seed = seed * 7331;
+        gh_run.moon = 1 + seed % 6;
+        gh_run.place = PLACE_SURFACE;
+        GH_MakeFloor(MODE_REACH, 1, gh_run.seed);
+        bad += Sound(name, seed);
+        if (gh_moon_tries > tries) tries = gh_moon_tries;
+        if (seed <= 6)
+        {
+            GH_BuildLumps();
+            for (i = 0; i < 5; i++) if (GH_LumpCounts(i) > lines) lines = GH_LumpCounts(i);
+        }
+        gh_run.place = PLACE_MOON_CAVE;
+        GH_MakeFloor(MODE_REACH, 1, gh_run.seed);
+        badcave += Sound(gh_moons[look].cave, seed);
+        if (gh_cave_tries > tries) tries = gh_cave_tries;
+    }
+    Check(bad == 0, "%s: 24 surfaces can be finished, with all of it in reach and no traps", name);
+    Check(badcave == 0, "%s: 24 caves can be, too", name);
+    Check(tries < 80 && lines < 32768, "%s: at most %d drawn for one, and the tables stay in range (%d)", name, tries, lines);
+
+    for (seed = 1; seed <= 2; seed++)
+    {
+        OnMoon(look, 1 + seed, seed * 555);
+        Around(name, 9);
+        OnMoon(look, 1 + seed, seed * 555);
+        Leave(0);
+        Check(gh_run.place == PLACE_MOON_CAVE, "%s: the mouth leads down", name);
+        Around(gh_moons[look].cave, 7);
+    }
+    // Saved below, with the surface it left; out by the far end; and saved again.
+    OnMoon(look, 2, 4242);
+    h = GH_LumpsHash();
+    Leave(0);
+    Tics(20);
+    ghn_settle(200);
+    GH_SaveNow();
+    on = GH_WorldHash();
+    Reload();
+    same = GH_WorldHash() == on && gh_run.place == PLACE_MOON_CAVE;
+    Leave(1);
+    Check(same && gh_run.place == PLACE_SURFACE && GH_LumpsHash() == h && (gh_run.opened >> PLACE_MOON_CAVE & 1),
+          "%s: a run saved in its cave comes back, and the far end opens the hatch above", name);
+    GH_SaveNow();
+    on = GH_WorldHash();
+    Reload();
+    Check(GH_WorldHash() == on && gh_run.look == look && gh_run.moon == 2, "%s: and so does one saved up here", name);
+}
+
+static void Enter(void) { ghn_press(13); ghn_settle(200); }
+
+// Hear all of the radio, from wherever aboard he is. Returns the longest message.
+static int HearAll(void)
+{
+    int i, most = 0;
+    if (GH_UiScreen() == UI_SHIP && GH_RadioUnheard()) Enter();
+    for (i = 0; i < 40 && GH_UiScreen() == UI_RADIO; i++)
+    {
+        if ((int)strlen(GH_RadioText()) > most) most = strlen(GH_RadioText());
+        Enter();
+    }
+    return most;
+}
+
+static void Ship(void)
+{
+    const char *how = gh_small ? "small" : "ship";
+    int n, i, t, still = 1, same = 1, seen = 0, twice = 0, most = 0, kept = 1, offers = 1;
+    static const int skips[] = { 5, 30, 90, 130, 170, 200 };
+    unsigned int before;
+
+    // The way up.
+    Start(MODE_REACH | MODE_LIVE, 77);
+    gh_run.bag[IT_MEDKIT] = 2;
+    BP()->health = BP()->mo->health = 11;
+    GH_NextFloor();
+    Check(GH_SceneActive() && gh_run.moon == 0, "%s: the red pad starts the ship", how);
+    t = leveltime;
+    for (n = 0; GH_SceneActive() && n < 1000; n++)
+    {
+        ghn_tic();
+        if (GH_SceneActive()) still &= leveltime == t;
+    }
+    Check(n > 150 && n < 260 && still, "%s: it is away after %.1f seconds, and the world stands still", how, n / 35.0);
+    ghn_settle(400);
+    Check(gh_run.place == PLACE_SHIP && gh_run.moon == 1 && BP()->health == gh_run.maxhp && gh_run.bag[IT_MEDKIT] == 2, "%s: he is aboard, patched up, with what he had", how);
+    Check(GH_UiScreen() == UI_RADIO && GH_CanSleep() && GH_SaveExists(), "%s: a call comes in, the run is saved, and the page can sleep", how);
+    for (i = 0; i < (int)(sizeof(skips) / sizeof(skips[0])); i++)
+    {
+        Start(MODE_REACH | MODE_LIVE, 77);
+        GH_NextFloor();
+        Tics(skips[i]);
+        n = GH_SceneActive();
+        ghn_press(27);
+        ghn_settle(400);
+        same &= n && gh_run.place == PLACE_SHIP && gh_run.moon == 1 && GH_UiScreen() == UI_RADIO;
+    }
+    Check(same, "%s: a key skips the way up at any moment, and leads aboard", how);
+
+    // Closed at every step of the stop, and continued.
+    for (i = 0; i < 14 && GH_UiScreen() != UI_LAND; i++)
+    {
+        int stop = gh_run.stop, perks = gh_run.perks, unheard = GH_RadioUnheard();
+        GH_UiOpen(UI_TITLE);
+        gamestate = GS_DEMOSCREEN;
+        ghn_settle(100);
+        ghn_press(13);
+        ghn_settle(400);
+        kept &= gh_run.place == PLACE_SHIP && gh_run.stop == stop && gh_run.perks == perks && GH_RadioUnheard() == unheard
+             && (GH_UiScreen() == UI_SHIP || GH_UiScreen() == UI_RADIO);
+        Enter();
+        if (GH_UiScreen() == UI_RADIO) Enter();
+        if (GH_UiScreen() == UI_REFIT)
+        {
+            int a = GH_RefitOffer(0), b = GH_RefitOffer(1), c = GH_RefitOffer(2);
+            offers &= a >= 0 && b >= 0 && c >= 0 && a != b && b != c && a != c;
+            Enter();
+            offers &= gh_run.perks == 1 << a && GH_RefitDone() == a + 1;
+            Enter();
+        }
+    }
+    Check(kept, "%s: closed at any step and continued, the stop goes on where it was", how);
+    Check(offers && gh_run.perks, "%s: the workbench offers three different things, and fits one", how);
+    // Relics on and off.
+    gh_run.rack[RL_MOVE * 3 + EL_FROST - 1] = 2;
+    GH_UiOpen(UI_RACK);
+    Enter();
+    n = gh_run.relic[RL_MOVE] == EL_FROST && gh_run.rank[RL_MOVE] == 1;
+    Enter();
+    Check(n && gh_run.relic[RL_MOVE] == EL_NONE, "%s: a relic from the shelf goes on and off again", how);
+    ghn_press(27);
+    ghn_settle(100);
+    n = GH_UiScreen() == UI_SHIP;
+    ghn_press(27);
+    n &= GH_UiScreen() == UI_PAUSE;
+    ghn_press(27);
+    Check(n && GH_UiScreen() == UI_SHIP, "%s: Back leads to the menu and from there aboard again", how);
+    // Down, and dead: he comes to aboard, with what the stop had given him.
+    HearAll();
+    GH_UiOpen(UI_CHART);
+    n = GH_MoonOffer(1);
+    Check(GH_UiRows() == 3 && n > 0 && n != GH_MoonOffer(0), "%s: the chart shows two moons", how);
+    ghn_press(0xaf); Enter();
+    Check(GH_UiScreen() == UI_LAND, "%s: and asks before it lands", how);
+    before = gh_run.perks;
+    ghn_key(1, 13); ghn_tic(); ghn_key(0, 13); Tics(3);
+    Check(GH_SceneActive() && !strcmp(GH_SceneCaption(), gh_moons[n].name) && gh_run.look == n && gh_run.place == PLACE_SURFACE, "%s: the second of them is where he lands, with the landing and its name", how);
+    ghn_press(27);
+    ghn_settle(200);
+    GH_DebugOp(13, 0);
+    Tics(80);
+    ghn_settle(300);
+    Check(GH_UiScreen() == UI_DEAD && GH_SaveExists(), "%s: dead on a later moon is not the end", how);
+    Enter();
+    ghn_settle(400);
+    Check(gh_run.place == PLACE_SHIP && gh_run.moon == 1 && gh_run.falls == 1 && gh_run.perks == before && GH_MoonOffer(1) == n
+          && GH_UiScreen() == UI_RADIO && GH_RadioUnheard() == 1 && !gh_run.over, "%s: he comes to aboard, before that landing, and somebody calls", how);
+    HearAll();
+    Reload();
+    Check(!GH_RadioUnheard() && GH_UiScreen() == UI_SHIP, "%s: and that call comes only once", how);
+
+    // All the way through.
+    Start(MODE_REACH | MODE_LIVE, 31);
+    seen = 1;
+    for (i = 0; i < GH_GAME_MOONS - 1; i++)
+    {
+        GH_NextFloor();
+        Tics(6);
+        GH_SceneSkip();
+        ghn_settle(400);
+        n = HearAll();
+        if (n > most) most = n;
+        if (BotShip() != 1) break;
+        ghn_settle(200);
+        twice += seen >> gh_run.look & 1;
+        seen |= 1 << gh_run.look;
+    }
+    Check(i == GH_GAME_MOONS - 1 && !twice && seen == (1 << NUM_MOONS) - 1 && gh_run.moon == 6, "%s: six stops lead over all six other moons, none of them twice", how);
+    for (i = n = 0; i < NUM_PK; i++) n += GH_HAS(i);
+    Check(n == 6, "%s: with six things fitted (%d)", how, n);
+    Check(most > 100 && most <= 235, "%s: the longest message is %d letters, five lines at most", how, most);
+    KillAll();
+    Go(gh_map.exitx, gh_map.exity - 1);
+    GH_DebugOp(15, 1);
+    GH_LiveStick(50, 0, 0, 1);
+    Tics(30);
+    GH_LiveStick(0, 0, 0, 0);
+    Tics(5);
+    Check(GH_UiScreen() == UI_WON && gh_run.over == 2, "%s: the seventh beacon ends the game", how);
+}
+
 int main(int argc, char **argv)
 {
     const char *g = argc > 2 ? argv[2] : "";
@@ -1585,6 +1866,8 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "live")) Live();
     if (!*g || !strcmp(g, "scene")) { Scene(MODE_LIVE); Scene(0); gh_small = 1; GH_SetSmall(1); Scene(MODE_LIVE); GH_SetSmall(0); }
     if (!*g || !strcmp(g, "livewalk")) LiveWalk();
+    if (!*g || !strcmp(g, "ship")) { Ship(); gh_small = 1; GH_SetSmall(1); Ship(); GH_SetSmall(0); }
+    if (!strncmp(g, "moon", 4)) Moon(atoi(g + 4));      // moon1 to moon6
     if (!*g || !strcmp(g, "monsters")) Monsters();
     if (!*g || !strcmp(g, "levels") || !strcmp(g, "small")) Levels();
     if (!*g || !strcmp(g, "floors")) { Floors(); Descent(); }

@@ -50,9 +50,30 @@ typedef struct
     int still;               // tics the player has stood still
     int lastx, lasty;        // where he was a tic ago
     int markx, marky;        // where he last left a fire
+    // From save version 5 on.
+    int moon;                // moons left behind: 0 on the first
+    int look;                // which moon this is (MOON_* in gh_moon.h)
+    int been;                // a bit for each moon he has been to
+    int perks;               // PK_*, a bit each
+    int stop;                // what is done at this stop of the ship (gh_ship.c)
+    int said;                // answers given over the radio, a bit each
+    int rack[12];            // relics he owns: 0 no, else 1 + how often found again; by RL_* x 3 + EL_* - 1
+    int falls;               // times he died and came to aboard the ship
+    int spent;               // the second heart has beaten on this moon
+    int hurt;                // when he was last hit
+    int camp;                // camps found
+    int spare[8];
 } gh_run_t;
 
 extern gh_run_t gh_run;
+
+// What the ship's workbench can do to his kit, once each. Saved: new ones go at the end.
+enum { PK_FUSE, PK_POCKETS, PK_HEART, PK_MAGNET, PK_HEAVY, PK_FIRST, PK_PLATE, PK_KIT, NUM_PK };
+const char *GH_PerkName(int pk);
+const char *GH_PerkHelp(int pk);
+void GH_TakePerk(int pk);
+#define GH_HAS(pk) (gh_run.perks >> (pk) & 1)
+#define GH_GAME_MOONS 7      // moons in a game, the first one included
 
 // Randomness for rules: one seeded stream, saved with the run.
 unsigned int GH_Rand(void);
@@ -101,6 +122,8 @@ void GH_Scorch(struct mobj_s *t, int damage, int burn); // harm that comes from 
 int GH_UseItem(int it);                 // 1 if used (takes a turn)
 void GH_GiveXp(int n);
 void GH_NextFloor(void);
+void GH_LeaveMoon(void);                // the ship is up and away: on to it
+void GH_LandOn(int look);               // down to that moon
 
 // Set when the player's weapon has gone off this turn; monsters act after it.
 extern int gh_shot_done;

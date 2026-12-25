@@ -447,6 +447,9 @@ R_StoreWallRange
     //  and decide if floor / ceiling marks are needed
     worldtop = frontsector->ceilingheight - viewz;
     worldbottom = frontsector->floorheight - viewz;
+    // Gridhollow: space outside the ship ends in no wall, only in sky
+    if (!backsector && frontsector->ceilingpic == skyflatnum && frontsector->floorpic == skyflatnum)
+	worldtop = worldbottom;
 	
     midtexture = toptexture = bottomtexture = maskedtexture = 0;
     ds_p->maskedtexturecol = NULL;

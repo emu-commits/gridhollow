@@ -11,9 +11,11 @@
 
 #include "gh_gen.h"
 #include "gh_level.h"
+#include "gh_moon.h"
 #include "gh_outdoor.h"
 #include "gh_place.h"
 #include "gh_rpg.h"
+#include "gh_ship.h"
 
 #include "i_system.h"
 
@@ -807,8 +809,14 @@ void GH_MakeFloor(int mode, int depth, unsigned int seed)
     }
     if (mode == MODE_REACH)
     {
-        if (gh_run.place == PLACE_CRATER_CAVE)
+        if (gh_run.place == PLACE_SHIP)
+            GH_ShipLevel();
+        else if (gh_run.place == PLACE_CRATER_CAVE)
             GH_CraterCave();
+        else if (gh_run.place == PLACE_MOON_CAVE)
+            GH_MoonCave();
+        else if (gh_run.look != MOON_OCHRE)
+            GH_MoonSurface();
         else
             GH_OutdoorLevel();
         return;

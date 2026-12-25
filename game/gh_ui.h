@@ -13,7 +13,9 @@
 enum
 {
     UI_NONE, UI_TITLE, UI_TESTS, UI_PAUSE, UI_BAG, UI_LOG, UI_HELP,
-    UI_DEAD, UI_WON, UI_CONFIRM, UI_SETTINGS, UI_CREDITS, UI_COUNT
+    UI_DEAD, UI_WON, UI_CONFIRM, UI_SETTINGS, UI_CREDITS,
+    // Aboard the ship: the round of it, the radio, the workbench, the relics, the chart, one moon.
+    UI_SHIP, UI_RADIO, UI_REFIT, UI_RACK, UI_CHART, UI_LAND, UI_COUNT
 };
 
 // Layout. The small layout is for 320x170 screens with square pixels.
@@ -28,6 +30,7 @@ int GH_UiScreen(void);           // UI_NONE while playing
 int GH_UiKey(int pressed, int key);  // 1 if the screens took the key
 void GH_UiTap(int x, int y);     // tap at frame pixel x, y while a screen is open
 int GH_UiCanGoBack(void);        // the open screen can be closed
+int GH_UiHasMenu(void);          // it can't, but the pause menu opens on top of it
 int GH_UiSelection(void);        // for tests: highlighted row
 int GH_UiRows(void);             // for tests: number of rows
 void GH_Drawer(void);            // engine hook: after the 3D view or automap

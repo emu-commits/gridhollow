@@ -11,10 +11,12 @@
 #define GH_PLACE_H
 
 // Saved (gh_run.place): new ones go at the end.
-enum { PLACE_SURFACE, PLACE_CRATER_CAVE, NUM_PLACES };
+enum { PLACE_SURFACE, PLACE_CRATER_CAVE, PLACE_MOON_CAVE, PLACE_SHIP, NUM_PLACES };
 
 const char *GH_PlaceName(void);      // of a place under the ground; NULL on the surface
+const char *GH_WhereName(void);      // of wherever he is: a cave, a moon, the ship
 void GH_CraterCave(void);            // fills gh_map (gh_cave.c)
+void GH_MoonCave(void);              // the same, another one for every moon but the first
 
 int GH_GateHere(int cx, int cy);     // the gate that takes whoever stands in this cell, or -1
 void GH_Travel(int gate);            // leave by this gate: the place is kept as it stands

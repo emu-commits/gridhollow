@@ -504,7 +504,7 @@
     };
   })();
   // ---- Saves (see platform/web/gh_web.c) ----
-  // Two slots: 0 the run, 1 the settings. Kept in IndexedDB; if the browser
+  // Three slots: 0 the run, 1 the settings, 2 the run as it last was aboard the ship. Kept in IndexedDB; if the browser
   // refuses it (some private windows), in localStorage. Both are read before
   // the game starts. The game writes the run after every turn.
   var ghStore = (function () {
@@ -541,7 +541,7 @@
       load: function (done) {
         var over = false;
         function finish() { if (!over) { over = true; done(); } }
-        function fallback() { if (!over) { mem[0] = local(0); mem[1] = local(1); finish(); } }
+        function fallback() { if (!over) { mem[0] = local(0); mem[1] = local(1); mem[2] = local(2); finish(); } }
         setTimeout(fallback, 3000); // never let a stuck database stop the game
         try {
           var q = indexedDB.open('gridhollow', 1);
@@ -550,8 +550,8 @@
           q.onsuccess = function () {
             if (over) return;
             db = q.result;
-            var s = db.transaction('saves').objectStore('saves'), left = 2;
-            [0, 1].forEach(function (slot) {
+            var s = db.transaction('saves').objectStore('saves'), left = 3;
+            [0, 1, 2].forEach(function (slot) {
               var g = s.get(slot);
               g.onsuccess = function () { mem[slot] = g.result || null; if (!--left) finish(); };
               g.onerror = function () { if (!--left) finish(); };

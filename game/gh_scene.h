@@ -22,6 +22,7 @@ extern gh_cam_t gh_cam;
 
 void GH_SceneArm(void);          // a run starts from the menu: play its level's scene, if it has one
 void GH_SceneFloorStarted(void); // the player stands in the level: an armed scene begins
+int GH_SceneLeave(void);         // the ship leaves this moon, and GH_LeaveMoon follows; 0: no scene here
 void GH_SceneForget(void);       // the level is going away
 int GH_SceneActive(void);
 int GH_SceneTic(void);           // from GH_TurnTic: 1 while a scene plays (the world waits)
@@ -38,6 +39,7 @@ void GH_SceneTouch(int touching);
 struct vissprite_s;
 void GH_SceneSprites(void);      // add the scene's own pictures to this view
 void GH_SceneDraw(const struct vissprite_s *vis, const short *floorclip, const short *ceilclip);
+int GH_ScenePaint(void);         // the scene paints the whole view itself now: 1 if it did
 int GH_SceneDark(void);          // 0..31: how far the view is faded to black
 
 #endif

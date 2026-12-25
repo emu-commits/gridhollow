@@ -9,10 +9,12 @@
 //
 // How it works
 // - A scene is a line in s_scenes: how long it is, what to do at its start, on
-//   every tic and at its end, and what to add to the picture. One so far: the ship
-//   that brings the player to Ochre Reach.
-// - It plays when a new run starts from the menu, before the first turn. The run is
-//   saved first, so a run that is continued never shows it again.
+//   every tic and at its end, and what to add to the picture. Two so far: the ship
+//   coming down on a moon, and the ship leaving one.
+// - The landing plays when a new run starts from the menu, and whenever the ship sets
+//   him down. The run is saved first, so a run that is continued never shows it again.
+// - Leaving plays when he steps on a moon's red pad: the ship lifts off, then a look
+//   back from space, painted whole (Space). Where it ends, or is skipped, he is aboard.
 // - The world stands still: no tic runs, no die is rolled. What a scene changes in
 //   the level (here: the lander is taken off its pad until it has landed) it puts
 //   back at the end, however it ends. `make check` group `scene` holds it to that.
@@ -24,14 +26,18 @@
 //
 // Another scene: write its functions, add it to s_scenes and to SceneFor.
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "gh_scene.h"
 #include "gh_level.h"
 #include "gh_look.h"
+#include "gh_moon.h"
+#include "gh_place.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
+#include "gh_sky.h"
 #include "gh_turn.h"
 #include "gh_ui.h"
 
@@ -56,11 +62,14 @@ gh_cam_t gh_cam;
 typedef struct
 {
     int length;                  // in tics
-    const char *caption;
+    const char *caption;         // NULL: the name of the moon
     void (*begin)(void);
     void (*tic)(int t);          // sets the camera
     void (*sprites)(int t);      // PutPicture, PutCloud
     void (*end)(void);
+    void (*after)(void);         // once all is back in its place: where it leads, or NULL
+    int (*dark)(int t);          // 0..31: how far the picture is faded to black
+    int (*paint)(int t);         // a picture instead of the level's: 1 if there is one now
 } scene_t;
 
 static const scene_t *s_scene;
@@ -109,6 +118,13 @@ static int s_nitems;
 
 // What a colour becomes under a tone, step by step thicker.
 static byte s_mix[NUM_TONES][STEPS][256];
+// The dust of each kind of moon (gh_moon_t.dust): sand, bone, ash, moss. Dark to light.
+static const unsigned char s_dust[4][4][3] = {
+    { { 74, 58, 42 }, { 112, 90, 66 }, { 150, 123, 91 }, { 186, 156, 118 } },
+    { { 70, 70, 74 }, { 112, 112, 116 }, { 152, 152, 154 }, { 196, 196, 196 } },
+    { { 26, 24, 24 }, { 48, 45, 44 }, { 74, 70, 67 }, { 104, 98, 92 } },
+    { { 42, 50, 34 }, { 68, 78, 54 }, { 96, 106, 76 }, { 128, 136, 102 } },
+};
 #define PUFF 64
 static byte s_puff[PUFF][PUFF][2];      // thickness, light
 
@@ -125,17 +141,22 @@ static float Bumps(float x, float y, int salt)
 
 static void MakeTables(void)
 {
-    static const struct { short r, g, b, add; } tone[NUM_TONES] = {
-        { 0, 0, 0, 0 },
-        { 74, 58, 42, 0 }, { 112, 90, 66, 0 }, { 150, 123, 91, 0 }, { 186, 156, 118, 0 },
-        { 255, 120, 34, 1 }, { 255, 226, 170, 1 },
+    struct { short r, g, b, add; } tone[NUM_TONES] = {
+        { 0, 0, 0, 0 }, { 0 }, { 0 }, { 0 }, { 0 }, { 255, 120, 34, 1 }, { 255, 226, 170, 1 },
     };
-    static int done;
+    static int done;             // one more than the kind of dust they were made for
+    const int kind = gh_moons[gh_run.look].dust & 3;
     const byte *pal = W_CacheLumpName("PLAYPAL", PU_CACHE);
     int t, k, i, c, x, y;
-    if (done)
+    if (done == 1 + kind)
         return;
-    done = 1;
+    done = 1 + kind;
+    for (t = 0; t < 4; t++)
+    {
+        tone[TONE_DUST0 + t].r = s_dust[kind][t][0];
+        tone[TONE_DUST0 + t].g = s_dust[kind][t][1];
+        tone[TONE_DUST0 + t].b = s_dust[kind][t][2];
+    }
     for (t = 0; t < NUM_TONES; t++)
         for (k = 0; k < STEPS; k++)
             for (i = 0; i < 256; i++)
@@ -399,66 +420,56 @@ static void Camera(float x, float y, float z, unsigned int angle, int rows)
 }
 
 // ---------------------------------------------------------------------------
-// Ochre Reach: the landing
+// The ship, coming and going. The pad is the same on every moon.
 
-// Camera and ship for every tic until it stands, and the pictures of the ship.
+// Camera and ship for every tic of a flight, and the pictures of the ship.
 #define GH_FLY(cx, cy, cz, ca, rows, x, y, z, yaw, pic) { cx, cy, cz, ca, rows, x, y, z, yaw, pic },
-static const int s_fly[][10] = {
+static const int s_land[][10] = {
 #include "gh_landing.def"
+};
+static const int s_leave[][10] = {
+#include "gh_leaving.def"
 };
 #undef GH_FLY
 #define GH_FLY(...)
 #define GH_PIC(t) t,
-static const short s_pics[] = {
+static const short s_landpics[] = {
 #include "gh_landing.def"
+};
+static const short s_leavepics[] = {
+#include "gh_leaving.def"
 };
 #undef GH_FLY
 #undef GH_PIC
 enum { F_CX, F_CY, F_CZ, F_CA, F_ROWS, F_X, F_Y, F_Z, F_YAW, F_PIC };
 
-#define DOWN ((int)(sizeof(s_fly) / sizeof(s_fly[0])) - 1)     // touchdown
-#define CUT (DOWN + 23)                                        // to the player's own eyes
-#define OVER (CUT + 31)
 #define PAD_Z 40
 
 // The engines, from the middle of the ship: right, ahead. As in tools/landing/landing.py.
 static const short s_jets[4][2] = { { -104, 74 }, { 104, 74 }, { -104, -106 }, { 104, -106 } };
 
-static float ShipFar(int t)
+static float ShipFar(const int *f)
 {
-    const int *f = s_fly[t];
     float a = f[F_CA] / 65536.0f;
     return (f[F_X] - f[F_CX]) * Cos(a) + (f[F_Y] - f[F_CY]) * Sin(a);
 }
 
-// How hard the engines burn.
-static float Burn(int t)
+// away: the ship isn't on its pad, and neither is its shadow. glow: its fire lights the ground.
+static void PadLight(int away, float glow)
 {
-    float flicker = 0.86f + 0.14f * Any(t, 7);
-    if (t > DOWN + 5)
-        return 0;
-    return (t > DOWN ? 1 - (t - DOWN) / 6.0f : Smooth(t, 38, 60) * (0.75f + 0.25f * Smooth(t, 80, 110))) * flicker;
-}
-
-static void LandingLight(int t)
-{
-    // The ship's fire lights the ground under it.
-    const int *f = s_fly[t < DOWN ? t : DOWN];
-    float high = f[F_Z] - PAD_Z, glow = 46 * Burn(t) * Clampf(1 - high / 420, 0, 1);
-    int i;
+    int i, bright = gh_moons[gh_run.look].light ? gh_moons[gh_run.look].light : 224;
     for (i = 0; i < s_nprops; i++)
     {
         int light = s_props[i].light;
-        if (t <= DOWN)
+        if (away)
         {
-            // The lander isn't there yet, and neither is its shadow.
             if (s_props[i].floor > PAD_Z << FRACBITS)
             {
                 s_props[i].s->floorheight = PAD_Z << FRACBITS;
                 s_props[i].s->floorpic = R_FlatNumForName("FLOOR0_5");
             }
             if (s_props[i].floor >= PAD_Z << FRACBITS)
-                light = 224;
+                light = bright;
         }
         else
         {
@@ -470,6 +481,96 @@ static void LandingLight(int t)
     }
 }
 
+static void ShipCamera(const int *f, float shake, int t)
+{
+    int rows = f[F_ROWS];
+    if (gh_small)       // the same picture in fewer, taller rows
+        rows = (int)(rows * 0.85f + 56 * (f[F_Z] - f[F_CZ]) / ShipFar(f));
+    Camera(f[F_CX], f[F_CY], f[F_CZ] + shake * (Any(t, 3) * 2 - 1), (unsigned)f[F_CA] << 16,
+           rows + (int)(shake * (Any(t, 4) * 2 - 1)));
+    gh_look_yaw = 0;
+}
+
+static void PutShip(const char *stem, const int *f, const int *drawn)
+{
+    char name[9];
+    float high = f[F_Z] - PAD_Z;
+    snprintf(name, sizeof(name), "%s%02d", stem, f[F_PIC]);
+    PutPicture(W_GetNumForName(name), f[F_X], f[F_Y], f[F_Z], ShipFar(drawn) / ShipFar(f), 0);
+    // Its shadow lies to the north-east, away from the sun.
+    if (high < 150)
+        PutCloud(f[F_X] + high * 1.69f, f[F_Y] + high * 0.85f, PAD_Z, 190, 0.34f, TONE_DARK, 0.75f * (1 - high / 150), 0, -60);
+}
+
+// Fire: a white core, then orange, from each engine.
+static void PutFire(const int *f, float burn, int t)
+{
+    float x = f[F_X], y = f[F_Y], z = f[F_Z], yaw = f[F_YAW] / 65536.0f, ahead[2], right[2];
+    int i, k;
+    if (burn <= 0.02f)
+        return;
+    ahead[0] = Cos(yaw); ahead[1] = Sin(yaw);
+    right[0] = ahead[1]; right[1] = -ahead[0];
+    for (i = 0; i < 4; i++)
+    {
+        float jx = x + right[0] * s_jets[i][0] + ahead[0] * s_jets[i][1];
+        float jy = y + right[1] * s_jets[i][0] + ahead[1] * s_jets[i][1];
+        float nozzle = z - 14, reach = 120 * burn * (0.9f + 0.2f * Any(t, 20 + i));
+        for (k = 0; k < 7; k++)
+        {
+            float at = nozzle - reach * k / 7;
+            if (at < PAD_Z)
+                break;
+            PutCloud(jx, jy, at, 17 - k * 1.5f, 1.5f, k < 3 ? TONE_WHITE : TONE_EMBER, burn * (1 - k * 0.1f), 0, 2);
+        }
+        k = (int)(nozzle - reach * 0.3f);
+        PutCloud(jx, jy, k < PAD_Z + 12 ? PAD_Z + 12 : k, 62, 0.9f, TONE_EMBER, 0.42f * burn, 0, 4);
+        if (nozzle - reach < PAD_Z)     // it splashes on the pad
+            PutCloud(jx, jy, PAD_Z + 2, 90, 0.3f, TONE_EMBER, 0.8f * burn * Clampf(1 - (nozzle - PAD_Z) / 120, 0.2f, 1), 0, 3);
+    }
+}
+
+// One cloud of dust blown out over the ground, `age` tics old. i: which one.
+static void PutDust(int i, float age, float alpha, float px, float py)
+{
+    float life = 34 + 30 * Any(i, 31), r = 26 + (34 + 30 * Any(i, 35)) * Smooth(age, 0, life * 0.8f) + age * 0.5f, pz;
+    item_t *it;
+    alpha *= Smooth(age, 0, 5) * (1 - Smooth(age, life * 0.35f, life));
+    pz = PAD_Z + r * 0.35f + age * (0.35f + 0.5f * Any(i, 36));
+    it = PutCloud(px, py, pz, r, 0.8f, TONE_DUST1, alpha, Any(i, 37) + age * (Any(i, 38) - 0.5f) * 0.012f, 0);
+    if (it)
+    {
+        float gx, gy;
+        if (Project(px, py, PAD_Z, &gx, &gy) > 0)
+            it->ground = gy;
+    }
+}
+
+// Rolling out from under the ship.
+static void PutBlast(int i, float age, float alpha)
+{
+    float way = Any(i, 32), push = 150 + 190 * Any(i, 33), out = 70 + 70 * Any(i, 34) + push * (1 - 1 / (1 + age * 0.09f));
+    PutDust(i, age, alpha, 1824 + out * Cos(way), 608 + out * Sin(way) * 1.15f);
+}
+
+static int Lived(int i, float age) { return age >= 0 && age < 34 + 30 * Any(i, 31); }
+
+// ---------------------------------------------------------------------------
+// The landing
+
+#define DOWN ((int)(sizeof(s_land) / sizeof(s_land[0])) - 1)   // touchdown
+#define CUT (DOWN + 23)                                        // to the player's own eyes
+#define OVER (CUT + 31)
+
+// How hard the engines burn.
+static float Burn(int t)
+{
+    float flicker = 0.86f + 0.14f * Any(t, 7);
+    if (t > DOWN + 5)
+        return 0;
+    return (t > DOWN ? 1 - (t - DOWN) / 6.0f : Smooth(t, 38, 60) * (0.75f + 0.25f * Smooth(t, 80, 110))) * flicker;
+}
+
 static void LandingBegin(void)
 {
     PropCells(22, 4, 34, 16);
@@ -479,22 +580,11 @@ static void LandingBegin(void)
 static void LandingTic(int t)
 {
     const mobj_t *mo = players[consoleplayer].mo;
-    const int *f = s_fly[t < DOWN ? t : DOWN];
-    LandingLight(t);
+    const int *f = s_land[t < DOWN ? t : DOWN];
+    PadLight(t <= DOWN, 46 * Burn(t) * Clampf(1 - (f[F_Z] - PAD_Z) / 420.0f, 0, 1));
     if (t < CUT)
-    {
         // The ground shakes as it comes close, and hardest when it lands.
-        float shake = t < DOWN ? 0.8f * Smooth(t, 84, DOWN) : 3.4f * Clampf(1 - (t - DOWN) / 14.0f, 0, 1);
-        int rows = f[F_ROWS];
-        if (gh_small)       // the same picture in fewer, taller rows
-        {
-            int up = t < DOWN ? t : DOWN;
-            rows = (int)(rows * 0.85f + 56 * (f[F_Z] - f[F_CZ]) / ShipFar(up));
-        }
-        Camera(f[F_CX], f[F_CY], f[F_CZ] + shake * (Any(t, 3) * 2 - 1), (unsigned)f[F_CA] << 16,
-               rows + (int)(shake * (Any(t, 4) * 2 - 1)));
-        gh_look_yaw = 0;
-    }
+        ShipCamera(f, t < DOWN ? 0.8f * Smooth(t, 84, DOWN) : 3.4f * Clampf(1 - (t - DOWN) / 14.0f, 0, 1), t);
     else
     {
         // Out of the ship: a look back at it, then round to where the player faces.
@@ -510,80 +600,31 @@ static void LandingTic(int t)
 
 static void LandingSprites(int t)
 {
-    const int *f = s_fly[t < DOWN ? t : DOWN];
-    float x = f[F_X], y = f[F_Y], z = f[F_Z], high = z - PAD_Z, burn = Burn(t);
-    float yaw = f[F_YAW] / 65536.0f, ahead[2], right[2];
+    const int *f = s_land[t < DOWN ? t : DOWN];
     int i, k;
-
-    ahead[0] = Cos(yaw); ahead[1] = Sin(yaw);
-    right[0] = ahead[1]; right[1] = -ahead[0];
 
     if (t <= DOWN)
     {
-        int pic = f[F_PIC];
-        float far = ShipFar(t);
-        char name[9] = "SHIP00";
-        name[4] += pic / 10;
-        name[5] += pic % 10;
-        PutPicture(W_GetNumForName(name), x, y, z, ShipFar(s_pics[pic]) / far, 0);
+        float x = f[F_X], y = f[F_Y], z = f[F_Z];
+        PutShip("SHIP", f, s_land[s_landpics[f[F_PIC]]]);
         // Far off it is a spark among the stars.
-        k = (int)(far * (0.05f + 0.012f * Any(t, 9)));
+        k = (int)(ShipFar(f) * (0.05f + 0.012f * Any(t, 9)));
         PutCloud(x, y, z + 40, k, 1, TONE_EMBER, 0.9f * (1 - Smooth(t, 24, 52)), 0, 40);
         PutCloud(x, y, z + 40, k * 0.36f, 1, TONE_WHITE, 1 - Smooth(t, 16, 44), 0, 50);
-        // Its shadow runs in from the north-east, away from the sun.
-        if (high < 150)
-            PutCloud(x + high * 1.69f, y + high * 0.85f, PAD_Z, 190, 0.34f, TONE_DARK, 0.75f * (1 - high / 150), 0, -60);
     }
-
-    // Fire: a white core, then orange, from each engine.
-    if (burn > 0.02f)
-        for (i = 0; i < 4; i++)
-        {
-            float jx = x + right[0] * s_jets[i][0] + ahead[0] * s_jets[i][1];
-            float jy = y + right[1] * s_jets[i][0] + ahead[1] * s_jets[i][1];
-            float nozzle = z - 14, reach = 120 * burn * (0.9f + 0.2f * Any(t, 20 + i));
-            for (k = 0; k < 7; k++)
-            {
-                float at = nozzle - reach * k / 7;
-                if (at < PAD_Z)
-                    break;
-                PutCloud(jx, jy, at, 17 - k * 1.5f, 1.5f, k < 3 ? TONE_WHITE : TONE_EMBER, burn * (1 - k * 0.1f), 0, 2);
-            }
-            k = (int)(nozzle - reach * 0.3f);
-            PutCloud(jx, jy, k < PAD_Z + 12 ? PAD_Z + 12 : k, 62, 0.9f, TONE_EMBER, 0.42f * burn, 0, 4);
-            if (nozzle - reach < PAD_Z)     // it splashes on the pad
-                PutCloud(jx, jy, PAD_Z + 2, 90, 0.3f, TONE_EMBER, 0.8f * burn * Clampf(1 - (nozzle - PAD_Z) / 120, 0.2f, 1), 0, 3);
-        }
+    PutFire(f, Burn(t), t);
 
     // Dust: blown out from under it in rolling clouds, thickest when it lands.
     for (i = 0; i < 118 + 16; i++)
     {
-        float born = i < 118 ? DOWN - 44 + 50 * (i + Any(i, 30)) / 118 : DOWN + 4 + Any(i, 30) * 12, age = t - born, life = 34 + 30 * Any(i, 31);
-        float way = Any(i, 32), push, out, r, alpha, px, py, pz;
-        item_t *it;
-        if (age < 0 || age >= life)
+        float born = i < 118 ? DOWN - 44 + 50 * (i + Any(i, 30)) / 118 : DOWN + 4 + Any(i, 30) * 12, age = t - born;
+        float alpha = (1 - Smooth(t, OVER - 18, OVER - 1)) * (0.34f + 0.42f * Smooth(born, DOWN - 44, DOWN - 4));
+        if (!Lived(i, age))
             continue;
-        push = 150 + 190 * Any(i, 33);
-        out = 70 + 70 * Any(i, 34) + push * (1 - 1 / (1 + age * 0.09f));
-        r = 26 + (34 + 30 * Any(i, 35)) * Smooth(age, 0, life * 0.8f) + age * 0.5f;
-        alpha = Smooth(age, 0, 5) * (1 - Smooth(t, OVER - 18, OVER - 1)) * (1 - Smooth(age, life * 0.35f, life)) * (0.34f + 0.42f * Smooth(born, DOWN - 44, DOWN - 4));
-        px = 1824 + out * Cos(way);
-        py = 608 + out * Sin(way) * 1.15f;
-        if (i >= 118)
-        {
-            // The last of it drifts past the player's face.
-            px = 1824 + (Any(i, 34) * 2 - 1) * 210;
-            py = 850 + Any(i, 33) * 190;
-            alpha *= 0.75f;
-        }
-        pz = PAD_Z + r * 0.35f + age * (0.35f + 0.5f * Any(i, 36));
-        it = PutCloud(px, py, pz, r, 0.8f, TONE_DUST1, alpha, Any(i, 37) + age * (Any(i, 38) - 0.5f) * 0.012f, 0);
-        if (it)
-        {
-            float gx, gy;
-            if (Project(px, py, PAD_Z, &gx, &gy) > 0)
-                it->ground = gy;
-        }
+        if (i < 118)
+            PutBlast(i, age, alpha);
+        else        // the last of it drifts past the player's face
+            PutDust(i, age, alpha * 0.75f, 1824 + (Any(i, 34) * 2 - 1) * 210, 850 + Any(i, 33) * 190);
     }
 }
 
@@ -593,16 +634,193 @@ static void LandingEnd(void)
         S_StopSound(players[consoleplayer].mo);
 }
 
+static int LandingDark(int t) { return t < 16 ? 31 - 2 * t : 0; }
+
+// ---------------------------------------------------------------------------
+// Leaving
+
+#define UP 22                                                  // the engines catch, then it moves
+#define GONE (UP + (int)(sizeof(s_leave) / sizeof(s_leave[0])) - 1)
+#define AWAY (GONE + 84)
+
+static float Rise(int t) { return Smooth(t, 2, UP + 4) * (0.8f + 0.2f * Any(t, 7)); }
+static const int *Leaving(int t) { return s_leave[t < UP ? 0 : t < GONE ? t - UP : GONE - UP]; }
+
+static void LeavingBegin(void)
+{
+    PropCells(22, 4, 34, 16);
+    S_StartSound(NULL, sfx_ghlift);
+}
+
+static void LeavingTic(int t)
+{
+    const int *f = Leaving(t);
+    if (t > GONE)
+        return;
+    PadLight(t >= UP, 54 * Rise(t) * Clampf(1 - (f[F_Z] - PAD_Z) / 420.0f, 0, 1));
+    ShipCamera(f, 2.2f * Smooth(t, 0, UP) * (1 - Smooth(t, UP + 26, UP + 66)), t);
+}
+
+static void LeavingSprites(int t)
+{
+    const int *f = Leaving(t);
+    int i;
+    if (t > GONE)
+        return;
+    if (t >= UP)
+        PutShip("LIFT", f, s_leave[s_leavepics[f[F_PIC]]]);
+    PutFire(f, Rise(t), t);
+    // What it leaves in the air behind it.
+    for (i = 0; i < 26; i++)
+    {
+        int born = UP + 20 + i * 3, age = t - born;
+        const int *g;
+        if (age < 1 || born >= GONE)
+            continue;
+        g = Leaving(born);
+        PutCloud(g[F_X], g[F_Y], g[F_Z] - 60, 34 + age * 1.7f, 0.9f, TONE_DUST2, 0.34f * (1 - age / 80.0f), Any(i, 40), 0);
+    }
+    if (t > GONE - 30)
+    {
+        float k = ShipFar(f) * (0.03f + 0.008f * Any(t, 9));
+        PutCloud(f[F_X], f[F_Y], f[F_Z], k, 1, TONE_EMBER, 0.8f * Smooth(t, GONE - 30, GONE - 8), 0, 40);
+        PutCloud(f[F_X], f[F_Y], f[F_Z], k * 0.36f, 1, TONE_WHITE, Smooth(t, GONE - 26, GONE - 6), 0, 50);
+    }
+    for (i = 0; i < 110; i++)
+    {
+        float born = 4 + 62 * (i + Any(i, 30)) / 110;
+        if (Lived(i, t - born))
+            PutBlast(i, t - born, 0.42f + 0.3f * Smooth(born, 10, UP + 6) - 0.4f * Smooth(born, UP + 20, 66));
+    }
+}
+
+static void LeavingEnd(void) { if (s_t < AWAY - 1) S_StopSound(NULL); }
+
+static int LeavingDark(int t)
+{
+    if (t < 6)
+        return 24 - 4 * t;
+    if (t > GONE - 6 && t <= GONE)
+        return (t - GONE + 6) * 5;
+    if (t > GONE && t < GONE + 8)
+        return 31 - (t - GONE) * 4;
+    return t > AWAY - 14 ? (t - AWAY + 14) * 31 / 14 : 0;
+}
+
+// A picture or a glow straight onto the frame.
+static void Paint(const item_t *it, float x0, float x1)
+{
+    static short low[SCREENWIDTH], high[SCREENWIDTH];
+    int i;
+    for (i = 0; i < SCREENWIDTH; i++)
+    {
+        low[i] = GH_ViewRows();
+        high[i] = -1;
+    }
+    x0 = Clampf(x0, 0, SCREENWIDTH - 1);
+    x1 = Clampf(x1, 0, SCREENWIDTH - 1);
+    if (it->kind == PIC)
+        DrawPicture(it, (int)x0, (int)x1, low, high);
+    else
+        DrawCloud(it, (int)x0, (int)x1, low, high);
+}
+
+static void Glow(float x, float y, float r, int tone, float alpha)
+{
+    item_t it;
+    memset(&it, 0, sizeof(it));
+    it.kind = CLOUD;
+    it.sx = x; it.sy = y;
+    it.rx = it.ry = r;
+    it.tone = tone;
+    it.soft = 1;
+    it.alpha = alpha;
+    it.cu = 1;
+    it.ground = 1e6f;
+    Paint(&it, x - r, x + r);
+}
+
+// The moon falls away behind; ahead, the next ones, each with a light on it.
+static int Space(int t)
+{
+    float k = (t - GONE) / (float)(AWAY - GONE), go = 1 - (1 - k) * (1 - k), wide, x, y;
+    int rows = GH_ViewRows(), i, best = 0, bestw = 0;
+    float up = gh_small ? 0.85f : 1;
+    item_t it;
+    if (t <= GONE)
+        return 0;
+    memset(I_VideoBuffer, 0, SCREENWIDTH * rows);
+    GH_Stars(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 260, 1234 + gh_run.moon);
+    for (i = 0; i < 2; i++)
+    {
+        int look = GH_MoonOffer(i);
+        float r = i ? 5.5f : 8.5f;
+        x = i ? 271 : 238;
+        y = (i ? 60 : 43) * up;
+        if (look < 0)
+            continue;
+        GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, x, y, r, look, 0.75f, -0.4f, 0.4f);
+        I_VideoBuffer[(int)(y + r * 0.3f) * SCREENWIDTH + (int)(x - r * 0.4f)] = 161;
+    }
+    {
+        float r = 236 - 84 * go, top = 56 + 52 * go;
+        GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 118 - 20 * go, (top + r) * up, r, gh_run.look, 0.75f, -0.5f, 0.42f);
+        // The beacon he has lit.
+        x = 118 - 20 * go - 0.42f * r;
+        y = (top + 0.34f * r) * up;
+        Glow(x, y, 9 - 3 * go + Any(t, 50), TONE_EMBER, 0.75f);
+        Glow(x, y, 3.2f - go, TONE_WHITE, 1);
+    }
+    // The ship: the picture that comes nearest to the size it has by now.
+    wide = 92 * (1 - go) * (1 - go) + 5;
+    x = 96 + 126 * go;
+    y = (120 - 70 * go) * up;
+    for (i = 0; i < (int)(sizeof(s_leavepics) / sizeof(s_leavepics[0])); i++)
+    {
+        char name[9];
+        const patch_t *p;
+        int w;
+        snprintf(name, sizeof(name), "LIFT%02d", i);
+        p = W_CacheLumpName(name, PU_CACHE);
+        w = SHORT(p->width);
+        if (i > 5 && (bestw == 0 || abs(w - (int)wide) < abs(bestw - (int)wide)))
+            best = i, bestw = w;
+    }
+    memset(&it, 0, sizeof(it));
+    it.kind = PIC;
+    {
+        char name[9];
+        const patch_t *p;
+        snprintf(name, sizeof(name), "LIFT%02d", best);
+        it.lump = W_GetNumForName(name);
+        p = W_CacheLumpNum(it.lump, PU_CACHE);
+        it.left = SHORT(p->leftoffset);
+        it.top = SHORT(p->topoffset);
+        it.rx = wide / SHORT(p->width);
+        it.ry = it.rx * (gh_small ? 1.0f : 1.0f);
+        it.sx = x;
+        it.sy = y;
+        for (i = 5; i >= 0; i--)        // its wake
+            Glow(x - (i + 1) * wide * 0.13f, y + (i + 1) * wide * 0.075f + 1, 2 + wide * (0.12f + i * 0.015f), TONE_EMBER, 0.5f - i * 0.07f);
+        Paint(&it, x - it.left * it.rx, x + (SHORT(p->width) - it.left) * it.rx);
+        Glow(x - wide * 0.08f, y + wide * 0.05f, 2.5f + wide * 0.16f, TONE_EMBER, 0.75f);
+        Glow(x - wide * 0.08f, y + wide * 0.05f, 1.5f + wide * 0.06f, TONE_WHITE, 0.9f);
+    }
+    return 1;
+}
+
 // ---------------------------------------------------------------------------
 
+enum { SC_LANDING, SC_LEAVING };
 static const scene_t s_scenes[] = {
-    { OVER, "Ochre Reach", LandingBegin, LandingTic, LandingSprites, LandingEnd },
+    { OVER, NULL, LandingBegin, LandingTic, LandingSprites, LandingEnd, NULL, LandingDark, NULL },
+    { AWAY, "", LeavingBegin, LeavingTic, LeavingSprites, LeavingEnd, GH_LeaveMoon, LeavingDark, Space },
 };
 
 static const scene_t *SceneFor(int mode, int depth)
 {
-    if (mode == MODE_REACH && depth == 1)
-        return &s_scenes[0];
+    if (mode == MODE_REACH && depth == 1 && gh_run.place == PLACE_SURFACE)
+        return &s_scenes[SC_LANDING];
     return NULL;
 }
 
@@ -616,24 +834,39 @@ static void Stop(void)
 
 static void End(void)
 {
+    void (*after)(void);
     if (s_scene == NULL)
         return;
+    after = s_scene->after;
     s_scene->end();
     PropsBack();
     Stop();
+    if (after)
+        after();
 }
 
 int GH_SceneActive(void) { return s_scene != NULL; }
 int GH_SceneAt(void) { return s_t; }
 void GH_SceneArm(void) { s_armed = 1; }
 void GH_SceneSkip(void) { End(); }
-const char *GH_SceneCaption(void) { return s_scene ? s_scene->caption : ""; }
+const char *GH_SceneCaption(void) { return !s_scene ? "" : s_scene->caption ? s_scene->caption : gh_moons[gh_run.look].name; }
 
 void GH_SceneForget(void)
 {
     // The sectors are gone already: nothing to put back.
     if (s_scene)
         Stop();
+}
+
+static void Play(const scene_t *scene)
+{
+    MakeTables();
+    s_nprops = 0;
+    s_t = 0;
+    s_downat = -1000;           // a thumb still down from the menu is no tap
+    s_scene = scene;
+    s_scene->begin();
+    s_scene->tic(0);
 }
 
 void GH_SceneFloorStarted(void)
@@ -643,14 +876,18 @@ void GH_SceneFloorStarted(void)
     if (scene == NULL)
         return;
     GH_SaveNow();               // from here on it is a run to continue
-    MakeTables();
-    s_nprops = 0;
-    s_t = 0;
-    s_downat = -1000;           // a thumb still down from the menu is no tap
-    s_scene = scene;
-    s_scene->begin();
-    s_scene->tic(0);
+    Play(scene);
 }
+
+int GH_SceneLeave(void)
+{
+    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_SURFACE)
+        return 0;
+    Play(&s_scenes[SC_LEAVING]);
+    return 1;
+}
+
+int GH_ScenePaint(void) { return s_scene && s_scene->paint && s_scene->paint(s_t); }
 
 int GH_SceneTic(void)
 {
@@ -686,5 +923,5 @@ void GH_SceneTouch(int touching)
 
 int GH_SceneDark(void)
 {
-    return s_scene && s_t < 16 ? 31 - 2 * s_t : 0;
+    return s_scene ? s_scene->dark(s_t) : 0;
 }

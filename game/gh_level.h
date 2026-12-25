@@ -37,7 +37,8 @@ enum { DOOR_NONE, DOOR_PLAIN, DOOR_BLUE, DOOR_YELLOW, DOOR_RED,
 
 // What a cell is for in the game (not geometry).
 enum { FEAT_NONE, FEAT_START, FEAT_EXIT, FEAT_HAZARD, FEAT_BOSS,
-       FEAT_GATE };        // leads to another place, see gh_gate_t
+       FEAT_GATE,          // leads to another place, see gh_gate_t
+       FEAT_CAMP };        // by a fire that somebody lit (GH_CheckExit)
 
 typedef struct
 {
@@ -89,6 +90,8 @@ typedef struct
 #define GH_MAX_GATES 8
 
 #define SKY_OUTDOOR 4
+#define SKY_MADE 5          // worked out when the level is built (gh_sky.c)
+#define SKY_SPACE 6         // the same, from the ship
 
 typedef struct
 {
@@ -98,7 +101,7 @@ typedef struct
     int nthings;
     int door_tex, frame_tex, step_tex;     // TX_* used for doors, frames and steps
     int startx, starty, exitx, exity;
-    int sky;                               // 1..3, SKY_OUTDOOR
+    int sky;                               // 1..3, SKY_*
     int outdoor;                           // shape and light the ground (see gh_level.c)
     int rough;                             // a cave: sloping ground, and corners of rock cut off
     gh_gate_t gates[GH_MAX_GATES];
@@ -112,6 +115,8 @@ int GH_MapAddThing(int x, int y, int type, int angle);
 
 // Build geometry, BSP, blockmap and things from gh_map. Returns 0 on failure.
 int GH_BuildLumps(void);
+const char *GH_FlatName(int id);  // FL_*
+const char *GH_WallName(int id);  // TX_*, as the engine knows it
 unsigned int GH_LumpsHash(void);   // fingerprint of the built level, for saves
 int GH_LumpCounts(int what);       // 0 lines, 1 sectors, 2 segs, 3 subsectors, 4 nodes
 

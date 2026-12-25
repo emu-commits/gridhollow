@@ -55,6 +55,19 @@ this engine go outdoors. December 2026.
   Each sprite is checked against every wall piece that may hide it, so
   `engine/r_things.c` keeps a short list of those.
 
+## Moons the game draws itself
+- Ochre Reach is made by hand. The other six come from `game/gh_moon.c`: fourteen clearings
+  and the ways between them, then rock, pools or open ground in what is left.
+- **A sky of their own.** `game/gh_sky.c` paints one 1024 wide when the level is built: haze,
+  stars, two ridges cut from the moon's own rock, and another moon with real craters and
+  seas. It costs no download and the same code draws the globes seen from the ship.
+- **Colour comes from the ground.** Freedoom has bone, ash, salt, moss, rust and slate among
+  its floors. Rock walls that match them were harder to find than ground.
+- **The rim has to be high.** Where the ground comes near the edge of the map, low rock shows
+  that there is nothing behind it.
+- **Brown rocks** from the Space Kit look wrong on grey ground, so Palefield has only rock
+  built from the ground up.
+
 ## What would improve it most
 1. Softer far textures (smaller copies of each picture for distance).
 2. People and wildlife in place of demons.

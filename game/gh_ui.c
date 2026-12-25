@@ -18,12 +18,14 @@
 #include "gh_ui.h"
 #include "gh_level.h"
 #include "gh_live.h"
+#include "gh_moon.h"
 #include "gh_name.h"
 #include "gh_place.h"
 #include "gh_relic.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
 #include "gh_scene.h"
+#include "gh_ship.h"
 #include "gh_title.h"
 #include "gh_turn.h"
 
@@ -52,6 +54,8 @@ static int s_sel, s_back;       // highlighted row; screen that Back returns to
 static int s_scroll;            // message log
 static int s_was[UI_COUNT];     // the row each screen was left on, for coming back to it
 static int s_live = 1;          // test levels start at full speed, not in turns
+static int s_ship = UI_SHIP;    // where the pause returns to aboard
+static int s_land;             // the moon he is about to land on: 0 or 1
 static int s_start;             // the level that waits for "Start over"
 extern int sfxVolume, usegamma;
 extern boolean automapactive;
@@ -313,6 +317,7 @@ static void DrawScene(void)
     int y = GH_ViewRows(), rows = GH_ScreenRows() - y, i, n;
     char name[32];
 
+    GH_ScenePaint();
     if (GH_SceneDark())
         Dim(GH_SceneDark());
     Fill(0, 0, SCREENWIDTH, 10, 0);
@@ -351,8 +356,9 @@ static row_t *Row(int id, const char *text, const char *note)
 enum
 {
     ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_HELP, ROW_SETTINGS, ROW_CREDITS,
-    ROW_SOUND, ROW_GAMMA, ROW_TESTS, ROW_PACE, ROW_BAG, ROW_LOG, ROW_QUIT, ROW_YES, ROW_TITLE, ROW_AGAIN,
-    ROW_ITEM = 100
+    ROW_SOUND, ROW_GAMMA, ROW_TESTS, ROW_PACE, ROW_BAG, ROW_LOG, ROW_QUIT, ROW_YES, ROW_TITLE, ROW_AGAIN, ROW_SHIP, ROW_WAKE,
+    ROW_RADIO, ROW_REFIT, ROW_RACK, ROW_CHART, ROW_SAY0, ROW_SAY1, ROW_GOON, ROW_MOON0, ROW_MOON1, ROW_LAND,
+    ROW_ITEM = 100, ROW_PERK = 140, ROW_RELIC = 160
 };
 
 static void BuildRows(void)
@@ -383,11 +389,58 @@ static void BuildRows(void)
                 s_live ? "Real time. Lift your thumbs and it all stops." : "Nothing moves until you do.");
             Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level.");
             Row(ROW_DESCENT, "The Descent", "Six floors, new every time.");
+            Row(ROW_SHIP, "Aboard the ship", "Begin after the first moon, with the gear for it.");
             Row(ROW_BACK, "Back", "");
+            break;
+        case UI_SHIP:
+            i = GH_RadioUnheard();
+            snprintf(note, sizeof(note), i > 1 ? "%d messages wait." : i ? "One message waits." : "You have heard it all.", i);
+            Row(ROW_RADIO, "Radio", note)->gauge = i ? 1 + i : 0;
+            if (GH_RefitDone())
+                snprintf(note, sizeof(note), "Fitted: %s.", GH_PerkName(GH_RefitDone() - 1));
+            Row(ROW_REFIT, "Refit", GH_RefitDone() ? note : "One new thing at every stop.")->gauge = GH_RefitDone() ? 0 : 2;
+            for (i = 0; i < NUM_RL && !gh_run.relic[i]; i++) {}
+            if (i < NUM_RL)
+                snprintf(note, sizeof(note), "You wear the %s.", GH_RelicName(i, gh_run.relic[i]));
+            Row(ROW_RACK, "Relics", i < NUM_RL ? note : "You wear none.");
+            Row(ROW_CHART, "Chart", GH_MoonOffer(1) >= 0 ? "Two moons are in reach." : "One moon is left.");
+            break;
+        case UI_RADIO:
+            for (i = 0; i < 2; i++)
+                if (GH_RadioReply(i))
+                    Row(ROW_SAY0 + i, GH_RadioReply(i), "");
+            if (!s_nrows)
+                Row(ROW_GOON, "Go on", "");
+            break;
+        case UI_REFIT:
+            for (i = 0; i < 3; i++)
+                if (GH_RefitOffer(i) >= 0 && (!GH_RefitDone() || GH_RefitDone() - 1 == GH_RefitOffer(i)))
+                    Row(ROW_PERK + GH_RefitOffer(i), GH_PerkName(GH_RefitOffer(i)), GH_PerkHelp(GH_RefitOffer(i)));
+            Row(ROW_BACK, GH_RefitDone() ? "Close" : "Later", GH_RefitDone() ? "" : "You can come back to it until you land.");
+            break;
+        case UI_RACK:
+            for (i = 0; i < 12; i++)
+                if (gh_run.rack[i])
+                {
+                    snprintf(buf, sizeof(buf), "%s%s", GH_RelicName(i / 3, i % 3 + 1), gh_run.relic[i / 3] == i % 3 + 1 ? ", worn" : "");
+                    Row(ROW_RELIC + i, buf, GH_RelicHelp(i / 3, i % 3 + 1));
+                }
+            Row(ROW_BACK, "Close", s_nrows ? "" : "The shelf is empty. There is one under every moon.");
+            break;
+        case UI_CHART:
+            for (i = 0; i < 2; i++)
+                if (GH_MoonOffer(i) >= 0)
+                    Row(ROW_MOON0 + i, gh_moons[GH_MoonOffer(i)].name, gh_moons[GH_MoonOffer(i)].land)->gauge = 1 + GH_MoonDanger(GH_MoonOffer(i), gh_run.moon);
+            Row(ROW_BACK, "Back", "");
+            break;
+        case UI_LAND:
+            Row(ROW_LAND, "Set down", "There is no way back up until its beacon is lit.");
+            Row(ROW_BACK, "Look again", "");
             break;
         case UI_PAUSE:
             Row(ROW_BACK, "Resume", "");
-            Row(ROW_BAG, "Bag", "");
+            if (!GH_Aboard())
+                Row(ROW_BAG, "Bag", "");
             Row(ROW_LOG, "Messages", "");
             Row(ROW_HELP, "How to play", "");
             Row(ROW_SETTINGS, "Settings", "");
@@ -411,7 +464,10 @@ static void BuildRows(void)
             break;
         case UI_DEAD:
         case UI_WON:
-            Row(ROW_AGAIN, s_ui == UI_DEAD ? "Try again" : "Play again", "");
+            if (s_ui == UI_DEAD && GH_MODE() == MODE_REACH && gh_run.moon > 0 && GH_SaveExists())
+                Row(ROW_WAKE, "Wake aboard the ship", "");
+            else
+                Row(ROW_AGAIN, s_ui == UI_DEAD ? "Try again" : "Play again", "");
             Row(ROW_TITLE, "Title screen", "");
             break;
         case UI_LOG:
@@ -436,6 +492,12 @@ void GH_UiOpen(int screen)
     s_ui = screen;
     s_sel = screen == UI_TESTS; // on the first level, not on the pace
     s_scroll = 0;
+    if (screen == UI_RADIO)
+        GH_RadioOpen();
+    else if (screen == UI_CHART)
+        GH_ShipLook(0);
+    else if (screen == UI_SHIP)
+        s_sel = GH_RadioUnheard() ? 0 : !GH_RefitDone() ? 1 : 3;
     BuildRows();
 }
 
@@ -483,6 +545,117 @@ static void Panel(const char *title)
         Centre(rows - 13, s_rows[s_sel].note, C_GREY, 1);
 }
 
+// Aboard, the picture stays: only its lower part goes dark, for the words.
+static void ShipPanel(const char *title, int top)
+{
+    int y, x, rows = GH_ScreenRows(), view = GH_ViewRows();
+    for (y = top - 14; y < view; y++)
+    {
+        int in = (y - top + 14) * 3 / 2;
+        const lighttable_t *map = colormaps + (in > 27 ? 27 : in) * 256;
+        for (x = 0; x < SCREENWIDTH; x++)
+            I_VideoBuffer[y * SCREENWIDTH + x] = map[I_VideoBuffer[y * SCREENWIDTH + x]];
+    }
+    Fill(0, view, SCREENWIDTH, rows - view, 0);
+    Text(18, top, title, C_GOLD, 1);
+    if (s_nrows && s_rows[s_sel].note[0])
+        Text(18, rows - 12, s_rows[s_sel].note, C_GREY, 1);
+}
+
+// Words that wrap: the first `shown` letters of s. Returns the lines used.
+static int Paragraph(int x, int y, int w, const char *s, int shown, int color)
+{
+    char line[80];
+    int from = 0, lines = 0, step = gh_small ? 9 : 10;
+    while (s[from])
+    {
+        int n = 0, cut = 0;
+        for (;;)
+        {
+            int c = s[from + n];
+            if (c == 0 || c == ' ')
+            {
+                memcpy(line, s + from, n);
+                line[n] = 0;
+                if (cut && TextWidth(line, 1) > w)
+                    break;
+                cut = n;
+            }
+            if (c == 0 || n >= (int)sizeof(line) - 2)
+                break;
+            n++;
+        }
+        memcpy(line, s + from, cut);
+        line[cut] = 0;
+        if (from + cut > shown)
+            line[shown > from ? shown - from : 0] = 0;
+        Text(x, y + lines * step, line, color, 1);
+        lines++;
+        from += cut;
+        while (s[from] == ' ')
+            from++;
+    }
+    return lines;
+}
+
+static void Marks(int x, int y, int n)
+{
+    int i;
+    for (i = 0; i < 5; i++)
+        Mouth(x + i * 8, y, i < n);
+}
+
+static void DrawShip(void)
+{
+    int rows = GH_ScreenRows(), top = gh_small ? 82 : 102, foot = rows - 14, look;
+    char buf[80];
+    switch (s_ui)
+    {
+        case UI_SHIP:
+            ShipPanel("Aboard", top);
+            snprintf(buf, sizeof(buf), "%d of %d beacons lit", gh_run.moon, GH_GAME_MOONS);
+            Text(SCREENWIDTH - 18 - TextWidth(buf, 1), top, buf, C_GREY, 1);
+            DrawRows(14, 150, top + 13, foot);
+            break;
+        case UI_RADIO:
+            top -= gh_small ? 4 : 8;
+            ShipPanel(GH_RadioFrom(), top);
+            Paragraph(18, top + 12, SCREENWIDTH - 36, GH_RadioText(), GH_RadioShown(), C_BONE);
+            DrawRows(14, 210, rows - 4 - 17 * s_nrows, rows - 4);
+            break;
+        case UI_REFIT:
+            ShipPanel(GH_RefitDone() ? "Refit: done for this stop" : "Refit: one of these, and only one", top);
+            DrawRows(14, 150, top + 13, foot);
+            break;
+        case UI_RACK:
+            ShipPanel("Relics: wear one", top);
+            DrawRows(14, 190, top + 13, foot);
+            break;
+        case UI_CHART:
+            GH_ShipLook(s_rows[s_sel].id == ROW_MOON0 ? 0 : s_rows[s_sel].id == ROW_MOON1 ? 1 : -1);
+            ShipPanel("Chart", top);
+            DrawRows(14, 170, top + 13, foot);
+            Text(100, top, "Danger", C_GREY, 1);
+            break;
+        case UI_LAND:
+            look = GH_MoonOffer(s_land);
+            if (look < 0)
+                break;
+            top -= gh_small ? 6 : 10;
+            ShipPanel(gh_moons[look].name, top);
+            Text(18, top + 12, gh_moons[look].land, C_BONE, 1);
+            snprintf(buf, sizeof(buf), "Seen there: %c%s.", gh_moons[look].lives[0] | 32, gh_moons[look].lives + 1);
+            Text(18, top + 22, buf, C_BONE, 1);
+            snprintf(buf, sizeof(buf), "The survey lost %s there.", gh_moons[look].known);
+            Text(18, top + 32, buf, C_BONE, 1);
+            Marks(SCREENWIDTH - 58, top + 1, GH_MoonDanger(look, gh_run.moon));
+            Text(SCREENWIDTH - 96, top, "Danger", C_GREY, 1);
+            DrawRows(14, 150, top + 44, foot);
+            break;
+        default: break;
+    }
+}
+
 static void DrawTitle(void)
 {
     int rows = GH_ScreenRows();
@@ -514,7 +687,8 @@ static void DrawHelp(void)
         "1-7 weapon   I bag   Tab map   Esc menu",
         "*The way on",
         "A glowing red pad takes you off a moon.",
-        "If you die, you start over.",
+        "Die on the first, and you start over. Die on a",
+        "later one, and you wake aboard the ship.",
     };
     Panel("How to play");
     DrawText(18, gh_small ? 31 : 38, text, sizeof(text) / sizeof(text[0]));
@@ -571,10 +745,10 @@ static void DrawEnd(int won)
     if (won)
         snprintf(buf, sizeof(buf), GH_MODE() == MODE_GATEHOUSE
                  ? "The gatehouse is behind you."
-                 : GH_MODE() == MODE_REACH ? "Over the next moon, a beacon is already lit." : "The hollow is quiet at last.");
+                 : GH_MODE() == MODE_REACH ? "Seven beacons are burning." : "The hollow is quiet at last.");
     else if (GH_MODE() == MODE_REACH)
-        snprintf(buf, sizeof(buf), "Killed by %s%s %s Ochre Reach.", Article(gh_run.killer), gh_run.killer,
-                 GH_PlaceName() ? "under" : "on");
+        snprintf(buf, sizeof(buf), "Killed by %s%s %s %s.", Article(gh_run.killer), gh_run.killer,
+                 GH_PlaceName() ? "under" : "on", gh_moons[gh_run.look].name);
     else
         snprintf(buf, sizeof(buf), "Killed by %s%s on floor %d.",
                  Article(gh_run.killer), gh_run.killer, gh_run.depth);
@@ -626,7 +800,9 @@ void GH_Drawer(void)
     char buf[80];
 
     Palette();
-    if (gamestate == GS_LEVEL && s_ui == UI_NONE && GH_SceneActive())
+    if (gamestate == GS_LEVEL && GH_Aboard() && s_ui == UI_NONE)
+        Fill(0, GH_ViewRows(), SCREENWIDTH, GH_ScreenRows() - GH_ViewRows(), 0);
+    else if (gamestate == GS_LEVEL && s_ui == UI_NONE && GH_SceneActive())
         DrawScene();
     else if (gamestate == GS_LEVEL && s_ui == UI_NONE)
         DrawHud();
@@ -672,6 +848,7 @@ void GH_Drawer(void)
         case UI_LOG: DrawLog(); break;
         case UI_DEAD: DrawEnd(0); break;
         case UI_WON: DrawEnd(1); break;
+        case UI_SHIP: case UI_RADIO: case UI_REFIT: case UI_RACK: case UI_CHART: case UI_LAND: DrawShip(); break;
         default: break;
     }
 }
@@ -692,20 +869,28 @@ static void ToTitle(void)
 
 int GH_UiCanGoBack(void)
 {
-    return s_ui != UI_NONE && s_ui != UI_TITLE && s_ui != UI_DEAD && s_ui != UI_WON;
+    // Aboard there is always a menu: from the round of the ship and the radio, the button opens the pause.
+    return s_ui != UI_NONE && s_ui != UI_TITLE && s_ui != UI_DEAD && s_ui != UI_WON && s_ui != UI_SHIP && s_ui != UI_RADIO;
 }
+
+int GH_UiHasMenu(void) { return s_ui == UI_SHIP || s_ui == UI_RADIO; }
 
 static void Back(void)
 {
-    int to = s_ui == UI_PAUSE ? UI_NONE : s_ui == UI_TESTS ? UI_SETTINGS : s_back;
+    int to = s_ui == UI_PAUSE ? GH_Aboard() ? s_ship : UI_NONE : s_ui == UI_TESTS ? UI_SETTINGS
+           : s_ui == UI_LAND ? UI_CHART : s_ui >= UI_SHIP ? UI_SHIP : s_back;
     if (gamestate == GS_DEMOSCREEN && to == UI_NONE)
         to = UI_TITLE;
     if (to == UI_SETTINGS)
         s_back = UI_TITLE;
     s_ui = to;
     s_sel = s_was[to];
+    if (to == UI_SHIP)
+        s_sel = GH_RadioUnheard() ? 0 : !GH_RefitDone() ? 1 : 3;
     BuildRows();
 }
+
+#define START_ABOARD 0x100      // begin after the first moon, for trying things out
 
 // A new game replaces the saved one, so ask first when there is one.
 static void Begin(int mode)
@@ -718,12 +903,17 @@ static void Begin(int mode)
     }
     GH_SaveDelete();
     s_ui = UI_NONE;
-    GH_NewRun(mode, GH_PlatSeed());
-    GH_SceneArm();
+    GH_NewRun(mode & ~START_ABOARD, GH_PlatSeed());
+    if (mode & START_ABOARD)
+        GH_ShipSkip();
+    else
+        GH_SceneArm();
 }
 
 static void Choose(int id)
 {
+    if (s_ui == UI_RADIO && GH_RadioHurry())
+        return;                     // the first tap brings the rest of the words
     S_StartSound(NULL, sfx_pistol);
     switch (id)
     {
@@ -736,6 +926,32 @@ static void Choose(int id)
         case ROW_GATEHOUSE: Begin(MODE_GATEHOUSE | (s_live ? MODE_LIVE : 0)); break;
         case ROW_DESCENT: Begin(MODE_DESCENT | (s_live ? MODE_LIVE : 0)); break;
         case ROW_YES: Begin(s_start); break;
+        case ROW_SHIP: Begin(MODE_REACH | MODE_LIVE | START_ABOARD); break;
+        case ROW_WAKE:
+            if (GH_SaveLoad())
+                s_ui = UI_NONE;
+            break;
+        case ROW_RADIO: GH_UiOpen(UI_RADIO); break;
+        case ROW_REFIT: GH_UiOpen(UI_REFIT); break;
+        case ROW_RACK: GH_UiOpen(UI_RACK); break;
+        case ROW_CHART: GH_UiOpen(UI_CHART); break;
+        case ROW_SAY0: case ROW_SAY1: GH_RadioAnswer(id - ROW_SAY0); s_sel = 0; break;
+        case ROW_GOON:
+            GH_RadioAnswer(-1);
+            if (!GH_RadioMore())
+                GH_UiOpen(UI_SHIP);
+            else if (GH_RadioUnheard())
+                GH_UiOpen(UI_RADIO);
+            break;
+        case ROW_MOON0: case ROW_MOON1:
+            s_land = id - ROW_MOON0;
+            GH_UiOpen(UI_LAND);
+            GH_ShipLook(s_land);
+            break;
+        case ROW_LAND:
+            s_ui = UI_NONE;
+            GH_ShipLand(s_land);
+            break;
         case ROW_PACE: s_live = !s_live; break;
         case ROW_SETTINGS: GH_UiOpen(UI_SETTINGS); break;
         case ROW_TESTS: GH_UiOpen(UI_TESTS); break;
@@ -767,7 +983,19 @@ static void Choose(int id)
             GH_SceneArm();
             break;
         default:
-            if (id >= ROW_ITEM && id < ROW_ITEM + NUM_IT)
+            if (id >= ROW_PERK && id < ROW_PERK + NUM_PK)
+            {
+                if (!GH_RefitDone())
+                    GH_RefitTake(id - ROW_PERK);
+                s_sel = s_nrows;
+            }
+            else if (id >= ROW_RELIC && id < ROW_RELIC + 12)
+            {
+                int row = (id - ROW_RELIC) / 3, el = (id - ROW_RELIC) % 3 + 1;
+                GH_RelicWear(row, gh_run.relic[row] == el ? EL_NONE : el);
+                GH_SaveNow();
+            }
+            else if (id >= ROW_ITEM && id < ROW_ITEM + NUM_IT)
             {
                 s_ui = UI_NONE;
                 GH_QueueItem(id - ROW_ITEM);
@@ -829,7 +1057,15 @@ int GH_UiKey(int pressed, int key)
             Choose(s_rows[s_sel].id);
             break;
         case KEY_ESCAPE: case '`': case KEY_BACKSPACE:
-            if (GH_UiCanGoBack())
+            if (GH_UiHasMenu())
+            {
+                s_ship = s_ui;
+                s_was[s_ui] = s_sel;
+                s_ui = UI_PAUSE;
+                s_sel = 0;
+                BuildRows();
+            }
+            else if (GH_UiCanGoBack())
                 Back();
             break;
         case 'i': case 'b':
@@ -860,12 +1096,27 @@ void GH_UiTap(int x, int y)
         if (s_scroll < 0) s_scroll = 0;
         return;
     }
+    // The radio: a tap on the words brings the rest of them, or the next message.
+    if (s_ui == UI_RADIO && y < s_rowy - 3)
+    {
+        if (!GH_RadioHurry() && s_rows[0].id == ROW_GOON)
+            Choose(ROW_GOON);
+        return;
+    }
     if (s_rowh <= 0 || y < s_rowy - 3 || y >= s_rowy + s_nrows * s_rowh + 3)
         return;
     i = (y - s_rowy) / s_rowh;
     if (i < 0) i = 0;
     if (i >= s_nrows) i = s_nrows - 1;
     (void)x;
+    // What is fitted stays fitted: the first tap shows what it does, the second takes it.
+    if (s_ui == UI_REFIT && !GH_RefitDone() && i != s_sel && s_rows[i].id != ROW_BACK)
+    {
+        s_sel = i;
+        S_StartSound(NULL, sfx_pstop);
+        BuildRows();
+        return;
+    }
     s_sel = i;
     Choose(s_rows[i].id);
 }

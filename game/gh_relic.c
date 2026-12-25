@@ -91,26 +91,31 @@ static int WhichRelic(mobj_t *mo, int *row, int *el)
     return 1;
 }
 
+void GH_RelicWear(int row, int el)
+{
+    gh_run.relic[row] = el;
+    gh_run.rank[row] = el ? gh_run.rack[row * 3 + el - 1] - 1 : 0;
+    gh_run.still = 0;
+}
+
 int GH_RelicTouch(mobj_t *relic)
 {
     thinker_t *th;
     mobj_t *mo;
-    int row, el, r, e;
+    int row, el, r, e, *own;
     char name[32];
     if (!WhichRelic(relic, &row, &el))
         return 0;
-    if (gh_run.relic[row] == el)
-        gh_run.rank[row] += gh_run.rank[row] < 2;
-    else
-        gh_run.rank[row] = 0;
-    gh_run.relic[row] = el;
+    own = &gh_run.rack[row * 3 + el - 1];       // 0, or how often he has found it
+    *own += *own < 3;
+    GH_RelicWear(row, el);
     gh_run.still = 0;
     gh_run.lastx = gh_run.markx = Pl()->mo->x;
     gh_run.lasty = gh_run.marky = Pl()->mo->y;
     snprintf(name, sizeof(name), "%s", GH_RelicName(row, el));
     name[0] |= 32;                      // no capital inside a sentence
-    GH_Log("You take the %s. The other two crumble.", name);
-    GH_Notice(GH_RelicName(row, el), GH_RelicHelp(row, el));
+    GH_Log(*own > 1 ? "You take the %s. It wakes the one you had." : "You take the %s. The other two crumble.", name);
+    GH_Notice(GH_RelicName(row, el), *own > 1 ? "Stronger than it was." : GH_RelicHelp(row, el));
     S_StartSound(NULL, sfx_relic);
     FOR_EACH(mo)
         if (mo != relic && WhichRelic(mo, &r, &e))

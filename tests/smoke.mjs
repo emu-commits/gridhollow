@@ -73,7 +73,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 const waitFor = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(50); } return fn(); };
 
 // The title screen waits without drawing; taps pick rows.
-const UI = { none: 0, title: 1, tests: 2, pause: 3, bag: 4, settings: 10 };
+const UI = { none: 0, title: 1, tests: 2, pause: 3, bag: 4, settings: 10, ship: 12, radio: 13, refit: 14, chart: 16, land: 17 };
 // Rows of the title without a saved game: 82 new game, 100 how to play, 118 settings.
 const toTests = async () => {
   mod._gh_tap(160, 118); await waitFor(() => ui() === UI.settings && st().asleep, 2000);
@@ -477,6 +477,38 @@ await waitFor(() => mod._gh_state(63) === 0 && st().asleep, 3000);
   await stop();
   check(st().y >> 6 === 43 && st().x >> 6 >= 11 && st().x >> 6 < 16, 'above the outpost');
   shot('hatch.png');
+
+  // Off the moon: the ship leaves, he is aboard; the page is closed there and opened
+  // again; then through the stop and down to the next moon.
+  let controls = -1;
+  mod.ghControls = (m) => { controls = m; };
+  mod._gh_test(24, 0);
+  check(await waitFor(() => mod._gh_state(63) > 60, 6000), 'the red pad starts the ship');
+  shot('leaving.png');
+  check(await waitFor(() => mod._gh_state(63) > 160, 8000), 'and it goes up into space');
+  shot('space.png');
+  check(await waitFor(() => place() === 3 && ui() === UI.radio && st().asleep, 12000), 'then he is aboard, and somebody calls');
+  shot('radio.png');
+  check(controls === 4, `aboard there are sticks for menus and a way to the menu (${controls})`);
+  mod = await boot();
+  await waitFor(() => ui() === UI.title && st().asleep, 8000);
+  await tap(13);
+  check(await waitFor(() => place() === 3 && ui() === UI.radio && st().asleep, 12000), 'closed there, Continue leads back aboard');
+  let round = new Set();
+  for (let i = 0; i < 40 && ui() !== UI.land; i++) {
+    round.add(ui());
+    if (ui() === UI.refit) shot('refit.png');
+    if (ui() === UI.chart) shot('chart.png');
+    await tap(13); await sleep(120); await waitFor(() => st().asleep, 3000);
+  }
+  check(round.has(UI.ship) && round.has(UI.refit) && round.has(UI.chart) && ui() === UI.land, `the stop goes from the radio over the workbench to the chart (${[...round]})`);
+  shot('land.png');
+  await tap(13);
+  check(await waitFor(() => mod._gh_state(63) > 60 && place() === 0, 8000), 'and from there down to another moon');
+  shot('landing2.png');
+  await tap(13);
+  check(await waitFor(() => mod._gh_state(63) === 0 && st().asleep && ui() === UI.none, 6000), 'where he can walk');
+  shot('moon2.png');
 }
 last = indoor;
 

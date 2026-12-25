@@ -2,7 +2,7 @@
 # Run the native check groups side by side. Usage: run_checks.sh dir wad
 # Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 DIR="$1"; WAD="$2"; fail=0; pids=""
-for g in rules save look scene arms cave live livewalk levels monsters small floors open opensmall views views2; do
+for g in rules save look scene arms cave live livewalk levels monsters small floors open opensmall views views2 ship moon1 moon2 moon3 moon4 moon5 moon6; do
   "$DIR/check" "$WAD" $g > "$DIR/check-$g.txt" 2>&1 &
   pids="$pids $g:$!"
 done
@@ -20,6 +20,9 @@ pids="$pids play16:$!"
 pids="$pids play17:$!"
 "$DIR/play" "$WAD" 18 1 20 > "$DIR/check-play18.txt" 2>&1 &
 pids="$pids play18:$!"
+# Ochre Wake to its end, over all seven moons.
+"$DIR/play" "$WAD" 18 101 8 0 0 7 > "$DIR/check-play7.txt" 2>&1 &
+pids="$pids play7:$!"
 for p in $pids; do
   g="${p%%:*}"
   if ! wait "${p##*:}"; then fail=1; echo "== $g: FAILED"; else echo "== $g"; fi

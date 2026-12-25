@@ -182,13 +182,13 @@ int ghn_queue_empty(void) { return s_r == s_w; }
 // Saves: plain files, or memory in tests
 
 const char *ghn_savedir = NULL;
-static unsigned char *s_mem[2];
-static int s_memlen[2];
+static unsigned char *s_mem[3];
+static int s_memlen[3];
 long ghn_writes = 0;
 
 static void Path(char *out, int n, int slot)
 {
-    snprintf(out, n, "%s/%s", ghn_savedir, slot ? "settings.dat" : "run.sav");
+    snprintf(out, n, "%s/%s", ghn_savedir, slot == 2 ? "ship.sav" : slot ? "settings.dat" : "run.sav");
 }
 
 void GH_PlatWrite(int slot, const void *data, int len)

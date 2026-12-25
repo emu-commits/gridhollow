@@ -21,6 +21,7 @@ enum { EL_NONE, EL_FIRE, EL_FROST, EL_BLOOD };
 const char *GH_RelicName(int row, int element);
 const char *GH_RelicHelp(int row, int element);
 
+void GH_RelicWear(int row, int element);     // one that he owns, or EL_NONE
 int GH_RelicTouch(struct mobj_s *mo);        // 1 if it was a relic: it is worn now, and the others crumble
 int GH_RelicAhead(int *row, int *element);   // the player stands before one: what is it?
 void GH_RelicTic(void);                      // every tic the world runs

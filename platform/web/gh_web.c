@@ -220,9 +220,10 @@ void DG_DrawFrame(void)
     int i;
 
     // Which controls the page should show: 0 the pad, 1 the sticks; while one of
-    // the game's own screens is open 2 the sticks for menus, 3 the same with no way back.
+    // the game's own screens is open 2 the sticks for menus, 3 the same with no way back, 4 with a
+    // way to the menu (aboard the ship).
     static int s_controls = -1;
-    const int controls = GH_UiScreen() != UI_NONE ? (GH_UiCanGoBack() ? 2 : 3) : GH_Live() ? 1 : 0;
+    const int controls = GH_UiScreen() != UI_NONE ? (GH_UiCanGoBack() ? 2 : GH_UiHasMenu() ? 4 : 3) : GH_Live() ? 1 : 0;
     if (controls != s_controls)
     {
         s_controls = controls;

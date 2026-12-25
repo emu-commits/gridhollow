@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# Draw the ship of Ochre Reach's landing scene, and write down the way it flies.
+# Draw the ship of the landing and leaving scenes, and write down the ways it flies.
 # Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 #
-# Usage: landing.py freedoom1.wad        (README.md beside this file says more)
+# Usage: landing.py freedoom1.wad [SHIP] [LIFT]   (README.md beside this file says more)
 #
 # Not part of the build: it needs numpy and Pillow, and its results are kept.
 #   art/landing/SHIPnn_left_top.png   the ship, as the scene's camera sees it
-#   game/gh_landing.def               camera and ship for every tic of the flight
+#   art/landing/LIFTnn_left_top.png   the same for leaving
+#   game/gh_landing.def, game/gh_leaving.def   camera and ship for every tic of each flight
 #
 # The ship is the lander that stands on the pad in the level: its shape and its
 # pictures are read from game/gh_land.c, so what flies in is what stands there
@@ -64,6 +65,33 @@ def moment(t):
     rows = 6 + 50 * smooth(r, 14, 100)
     return np.round(cam), angle, round(rows), np.round(ship), yaw, pitch, roll
 
+
+# Leaving. L: tics from the first movement to the last picture on the ground.
+L = 104
+
+
+def leaving(t):
+    """The same for the way up: it lifts, turns its nose away and climbs out of sight."""
+    f = float(t)
+    up = 0.022 * f * f * (1 + (f / 47) ** 2)
+    u = max(0.0, f - 22)
+    out = 0.042 * u * u * (1 + (u / 30) ** 2)
+    way = math.radians(118)
+    ship = HOME + [out * math.cos(way), out * math.sin(way), up]
+    turn = smooth(f, 14, 70)
+    yaw = 90 + 34 * turn
+    pitch = 15 * smooth(f, 16, 52)
+    roll = 11 * math.sin(math.pi * smooth(f, 14, 84))
+    cam = np.array([2168.0, 236.0, 96.0])
+    to = ship - cam
+    bearing = math.degrees(math.atan2(to[1], to[0]))
+    angle = 133 + 0.8 * (bearing - math.degrees(math.atan2(HOME[1] - cam[1], HOME[0] - cam[0])))
+    high = 160 * (to[2] + 60) / math.hypot(to[0], to[1])
+    rows = min(84, max(8, 8 + 0.86 * high))
+    return np.round(cam), angle, round(rows), np.round(ship), yaw, pitch, roll
+
+
+FLIGHTS = {"SHIP": (moment, T), "LIFT": (leaving, L)}
 
 # ---------------------------------------------------------------------------
 # The shape
@@ -181,16 +209,18 @@ def see(points, cam, angle):
 
 
 def job(arg):
-    fwad, num, t = arg
+    fwad, stem, num, t = arg
+    flight, end = FLIGHTS[stem]
+    parked = t >= end - 1 if stem == "SHIP" else t <= 1     # the engines are in the pad
     W = wad.Wad(fwad)
     P0, UV, M, mats = build()
-    if t >= T - 1:                                  # the engines are in the pad now
+    if parked:
         on = np.array([m[1] not in ("metal", "hot") for m in mats])[M]
         P0, UV, M = P0[on], UV[on], M[on]
-    cam, angle, _, ship, yaw, pitch, roll = moment(t)
+    cam, angle, _, ship, yaw, pitch, roll = flight(t)
     R = spin(yaw, pitch, roll)
     P = P0 @ R.T + ship
-    if t >= T - 1:
+    if parked:
         P[..., 2] = np.maximum(P[..., 2], PAD)
     N = np.cross(P0[:, 1] - P0[:, 0], P0[:, 2] - P0[:, 0])
     N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
@@ -251,21 +281,22 @@ def job(arg):
     top, bot, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     idx = W.nearest(rgb)
     idx[~keep] = 255
-    return f"SHIP{num:02d}", idx[top:bot, left:right], int(-x0 - left), int(-y0 - top)
+    return f"{stem}{num:02d}", idx[top:bot, left:right], int(-x0 - left), int(-y0 - top)
 
 
-def choose():
+def choose(stem):
     """The tics that get a picture of their own: when it would look different by now."""
+    flight, end = FLIGHTS[stem]
     picks, last = [], None
-    for t in range(T + 1):
-        cam, angle, _, ship, yaw, pitch, roll = moment(t)
+    for t in range(end + 1):
+        cam, angle, _, ship, yaw, pitch, roll = flight(t)
         to = ship - cam
         far = np.linalg.norm(to)
         size = 420 * 160 / far
         now = (math.log(size), math.radians(yaw) - math.atan2(to[1], to[0]), math.asin(to[2] / far), math.radians(pitch), math.radians(roll))
-        if last is None or t == T or abs(now[0] - last[0]) > 0.2 or \
-                size * math.hypot(now[1] - last[1], 1.0 * (now[2] - last[2]), now[3] - last[3], now[4] - last[4]) > 7.0:
-            if t == T and picks and T - picks[-1] < 2:
+        if last is None or t == end or abs(now[0] - last[0]) > 0.2 or \
+                size * math.hypot(now[1] - last[1], 1.0 * (now[2] - last[2]), now[3] - last[3], now[4] - last[4]) > (7.0 if stem == "SHIP" else 9.0):
+            if t == end and picks and end - picks[-1] < 2:
                 picks.pop()
             picks.append(t)
             last = now
@@ -274,28 +305,34 @@ def choose():
 
 def main():
     fwad = sys.argv[1]
-    picks = choose()
     art = ROOT / "art" / "landing"
     art.mkdir(parents=True, exist_ok=True)
-    for old in art.glob("SHIP*.png"):
-        old.unlink()
     pal = wad.Wad(fwad).palette.astype("u1").tobytes()
+    for stem in sys.argv[2:] or FLIGHTS:
+        fly(fwad, stem, art, pal)
+
+
+def fly(fwad, stem, art, pal):
+    flight, end = FLIGHTS[stem]
+    picks = choose(stem)
+    for old in art.glob(stem + "*.png"):
+        old.unlink()
     with Pool() as pool:
-        for name, idx, left, top in pool.imap(job, [(fwad, n, t) for n, t in enumerate(picks)]):
+        for name, idx, left, top in pool.imap(job, [(fwad, stem, n, t) for n, t in enumerate(picks)]):
             im = Image.fromarray(idx.astype("u1"), "P")
             im.putpalette(pal)
             im.save(art / f"{name}_{left}_{top}.png", optimize=True, transparency=255)
             print(f"{name} t={picks[int(name[4:])]} {idx.shape[1]}x{idx.shape[0]}", flush=True)
-    with open(ROOT / "game" / "gh_landing.def", "w") as f:
-        f.write("// Made by tools/landing/landing.py; do not edit. One line for every tic of the landing.\n"
+    with open(ROOT / "game" / ("gh_landing.def" if stem == "SHIP" else "gh_leaving.def"), "w") as f:
+        f.write(f"// Made by tools/landing/landing.py; do not edit. One line for every tic of {'the landing' if stem == 'SHIP' else 'leaving'}.\n"
                 "// Camera: x, y, height, angle, horizon. Ship: x, y, height, heading, picture. Angles: 65536 to a circle.\n"
                 f"// Pictures drawn at tics {', '.join(map(str, picks))}.\n")
-        for t in range(T + 1):
-            cam, angle, rows, ship, yaw, _, _ = moment(t)
+        for t in range(end + 1):
+            cam, angle, rows, ship, yaw, _, _ = flight(t)
             pic = max(i for i, p in enumerate(picks) if p <= t)
             f.write("GH_FLY(" + ", ".join(str(int(round(v))) for v in (*cam, angle * 65536 / 360, rows, *ship, yaw * 65536 / 360)) + f", {pic})\n")
         f.write("\n#ifdef GH_PIC\n" + "".join(f"GH_PIC({p})\n" for p in picks) + "#endif\n")
-    print(len(picks), "pictures", sum(p.stat().st_size for p in art.glob("*.png")), "bytes")
+    print(len(picks), "pictures", sum(p.stat().st_size for p in art.glob(stem + "*.png")), "bytes")
 
 
 if __name__ == "__main__":

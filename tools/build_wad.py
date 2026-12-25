@@ -45,7 +45,10 @@ walls += ["SKY1", "SKY2", "SKY3"]
 # Walls made here from Freedoom's floor art, so a slope's little steps match the
 # ground they rise from. The game knows them by the name on the left.
 FROM_FLAT = {"GHSAND": "FLAT5_5", "GHSOIL": "RROCK09", "GHROUGH": "RROCK16",
-             "GHSCORCH": "FLOOR6_2", "GHGRASS": "GRASS1"}
+             "GHSCORCH": "FLOOR6_2", "GHGRASS": "GRASS1", "GHPALE": "FLAT19",
+             "GHPOCK": "AQF025", "GHSTON": "MFLR8_3", "GHCIND": "AQF028", "GHCOAL": "MFLR8_4", "GHSALT": "FLOOR3_3",
+             "GHSILT": "AQF008", "GHMOSS": "RROCK19", "GHFEN": "GRASS2", "GHEARTH": "FLAT10", "GHRUST": "AQF007",
+             "GHGLASS": "RROCK13"}
 made = [w for w in walls if w in FROM_FLAT]
 walls = [w for w in walls if w not in FROM_FLAT]
 
@@ -334,6 +337,52 @@ def landing_sound():
 
 
 out.append(("DSGHLAND", landing_sound()))
+
+
+def leaving_sound():
+    """The same ship going up: the engines catch, roar, and are gone. In step with UP in
+    game/gh_scene.c."""
+    rate, up, pick = 8000, 22 / 35, random.Random(11)
+    out, low, mid, last = [], 0.0, 0.0, 0.0
+    for i in range(int(4.2 * rate)):
+        t = i / rate
+        n = pick.uniform(-1, 1)
+        low += 0.10 * (n - low)
+        mid += 0.42 * (n - mid)
+        hiss, last = 0.5 * (n - last), n
+        swell = min(1, t / up) ** 1.4 * math.exp(-max(0, t - up - 0.5) * 1.05)
+        far = min(1, max(0, t - up - 0.4) / 2.2)            # the high part of it goes first
+        wobble = 1 + 0.16 * math.sin(t * 57) * math.sin(t * 6.1)
+        v = swell * wobble * (1.8 * low + 0.75 * (mid - low) * (1 - far)) + 0.05 * hiss * swell * (1 - far)
+        v += 0.5 * math.exp(-t * 16) * math.sin(2 * math.pi * 70 * t) + 0.35 * math.exp(-t * 9) * hiss
+        out.append(v)
+    body = bytes(int(round(128 + 122 * math.tanh(2.6 * v))) for v in out)
+    pad = bytes([128]) * 16
+    return struct.pack("<HHI", 3, rate, len(body) + 32) + pad + body + pad
+
+
+def call_sound():
+    """A call over an old radio set: the channel opens, two soft notes, it closes."""
+    rate, pick, out, low = 8000, random.Random(12), [], 0.0
+    for i in range(int(0.52 * rate)):
+        t = i / rate
+        low += 0.5 * (pick.uniform(-1, 1) - low)
+        v = 0.10 * low * (1 if 0.02 < t < 0.47 else 0)
+        for at, tone in ((0.08, 622), (0.22, 466)):
+            a = t - at
+            if 0 <= a < 0.24:
+                v += 0.34 * min(1, a / 0.006) * math.exp(-a * 15) * math.sin(2 * math.pi * tone * a)
+        for at in (0.02, 0.47):
+            if 0 <= t - at < 0.02:
+                v += 0.3 * low * math.exp(-(t - at) * 160)
+        out.append(v)
+    body = bytes(int(round(128 + 110 * math.tanh(1.6 * v))) for v in out)
+    pad = bytes([128]) * 16
+    return struct.pack("<HHI", 3, rate, len(body) + 32) + pad + body + pad
+
+
+out.append(("DSGHLIFT", leaving_sound()))
+out.append(("DSGHCALL", call_sound()))
 
 # User interface graphics: small font, status bar, menu bits the engine loads at start.
 for name, body in lumps:

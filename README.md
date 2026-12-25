@@ -24,7 +24,16 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
 
 ![The landing on Ochre Reach: a spark among the stars, the ship braking, dust on the pad, and the view as you step out](docs/screenshots/landing.png)
 
+![Leaving Ochre Reach: engines, dust, the climb, and the moon falling away behind](docs/screenshots/leaving.png)
+
+![Aboard the ship: a call from Marrow Station, the workbench, the relic shelf, and two moons on the chart](docs/screenshots/aboard.png)
+
+![The other six moons: Palefield, Cinder Fall, Saltmere, Verdigris, Shipfall and Nightglass](docs/screenshots/moons.png)
+
 ## The game so far
+- **Seven moons.** A game begins on Ochre Reach and goes on from moon to moon until seven beacons
+  burn. Step on a moon's red pad and the ship takes off, then you are aboard. The ending is
+  still only a closing screen.
 - **Full speed** ([game/gh_live.c](game/gh_live.c)), the way a new game plays.
   Doom's own movement and monsters, on twin sticks, with the player at a pace a
   thumb can steer: a full push covers 233 units a second, about Skyrim's sprint for
@@ -94,11 +103,22 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   lamp leaves fire in your steps, so you lead them through it. The still eye readies a heavy
   shot while you stand still, which freezes what it hits. With the horned skull you run into
   them, and they break.
+- **The ship** ([game/gh_ship.c](game/gh_ship.c)) is a quick stop, with nothing to walk back
+  for: hear what Marrow Station has to say and answer it, have one new thing fitted to your kit
+  (one of three, eight in all), choose a relic from the shelf, then pick one of two moons on
+  the chart. You are healed, and the run is saved after every choice.
+- **Six more moons** ([game/gh_moon.c](game/gh_moon.c)): Palefield, Cinder Fall, Saltmere, Verdigris,
+  Shipfall and Nightglass. Each has its own ground, sky, creatures and a weapon the survey lost
+  there. Their surfaces are drawn anew for every game, and so is the cave under each, with three
+  relics at its end and a hatch out above the beacon. The cave is up to you. Finding a relic
+  again makes it stronger. What lives there grows tougher with every beacon you light.
+- **Dying** on the first moon starts the game over. On a later one you come to aboard the ship,
+  as it was before you landed.
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn,
   or at full speed whenever you lift your thumbs,
-  in the browser, so closing the page loses nothing. Death deletes it.
+  in the browser, so closing the page loses nothing.
 - **Installable and offline**: add the page to the home screen and it runs with no
-  connection. The whole download is about 3.4 MB (6.5 MB unpacked).
+  connection. The whole download is about 3.7 MB (7 MB unpacked).
 
 ## How levels work
 Levels are grids of cells, not WAD maps ([game/gh_gen.c](game/gh_gen.c)). At load

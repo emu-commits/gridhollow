@@ -31,6 +31,7 @@
 
 #include "r_local.h"
 #include "r_sky.h"
+#include "gh_sky.h" // Gridhollow
 
 
 
@@ -447,7 +448,13 @@ void R_DrawPlanes (void)
 		{
 		    angle = (viewangle + xtoviewangle[x])>>ANGLETOSKYSHIFT;
 		    dc_x = x;
-		    dc_source = R_GetColumn(skytexture, angle);
+		    if (gh_sky) // Gridhollow: a sky made for this level
+		    {
+			dc_source = gh_sky + (angle & 1023) * GH_SKY_ROWS;
+			dc_height = GH_SKY_ROWS;
+		    }
+		    else
+			dc_source = R_GetColumn(skytexture, angle);
 		    // Gridhollow: DrawHighSky
 		    if (dc_texturemid + (dc_yl-centery)*dc_iscale < 0 && dc_height > 0 && !detailshift)
 			DrawHighSky ();

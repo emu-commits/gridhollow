@@ -265,6 +265,8 @@ typedef enum
     sfx_heavy,
     sfx_freeze,
     sfx_ready,
+    sfx_ghlift,         // Gridhollow
+    sfx_ghcall,         // Gridhollow
     NUMSFX
 } sfxenum_t;
 

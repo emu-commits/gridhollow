@@ -29,6 +29,8 @@
 #include <string.h>
 
 #include "gh_level.h"
+#include "gh_moon.h"
+#include "gh_sky.h"
 #include "gh_gen.h"
 #include "gh_rpg.h"
 #include "gh_turn.h"
@@ -59,6 +61,18 @@ static const char *const s_flatnames[] = {
 };
 #undef GH_WALL
 #undef GH_FLAT
+
+const char *GH_FlatName(int id) { return s_flatnames[id]; }
+
+const char *GH_WallName(int id)
+{
+    static char name[9];
+    strncpy(name, s_wallnames[id], 8);
+    // Names with '-' can't be C identifiers; gh_assets.def writes them with '_'.
+    if (name[0] == 'A' && name[1] == '_')
+        name[1] = '-';
+    return name;
+}
 
 void GH_MapClear(int w, int h)
 {
@@ -438,12 +452,7 @@ static int Vertex(int x, int y)
 
 static void Tex(char *dst, int id)
 {
-    const char *n = s_wallnames[id];
-    memset(dst, 0, 8);
-    strncpy(dst, n, 8);
-    // Names with '-' can't be C identifiers; gh_assets.def writes them with '_'.
-    if (n[0] == 'A' && n[1] == '_')
-        dst[1] = '-';
+    strncpy(dst, GH_WallName(id), 8);
 }
 
 static int KeyTex(int key)
@@ -1036,6 +1045,18 @@ void GH_PrepareLevel(int markerlump)
     // A sky's last 128 rows are what Doom would show, its row 100 on the horizon.
     // Rows above those are there for looking up.
     skytexturemid = textureheight[skytexture] - 28 * FRACUNIT;
+    if (gh_map.sky == SKY_MADE)
+    {
+        GH_SkyMoon(gh_run.look, gh_run.seed);
+        skytexturemid = GH_SKY_LINE * FRACUNIT;
+    }
+    else if (gh_map.sky == SKY_SPACE)
+    {
+        GH_SkySpace(GH_MoonOffer(0), GH_MoonOffer(1));
+        skytexturemid = GH_SPACE_LINE * FRACUNIT;
+    }
+    else
+        GH_SkyForget();
     s_memfile.mapped = s_image;
     s_memfile.length = s_imagesize;
     for (i = ML_THINGS; i <= ML_BLOCKMAP; i++)

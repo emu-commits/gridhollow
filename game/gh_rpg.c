@@ -24,8 +24,10 @@
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_monster.h"
+#include "gh_moon.h"
 #include "gh_place.h"
 #include "gh_relic.h"
+#include "gh_scene.h"
 #include "gh_turn.h"
 
 #include "doomdef.h"
@@ -224,6 +226,33 @@ static const struct { const char *name, *help; } s_items[NUM_IT] = {
 const char *GH_ItemName(int it) { return s_items[it].name; }
 const char *GH_ItemHelp(int it) { return s_items[it].help; }
 
+// What the ship's workbench can do to his kit. Each bends a rule.
+static const struct { const char *name, *help; } s_perks[NUM_PK] = {
+    [PK_FUSE]    = { "Slow fuse",     "What you set alight burns twice as long." },
+    [PK_POCKETS] = { "Deep pockets",  "You carry half again as much of all ammunition." },
+    [PK_HEART]   = { "Second heart",  "Once a moon, a killing blow leaves you standing." },
+    [PK_MAGNET]  = { "Magnet gloves", "Every third kill drops ammunition for what you hold." },
+    [PK_HEAVY]   = { "Weighted arm",  "Blades and fists hit half again as hard." },
+    [PK_FIRST]   = { "Quiet boots",   "What hasn't seen you takes three times the harm." },
+    [PK_PLATE]   = { "Spring plate",  "After five seconds unhurt, the next hit does nothing." },
+    [PK_KIT]     = { "Red filter",    "What you kill at arm's length gives back 6 health." },
+};
+
+const char *GH_PerkName(int pk) { return s_perks[pk].name; }
+const char *GH_PerkHelp(int pk) { return s_perks[pk].help; }
+
+void GH_TakePerk(int pk)
+{
+    int i;
+    if (GH_HAS(pk))
+        return;
+    gh_run.perks |= 1 << pk;
+    if (pk == PK_POCKETS)
+        for (i = 0; i < NUMAMMO; i++)
+            players[consoleplayer].maxammo[i] = players[consoleplayer].maxammo[i] * 3 / 2;
+    GH_Log("Refit: %s.", s_perks[pk].name);
+}
+
 int GH_XpFor(int level) { return 30 + 25 * level + 5 * level * level; }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +295,8 @@ static int PlayerDamage(int wp, int *crit)
     int d = GH_Dice(w->dice, w->sides) + (w->melee ? might : gh_run.aim / 2) + gh_run.mod[wp];
     if (w->melee && gh_run.fx[FX_RAGE] > 0)
         d += GH_Dice(1, 8);
+    if (w->melee && GH_HAS(PK_HEAVY))
+        d = d * 3 / 2;
     *crit = GH_Rnd(100) < 5 + gh_run.aim;
     return *crit ? d * 2 : d;
 }
@@ -302,7 +333,7 @@ static void SayHit(mobj_t *t, int dmg, int crit)
 // At full speed nobody reads who hit whom for how much.
 #define SAY(...) do { if (!GH_Live()) GH_Log(__VA_ARGS__); } while (0)
 
-#define BURN_TURNS 4     // how long the wand's fire keeps burning
+#define BURN_TURNS (GH_HAS(PK_FUSE) ? 8 : 4)     // how long the wand's fire keeps burning
 
 static int s_raw; // damage already final: hazard floors
 static int s_burning;       // it comes from no side: the wand's fire
@@ -322,6 +353,23 @@ static int Shielded(mobj_t *t, mobj_t *from, int damage)
     return (damage + 2) / 3;
 }
 
+static int Survive(player_t *p, int damage);
+
+// Every moon left behind makes what lives on the next one tougher and fiercer, by this
+// many percent: about as fast as he grows. See tests/play.c for how that is measured.
+#ifndef MOON_TOUGH
+#define MOON_TOUGH 28
+#define MOON_FIERCE 24
+#endif
+
+static int Harder(int damage, int times, int by)
+{
+    if (times == by)
+        return damage;          // and no dice: the first moon plays as it always did
+    damage *= times;
+    return damage / by + (GH_Rnd(by) < damage % by);
+}
+
 int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
 {
     player_t *p = t->player;
@@ -331,8 +379,10 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
     if (missile && t == source)
         missile = 0, blast = 1; // too close to your own rocket
 
-    if (damage >= 1000 || s_raw)
+    if (damage >= 1000)
         return damage; // telefrag, tests
+    if (s_raw)
+        return p ? Survive(p, damage) : damage;
     if (blast)
     {
         // Rocket or barrel explosion; Doom gives 128 at the centre.
@@ -390,10 +440,22 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         damage = Shielded(t, source, damage);
 
     if (!p)
-        damage = GH_RelicHit(t, inflictor, source, damage);
+    {
+        if (GH_HAS(PK_FIRST) && source && source->player && !s_burning && t->target == NULL && t->type != MT_BARREL)
+            damage *= 3;
+        damage = Harder(GH_RelicHit(t, inflictor, source, damage), 100, 100 + gh_run.moon * MOON_TOUGH);
+    }
     else
     {
-        int saved = 0;
+        int saved = 0, quiet = gh_run.turns - gh_run.hurt;
+        gh_run.hurt = gh_run.turns;
+        if (GH_HAS(PK_PLATE) && quiet >= 5)
+        {
+            S_StartSound(p->mo, sfx_tink);
+            return 0;
+        }
+        if (source != t)
+            damage = Harder(damage, 100 + gh_run.moon * MOON_FIERCE, 100);
         if (gh_run.fx[FX_WARD] > 0)
             damage = (damage + 1) / 2;
         if (GH_RelicGuards())
@@ -420,12 +482,28 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         if (damage >= p->health)
             snprintf(gh_run.killer, sizeof(gh_run.killer), "%s",
                      blast && !src ? "an explosion" : src ? src->name : "the floor");
+        damage = Survive(p, damage);
     }
     return damage;
 }
 
+// The second heart: once a moon, what would have killed him doesn't.
+static int Survive(player_t *p, int damage)
+{
+    if (damage < p->health || !GH_HAS(PK_HEART) || gh_run.spent)
+        return damage;
+    gh_run.spent = 1;
+    p->health = p->mo->health = gh_run.maxhp / 3 + 1;
+    GH_Log("Your second heart catches the beat.");
+    GH_Notice("Second heart", "It won't do that again on this moon.");
+    S_StartSound(NULL, sfx_getpow);
+    return 1;
+}
+
 void GH_Scorch(mobj_t *t, int damage, int burn)
 {
+    if (burn && GH_HAS(PK_FUSE))
+        burn *= 2;
     if (t->gh.burn < burn)
         t->gh.burn = burn;
     s_burning = 1;
@@ -534,6 +612,16 @@ void GH_OnKill(mobj_t *source, mobj_t *target)
     gh_run.kills++;
     GH_Log("The %s dies. +%d XP", m->name, m->xp);
     GH_GiveXp(m->xp);
+    if (GH_HAS(PK_KIT) && Pl()->health > 0 && P_AproxDistance(target->x - Pl()->mo->x, target->y - Pl()->mo->y) - target->radius < 112 * FRACUNIT)
+        Heal(6);
+    if (GH_HAS(PK_MAGNET) && gh_run.kills % 3 == 0)
+    {
+        static const mobjtype_t for_ammo[NUMAMMO] = { MT_CLIP, MT_MISC22, MT_MISC20, MT_MISC18, MT_AMC1, MT_AMB1 };
+        int a = weaponinfo[Pl()->readyweapon].ammo;
+        if (a == am_noammo)
+            a = am_clip;
+        P_SpawnMobj(target->x, target->y, ONFLOORZ, for_ammo[a])->flags |= MF_DROPPED;
+    }
     // Now and then a monster was carrying something.
     if (GH_MODE() == MODE_DESCENT && GH_Rnd(100) < 12)
     {
@@ -1384,6 +1472,8 @@ void GH_NewRun(int mode, unsigned int seed)
     gh_run.level = 1;
     gh_run.might = gh_run.aim = gh_run.tough = 3;
     gh_run.maxhp = 80;
+    gh_run.look = MOON_OCHRE;
+    gh_run.been = 1 << MOON_OCHRE;
     GH_SeedRand(seed * 2654435761u + 12345);
     GH_LogClear();
     // The level itself is built when the engine asks for it (GH_PrepareLevel).
@@ -1395,7 +1485,7 @@ void GH_FloorStarted(void)
     player_t *p = Pl();
     if (!gh_run.active)
         return;
-    if (gh_run.turns == 0 && gh_run.depth == 1)
+    if (gh_run.turns == 0 && gh_run.depth == 1 && gh_run.moon == 0)
     {
         p->health = p->mo->health = gh_run.maxhp;
         p->ammo[am_clip] = GH_Live() ? 80 : 40;
@@ -1410,12 +1500,25 @@ void GH_FloorStarted(void)
     else
     {
         p->mo->health = p->health;
-        GH_Log("Floor %d.", gh_run.depth);
+        if (GH_MODE() != MODE_REACH)
+            GH_Log("Floor %d.", gh_run.depth);
+        else if (gh_run.place == PLACE_SURFACE)
+        {
+            GH_Log("%s. The beacon is somewhere to the north.", gh_moons[gh_run.look].name);
+            GH_Log("There is a cave, if you want one.");
+        }
     }
 }
 
 void GH_NextFloor(void)
 {
+    if (GH_MODE() == MODE_REACH && gh_run.moon < GH_GAME_MOONS - 1)
+    {
+        // Off this moon: the ship is seen leaving, then he is aboard it.
+        if (!GH_SceneLeave())
+            GH_LeaveMoon();
+        return;
+    }
     if (GH_MODE() != MODE_DESCENT || gh_run.depth >= GH_LAST_FLOOR)
     {
         gh_run.over = 2;
@@ -1430,6 +1533,49 @@ void GH_NextFloor(void)
     gameaction = ga_loadlevel;
 }
 
+static void NewPlace(int place)
+{
+    player_t *p = Pl();
+    GH_ForgetPlaces();
+    gh_run.place = place;
+    gh_run.opened = gh_run.spent = gh_run.still = 0;
+    G_PlayerFinishLevel(consoleplayer);
+    if (place == PLACE_SHIP)
+        p->health = gh_run.maxhp;               // a bunk and a hot meal
+    if (p->mo)
+        p->mo->health = p->health;
+    gameaction = ga_loadlevel;
+}
+
+void GH_LeaveMoon(void)
+{
+    gh_run.moon++;
+    gh_run.stop = (gh_run.falls & 255) << 8;
+    NewPlace(PLACE_SHIP);
+}
+
+void GH_LandOn(int look)
+{
+    gh_run.look = look;
+    gh_run.been |= 1 << look;
+    NewPlace(PLACE_SURFACE);
+    GH_SceneArm();
+}
+
+// By the fire of whoever is ahead. Each says a little, and only once.
+static void AtCamp(void)
+{
+    static const char *const line[GH_GAME_MOONS] = {
+        "", "The fire is warm. Nobody is here.", "One bedroll. One cup. Both washed.", "Boot prints lead on from here, towards the beacon.",
+        "The coffee is still hot.", "They mended a glove here. It's the left one, like yours.", "The fire was laid for two.",
+    };
+    if (gh_run.camp >> gh_run.moon & 1)
+        return;
+    gh_run.camp |= 1 << gh_run.moon;
+    GH_Notice("A camp", line[gh_run.moon % GH_GAME_MOONS]);
+    GH_Log("A camp. %s", line[gh_run.moon % GH_GAME_MOONS]);
+}
+
 void GH_CheckExit(void)
 {
     mobj_t *mo = Pl()->mo;
@@ -1439,6 +1585,8 @@ void GH_CheckExit(void)
         GH_NextFloor();
     else if (feat == FEAT_GATE && GH_GateHere(cx, cy) >= 0)
         GH_Travel(GH_GateHere(cx, cy));
+    else if (feat == FEAT_CAMP)
+        AtCamp();
 }
 
 void GH_EndTurn(void)

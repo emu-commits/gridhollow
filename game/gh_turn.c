@@ -36,6 +36,7 @@
 #include "gh_rpg.h"
 #include "gh_save.h"
 #include "gh_scene.h"
+#include "gh_ship.h"
 #include "gh_ui.h"
 
 #include "doomdef.h"
@@ -643,9 +644,14 @@ int GH_TurnTic(void)
     GH_LookCheck();
     if (demoplayback || gamestate != GS_LEVEL)
         return 1;
+    if (GH_Aboard() && mo != NULL && mo == s_mo && gameaction == ga_nothing)
+    {
+        GH_ShipTic();       // the screens are the game there
+        return 0;
+    }
     if (GH_UiScreen() != UI_NONE && GH_UiScreen() != UI_DEAD)
         return 0;
-    if (GH_SceneTic())
+    if (GH_SceneTic() || gameaction != ga_nothing)      // a scene may lead somewhere else
         return 0;
     if (p->health <= 0 && mo != NULL)
     {
@@ -657,7 +663,8 @@ int GH_TurnTic(void)
         if (s_dead_tics == GH_DEATH_TICS)
         {
             gh_run.over = 1;
-            GH_SaveDelete();
+            if (!GH_SaveWake())
+                GH_SaveDelete();
             GH_UiOpen(UI_DEAD);
         }
         return 0;
@@ -699,6 +706,12 @@ int GH_TurnTic(void)
         s_save_due = 1;
         if (GH_SceneActive())
             return 0;
+        if (GH_Aboard())
+        {
+            s_save_due = 0;
+            GH_ShipTic();
+            return 0;
+        }
     }
     if (GH_Live())
     {
@@ -797,6 +810,7 @@ void GH_LevelComing(void)
 {
     s_mo = NULL;
     GH_SceneForget();
+    GH_ShipForget();
 }
 
 int GH_BetweenTurns(void)
@@ -872,7 +886,7 @@ int GH_CanSleep(void)
     if (GH_SceneActive())
         return 0;
     if (GH_UiScreen() != UI_NONE)
-        return 1; // screens only change on a key or tap
+        return !(GH_Aboard() && GH_ShipBusy()); // screens only change on a key or tap
     if (!GridActive() || s_mo != Player()->mo)
         return 0;
     if (s_turn != TURN_IDLE || s_rot_tic != 0 || s_pending != ACT_NONE || s_turn_over || s_save_due || s_busy)
@@ -981,8 +995,20 @@ int GH_DebugOp(int op, int arg)
         case 18: return GH_DoorClosed(x, y);
         case 21: gh_run.depth = arg - 1; GH_NextFloor(); return 1; // straight to a floor
         case 19: GH_SaveNow(); return GH_SaveExists();
-        case 22: gh_run.relic[RL_MOVE] = arg % 10; gh_run.rank[RL_MOVE] = arg / 10; return 1;
+        case 22: gh_run.rack[RL_MOVE * 3 + (arg % 10 + 2) % 3] = 1 + arg / 10; GH_RelicWear(RL_MOVE, arg % 10); return 1;
         case 23: GH_Travel(arg); return 1;
+        case 24: GH_NextFloor(); return 1;
+        case 25: GH_UiOpen(UI_NONE); gh_run.moon = arg / 100; GH_LandOn(arg % 100); return 1;      // moons behind him, MOON_*
+        case 26: // stand before a gate, looking at it (9: south of the way off the moon)
+        {
+            const gh_gate_t *g = &gh_map.gates[arg % GH_MAX_GATES];
+            int cx = arg == 9 ? gh_map.exitx : g->ax, cy = arg == 9 ? gh_map.exity - 5 : g->ay;
+            Place(p->mo, GH_CellCentreOf(cx, 0), GH_CellCentreOf(cy, 1));
+            p->mo->z = p->mo->floorz;
+            p->mo->angle = arg == 9 ? ANG90 : (angle_t)((g->angle + 180) % 360 / 45) << 29;
+            P_CalcHeight(p);
+            return cx * 100 + cy;
+        }
         case 20: // give weapon arg with ammo
             p->weaponowned[arg] = true;
             for (x = 0; x < NUMAMMO; x++)

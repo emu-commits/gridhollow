@@ -9,6 +9,7 @@
 //     cam=X,Y,HEIGHT,DEGREES  look from anywhere (units)
 //     +N         run N tics            tap=X,Y      tap a screen row
 //     look=YAW,ROWS  drag the picture (65536 to a circle, left is +; rows, up is +)
+//     go=N,ARG   the same as op=, but nothing is waited for
 //     shot=FILE  write the frame as PPM            op=N,ARG / st=N   test hooks
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +56,7 @@ int main(int argc, char **argv)
         int a = 0, b = 0;
         if (!strncmp(c, "shot=", 5)) Shot(c + 5);
         else if (sscanf(c, "op=%d,%d", &a, &b) == 2) { printf("op %d,%d -> %d\n", a, b, GH_DebugOp(a, b)); ghn_settle(300); }
+        else if (sscanf(c, "go=%d,%d", &a, &b) == 2) GH_DebugOp(a, b);
         else if (sscanf(c, "look=%d,%d", &a, &b) == 2) { GH_Look(a, b); D_Display(); }
         else if (!strncmp(c, "cam=", 4))
         {
@@ -62,7 +64,7 @@ int main(int argc, char **argv)
             sscanf(c + 4, "%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4]);
             gh_cam.on = 1, gh_cam.x = v[0] * 65536, gh_cam.y = v[1] * 65536, gh_cam.z = v[2] * 65536;
             gh_cam.angle = (unsigned)(v[3] * 4294967296.0 / 360);
-            GH_Look(0, v[4]);
+            gh_look_rows = v[4];
             D_Display();
         }
         else if (sscanf(c, "st=%d", &a) == 1) printf("st %d = %d\n", a, GH_DebugState(a));

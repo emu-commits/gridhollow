@@ -20,6 +20,7 @@
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_monster.h"
+#include "gh_moon.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
 #include "gh_turn.h"
@@ -45,7 +46,12 @@ static int s_arriving = -1;     // gate of the level that is loading
 
 const char *GH_PlaceName(void)
 {
-    return gh_run.place == PLACE_CRATER_CAVE ? "Crater cave" : NULL;
+    return gh_run.place == PLACE_CRATER_CAVE || gh_run.place == PLACE_MOON_CAVE ? gh_moons[gh_run.look].cave : NULL;
+}
+
+const char *GH_WhereName(void)
+{
+    return gh_run.place == PLACE_SHIP ? "Aboard the ship" : GH_PlaceName() ? GH_PlaceName() : gh_moons[gh_run.look].name;
 }
 
 static sector_t *SectorOf(int cx, int cy)
@@ -112,7 +118,7 @@ void GH_Arrive(void)
     if (g->hatch && !Opened(g->place))
     {
         gh_run.opened |= 1 << g->place;
-        GH_Log("The hatch falls open. You are above the outpost.");
+        GH_Log(gh_run.look == MOON_OCHRE ? "The hatch falls open. You are above the outpost." : "The hatch falls open. You are above the beacon.");
     }
     GH_PlaceReady();
     // Something may have wandered onto the spot: then the nearest free one.
@@ -135,7 +141,7 @@ void GH_Arrive(void)
     from = GH_PlaceName() != NULL;
     if (from)
         GH_Log("%s.", GH_PlaceName());
-    GH_Notice(from ? GH_PlaceName() : "Ochre Reach", "");
+    GH_Notice(GH_WhereName(), "");
 }
 
 // Every sealed slab of the place goes up for good.

@@ -11,8 +11,11 @@
 #include "gh_place.h"
 #include "gh_relic.h"
 #include "gh_rpg.h"
+#include "gh_scene.h"
+#include "gh_ship.h"
 #include "gh_turn.h"
 #include "gh_ui.h"
+#include "doomkeys.h"
 #include "doomstat.h"
 #include "d_items.h"
 #include "r_state.h"
@@ -69,6 +72,13 @@ static void BMap(int hazards)
     }
     for (y = 0; y < GH_MAP_MAX; y++) for (x = 0; x < GH_MAP_MAX; x++) b_dist[y][x] = -1;
     x = BX(); y = BY();
+    // A cut-off corner of rock belongs to a solid cell: start from the open one beside it.
+    for (d = 0; d < 9 && gh_map.c[y][x].solid; d++)
+        if (!BSolid(BX() + d % 3 - 1, BY() + d / 3 - 1) && gh_map.c[BY() + d / 3 - 1][BX() + d % 3 - 1].feat != FEAT_GATE)
+        {
+            x = BX() + d % 3 - 1;
+            y = BY() + d / 3 - 1;
+        }
     b_dist[y][x] = 0; qx[t] = x; qy[t++] = y;
     while (h < t)
     {
@@ -194,6 +204,9 @@ static int BLoot(mobj_t *mo)
     if (mo->sprite == SPR_ARM1 && p->armorpoints >= 60) return 0;
     if (mo->sprite == SPR_ARM2 && p->armorpoints >= 100) return 0;
     if ((mo->sprite == SPR_CLIP || mo->sprite == SPR_AMMO) && p->ammo[am_clip] >= p->maxammo[am_clip]) return 0;
+    // A gun he has is only more ammunition.
+    if (mo->sprite == SPR_SHOT && p->weaponowned[wp_shotgun] && p->ammo[am_shell] >= p->maxammo[am_shell]) return 0;
+    if (mo->sprite == SPR_MGUN && p->weaponowned[wp_chaingun] && p->ammo[am_clip] >= p->maxammo[am_clip]) return 0;
     if ((mo->sprite == SPR_SHEL || mo->sprite == SPR_SBOX) && p->ammo[am_shell] >= p->maxammo[am_shell]) return 0;
     if ((mo->sprite == SPR_ROCK || mo->sprite == SPR_BROK) && p->ammo[am_misl] >= p->maxammo[am_misl]) return 0;
     if ((mo->sprite == SPR_CELL || mo->sprite == SPR_CELP) && p->ammo[am_cell] >= p->maxammo[am_cell]) return 0;
@@ -262,6 +275,32 @@ static int BGoal(int *gx, int *gy, int *retries)
     }
     *gx = bx; *gy = by;
     return 0;
+}
+
+// Aboard the ship: Enter all the way through, as somebody does who reads nothing. It
+// hears every message, fits the first thing offered and lands on the first moon.
+// 1 landed, -2 no way on.
+int BotShip(void)
+{
+    int i;
+    for (i = 0; i < 3000 && !GH_Aboard(); i++) ghn_tic();
+    for (i = 0; i < 6; i++) ghn_tic();
+    for (i = 0; i < 80 && GH_Aboard() && gameaction == ga_nothing; i++)
+    {
+        int t;
+        ghn_key(1, KEY_ENTER);
+        ghn_tic();
+        ghn_key(0, KEY_ENTER);
+        for (t = 0; t < 40 && GH_Aboard(); t++) ghn_tic();
+    }
+    if (GH_Aboard() && gameaction == ga_nothing) return -2;
+    // The landing: a tap ends it.
+    for (i = 0; i < 400 && (gameaction != ga_nothing || GH_SceneActive() || i < 6); i++)
+    {
+        ghn_tic();
+        if (GH_SceneActive() && GH_SceneAt() == 8) { GH_SceneTouch(1); GH_SceneTouch(0); }
+    }
+    return GH_SceneActive() ? -2 : 1;
 }
 
 static void BSettled(void)      // a way to another place was taken: wait for that place
@@ -435,14 +474,19 @@ int LiveFloor(int maxtics)
             }
             if (r < 0) return r;
             // One it can't get to in a minute is not worth it.
-            if (++b_tries[gy][gx] > 520) b_skip[gy][gx] = 1;
+            if (++b_tries[gy][gx] > 520)
+            {
+                b_skip[gy][gx] = 1;
+                if (bot_verbose) printf("gave up on %d,%d from %d,%d (%d,%d) by dist %d\n", gx, gy, BX(), BY(), p->mo->x >> FRACBITS & 63, p->mo->y >> FRACBITS & 63, b_dist[gy][gx]);
+            }
             x = gx; y = gy;
             while (b_dist[y][x] > 1 && k++ < 4096)
                 for (i = 0; i < 4; i++)
                 {
                     int nx = x + bdx[i], ny = y + bdy[i];
                     if (nx >= 0 && ny >= 0 && nx < gh_map.w && ny < gh_map.h && b_dist[ny][nx] == b_dist[y][x] - 1
-                     && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor <= 24)
+                     && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor <= 24
+                     && !(gh_map.c[ny][nx].rail && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor < -24))
                     { x = nx; y = ny; break; }
                 }
             if (bot_verbose > 1 && tics > maxtics - 400) printf("  %d,%d to %d,%d by %d,%d off\n", BX(), BY(), gx, gy, x, y);

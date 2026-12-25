@@ -24,6 +24,7 @@
 #include "gh_level.h"
 #include "gh_monster.h"
 #include "gh_place.h"
+#include "gh_relic.h"
 #include "gh_rpg.h"
 #include "gh_turn.h"
 
@@ -39,9 +40,10 @@
 #include "s_sound.h"
 
 #define SAVE_MAGIC 0x31534847   // "GHS1"
-#define SAVE_VERSION 4          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
-                                // 4: relics, and places kept while the player is elsewhere
+#define SAVE_VERSION 5          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
+                                // 4: relics, and places kept while the player is elsewhere; 5: more than one moon, the ship
 #define MAX_SAVE (1024 * 1024)
+#define SLOT_SHIP 2             // a copy of the run as it was aboard the ship
 
 extern int prndindex;
 extern int sfxVolume, usegamma;
@@ -93,7 +95,7 @@ static int First(void) { return Before(2); }
 // What a run and a creature's record held in a version: new fields always go at the end.
 static int RunSize(int version)
 {
-    return (version < 4 ? (int)offsetof(gh_run_t, place) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
+    return (version < 4 ? (int)offsetof(gh_run_t, place) : version < 5 ? (int)offsetof(gh_run_t, moon) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
 }
 static int RecordSize(int version)
 {
@@ -112,6 +114,14 @@ static void IoRun(void)
     memset(&gh_run, 0, sizeof(gh_run));
     Io(&gh_run, upto);
     Io((char *)&gh_run + from, RunSize(s_version) - upto);
+    if (Before(5))
+    {
+        int i;
+        gh_run.been = 1;                // the first moon was the only one
+        for (i = 0; i < NUM_RL; i++)
+            if (gh_run.relic[i])
+                gh_run.rack[i * 3 + gh_run.relic[i] - 1] = 1 + gh_run.rank[i];
+    }
 }
 
 static int ReadHead(head_t *h)
@@ -405,7 +415,7 @@ static void IoKept(void)
         GH_DropWorlds();
     if (Before(4))
         return;
-    for (i = 0; i < NUM_PLACES; i++)
+    for (i = 0; i < (Before(5) ? 2 : NUM_PLACES); i++)
     {
         n = i == gh_run.place ? 0 : s_kept[i].n;    // the one he is in is written live
         IoInt(&n);
@@ -433,7 +443,7 @@ static void WriteAll(void)
     h.runsize = sizeof(gh_run_t);
     h.hash = GH_LumpsHash();
     if (GH_MODE() == MODE_REACH)
-        snprintf(h.summary, sizeof(h.summary), "%s, level %d", GH_PlaceName() ? GH_PlaceName() : "Ochre Reach", gh_run.level);
+        snprintf(h.summary, sizeof(h.summary), "%s, level %d", GH_WhereName(), gh_run.level);
     else
         snprintf(h.summary, sizeof(h.summary), "%sfloor %d, level %d",
                  GH_MODE() == MODE_GATEHOUSE ? "Gatehouse, " : "Descent, ", gh_run.depth, gh_run.level);
@@ -479,6 +489,32 @@ void GH_SaveNow(void)
     s_exists = 1;
     snprintf(s_summary, sizeof(s_summary), "%s", h->summary);
     GH_PlatWrite(0, s_buf, s_pos);
+    if (gh_run.place == PLACE_SHIP)     // where he comes to if he dies on the moon ahead
+        GH_PlatWrite(SLOT_SHIP, s_buf, s_pos);
+}
+
+// He died on a later moon: the saved run is the ship again, as it was before he landed.
+// 0 if there is no such stop behind him.
+int GH_SaveWake(void)
+{
+    head_t h;
+    int falls = gh_run.falls + 1, *run;
+    if (gh_run.moon < 1)
+        return 0;
+    if (s_buf == NULL)
+        s_buf = malloc(MAX_SAVE);
+    s_len = GH_PlatRead(SLOT_SHIP, s_buf, MAX_SAVE);
+    if (s_len < (int)(sizeof(h) + sizeof(gh_run_t)))
+        return 0;
+    memcpy(&h, s_buf, sizeof(h));
+    if (h.magic != SAVE_MAGIC || h.version != SAVE_VERSION || h.runsize != RunSize(SAVE_VERSION))
+        return 0;
+    run = (int *)(s_buf + sizeof(h) + offsetof(gh_run_t, falls));
+    memcpy(run, &falls, sizeof(falls));
+    GH_PlatWrite(0, s_buf, s_len);
+    s_exists = 1;
+    snprintf(s_summary, sizeof(s_summary), "%s", h.summary);
+    return 1;
 }
 
 unsigned int GH_WorldHash(void)
@@ -498,6 +534,7 @@ void GH_SaveDelete(void)
     s_exists = 0;
     s_summary[0] = 0;
     GH_PlatDelete(0);
+    GH_PlatDelete(SLOT_SHIP);
 }
 
 int GH_SavePending(void) { return s_pending; }

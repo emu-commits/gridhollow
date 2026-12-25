@@ -159,23 +159,27 @@
   </div>
 </div>
 <footer>Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
-  <a href="https://freedoom.github.io/">Freedoom</a> assets (BSD). Not affiliated with id Software.
+  <a href="https://freedoom.github.io/">Freedoom</a> and <a href="https://github.com/Blasphemer/blasphemer">Blasphemer</a> assets (BSD). Not affiliated with id Software.
   Source: <a href="https://github.com/emu-commits/gridhollow">emu-commits/gridhollow</a></footer>
 <script>
   // ---- Weapon picker (see gh_select_weapon in platform/web/gh_web.c) ----
   // wp = weapontype_t from engine/doomdef.h; ammo = ammotype_t, -1 for none.
-  // Names are Freedoom's. Switching takes one turn.
+  // Names are Freedoom's and our own. Switching takes one turn.
   var WEAPONS = [
     { wp: 0, slot: 1, name: 'Fist', ammo: -1 },
     { wp: 7, slot: 1, name: 'Angle grinder', ammo: -1 },
+    { wp: 9, slot: 1, name: 'Bladed staff', ammo: -1 },
     { wp: 1, slot: 2, name: 'Pistol', ammo: 0 },
+    { wp: 10, slot: 2, name: 'Fire wand', ammo: 5 },
     { wp: 2, slot: 3, name: 'Shotgun', ammo: 1 },
+    { wp: 11, slot: 3, name: 'Crossbow', ammo: 4 },
     { wp: 3, slot: 4, name: 'Minigun', ammo: 0 },
     { wp: 4, slot: 5, name: 'Missile launcher', ammo: 3 },
     { wp: 5, slot: 6, name: 'Polaric energy weapon', ammo: 2 },
+    { wp: 12, slot: 6, name: 'Crystal scepter', ammo: 5 },
     { wp: 6, slot: 7, name: 'SKAG 1337', ammo: 2 }
   ];
-  var AMMO = ['bullets', 'shells', 'cells', 'missiles'];
+  var AMMO = ['bullets', 'shells', 'cells', 'missiles', 'bolts', 'crystals'];
   var armsEl = document.getElementById('arms'), armList = document.getElementById('armlist');
   function openArms() {
     if (!ready || !Module._gh_state(0)) return false;
@@ -184,7 +188,7 @@
     armList.textContent = '';
     WEAPONS.forEach(function (w) {
       if (!(owned & (1 << w.wp))) return;
-      var n = w.ammo >= 0 ? Module._gh_state(11 + w.ammo) : -1;
+      var n = w.ammo >= 0 ? Module._gh_state((w.ammo < 4 ? 11 : 13) + w.ammo) : -1;
       var b = document.createElement('button');
       var t = document.createElement('b'); t.textContent = w.slot + '  ' + w.name;
       var a = document.createElement('span'); a.textContent = n < 0 ? 'no ammo needed' : n + ' ' + AMMO[w.ammo];

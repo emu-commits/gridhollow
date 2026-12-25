@@ -42,7 +42,7 @@ $(OUTDIR)/index.html: $(OBJS) web/shell.html web/sw.js web/manifest.webmanifest 
 $(FREEDOOM):
 	tools/fetch-freedoom.sh build
 
-$(WAD): $(FREEDOOM) tools/build_wad.py game/gh_assets.def $(wildcard art/spacekit/*.png)
+$(WAD): $(FREEDOOM) tools/build_wad.py game/gh_assets.def $(wildcard art/*/*.png art/*/sounds/*.wav)
 	python3 tools/build_wad.py $(FREEDOOM) $@
 
 $(OBJDIR)/engine/%.o: engine/%.c $(GAME_HDR)

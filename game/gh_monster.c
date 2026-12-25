@@ -886,14 +886,17 @@ static mobj_t *SpawnAwake(int cx, int cy, mobjtype_t type)
     return t;
 }
 
-// op 1: spawn monster kind arg (1 worm, 2 serpentipede, 3 zombie, 4 pain lord),
+// op 1: spawn monster kind arg (1 worm, 2 serpentipede, 3 zombie, 4 pain lord,
+//       5 imp, 6 serpent, 7 fiend, 8 horned demon),
 //       awake, on a free cell 3 to 6 steps from the player.
 // op 2: kill the test monster.
 // op 4: spawn monster kind arg diagonally next to the player.
 // op 5: spawn monster kind arg % 10 exactly arg / 10 steps away.
+// op 6: the same, but straight ahead.
 int GH_MonsterTestOp(int op, int arg)
 {
-    static const mobjtype_t kinds[5] = { MT_SERGEANT, MT_SERGEANT, MT_TROOP, MT_POSSESSED, MT_BRUISER };
+    static const mobjtype_t kinds[9] = { MT_SERGEANT, MT_SERGEANT, MT_TROOP, MT_POSSESSED, MT_BRUISER,
+                                         MT_GIMP, MT_SNKE, MT_CLNK, MT_KNIG };
     mobj_t *pmo = PlayerMo(), *t;
     int x, y, want, px, py;
 
@@ -902,7 +905,7 @@ int GH_MonsterTestOp(int op, int arg)
     CellOf(pmo, 0, &px, &py);
     if (op == 1 || op == 5)
     {
-        mobjtype_t type = kinds[arg % 10 <= 4 ? arg % 10 : 0];
+        mobjtype_t type = kinds[arg % 10 <= 8 ? arg % 10 : 0];
         int from = op == 1 ? 3 : arg / 10, to = op == 1 ? 6 : arg / 10;
         pathmap_t *m;
         ForgetMaps();
@@ -915,9 +918,16 @@ int GH_MonsterTestOp(int op, int arg)
                         return want;
         return 0;
     }
+    if (op == 6)
+    {
+        int d = GH_GetFacing();
+        x = px + dirx[d] * (arg / 10);
+        y = py + diry[d] * (arg / 10);
+        return OnMap(x, y) && !CellTaken(NULL, x, y) && SpawnAwake(x, y, kinds[arg % 10 <= 8 ? arg % 10 : 0]) != NULL;
+    }
     if (op == 4)
     {
-        mobjtype_t type = kinds[arg <= 4 ? arg : 0];
+        mobjtype_t type = kinds[arg <= 8 ? arg : 0];
         int k;
         ForgetMaps();
         for (k = 0; k < 4; k++)

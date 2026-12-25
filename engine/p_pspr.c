@@ -161,6 +161,8 @@ boolean P_CheckAmmo (player_t* player)
 	count = deh_bfg_cells_per_shot;
     else if (player->readyweapon == wp_supershotgun)
 	count = 2;	// Double barrel.
+    else if (player->readyweapon == wp_scepter)
+	count = 2;	// Gridhollow
     else
 	count = 1;	// Regular.
 
@@ -185,6 +187,9 @@ boolean P_CheckAmmo (player_t* player)
 	{
 	    player->pendingweapon = wp_supershotgun;
 	}
+	// Gridhollow: Blasphemer's
+	else if (player->weaponowned[wp_scepter] && player->ammo[am_crystal] >= 2)
+	    player->pendingweapon = wp_scepter;
 	else if (player->weaponowned[wp_chaingun]
 		 && player->ammo[am_clip])
 	{
@@ -195,6 +200,10 @@ boolean P_CheckAmmo (player_t* player)
 	{
 	    player->pendingweapon = wp_shotgun;
 	}
+	else if (player->weaponowned[wp_crossbow] && player->ammo[am_bolt])	// Gridhollow
+	    player->pendingweapon = wp_crossbow;
+	else if (player->weaponowned[wp_wand] && player->ammo[am_crystal])	// Gridhollow
+	    player->pendingweapon = wp_wand;
 	else if (player->ammo[am_clip])
 	{
 	    player->pendingweapon = wp_pistol;
@@ -203,6 +212,8 @@ boolean P_CheckAmmo (player_t* player)
 	{
 	    player->pendingweapon = wp_chainsaw;
 	}
+	else if (player->weaponowned[wp_staff])	// Gridhollow
+	    player->pendingweapon = wp_staff;
 	else if (player->weaponowned[wp_missile]
 		 && player->ammo[am_misl])
 	{

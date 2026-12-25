@@ -27,6 +27,20 @@ Gridhollow is free software under the GNU General Public License, version 2
   `e47a86c`), which lists the kit as CC0-1.0, and checked against the author's own
   pictures. `tools/spacekit/` turns them into sprites, using Freedoom textures for
   their grain. The models are not stored in this repository.
+- `art/blasphemer/` holds weapons, creatures, shots and sounds from **Blasphemer**
+  (https://github.com/Blasphemer/blasphemer, commit `5d858ad`), BSD-3-Clause, copyright
+  the contributors to the Blasphemer project. Its license and list of contributors are in
+  `art/blasphemer/COPYING` and in the game data (lump `COPYBLAS`). `tools/spriteset/`
+  brought them to the game's colours; the staff and wand lying on the floor were made from
+  the pictures of them in the hand. By author, from Blasphemer's `wadinfo.txt`:
+  - BigProjectAlone: bladed staff, antlered fiend, burning skull, serpent's ember
+  - BethOfDeath aka bpeterson: fire wand and its fire. Neoworm: crossbow and its bolts,
+    with bursts by Leilei. Eriance: crystal scepter. 40oz: its crystal.
+    Stilgar: crossbow, bolts and crystal on the floor
+  - Leileilol: horned demon, and Nightfang: serpent (both first made for Freedoom).
+    Rei: winged imp. Protox: its spark
+  - Sounds: Jute Gyte (crossbow, horned demon, serpent's ember), Artisticdude (fiend),
+    SuperSomariDX (staff, scepter, imp, serpent)
 - Levels, rules, screens and the 5x7 font are Gridhollow's own.
 - Gridhollow does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

@@ -1,7 +1,7 @@
 // Native checks: levels, rules, monsters, screens and saves. Runs the real
 // engine on a clock that jumps, so the whole set takes seconds.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   check gridhollow.wad [group]      groups: rules save look levels monsters small floors open views
+//   check gridhollow.wad [group]      groups: rules save look arms levels monsters small floors open views
 #include <stdarg.h>
 #include <math.h>
 #include <stdio.h>
@@ -741,6 +741,146 @@ static void Look(void)
 }
 
 // ---------------------------------------------------------------------------
+// Blasphemer's weapons and creatures, at both paces
+
+static void Tics(int n);
+
+static mobj_t *Ahead(int cells, int type)
+{
+    static const int dx[4] = { 1, 0, -1, 0 }, dy[4] = { 0, 1, 0, -1 };
+    int f = GH_GetFacing();
+    mobj_t *mo = P_SpawnMobj(GH_CellCentreOf(BX() + dx[f] * cells, 0), GH_CellCentreOf(BY() + dy[f] * cells, 1), ONFLOORZ, type);
+    mo->health = 900;
+    mo->gh.frozen = 90;         // stands still for it
+    return mo;
+}
+
+static void Fire(int times)
+{
+    while (times-- > 0)
+    {
+        if (GH_Live()) { GH_LiveTap(); Tics(70); }
+        else PressN("f");
+    }
+}
+
+static void Hold(int wp)
+{
+    GH_DebugOp(20, wp);
+    if (GH_SelectWeapon(wp)) { ghn_settle(600); Tics(GH_Live() ? 60 : 0); }
+}
+
+// One creature beside the player and one across the room: do both kinds of attack come?
+static int Hurts(int type, int cells, int secs)
+{
+    int hp = 100000, i;
+    mobj_t *mo;
+    KillAll();
+    Go(2, 5); GH_DebugOp(15, 0);
+    gh_run.maxhp = hp;
+    BP()->health = BP()->mo->health = hp;
+    mo = Ahead(cells, type);
+    mo->health = 30000;
+    mo->gh.frozen = 0;
+    mo->target = BP()->mo;
+    mo->gh.lastx = BX(); mo->gh.lasty = BY();
+    P_SetMobjState(mo, mo->info->seestate);
+    for (i = 0; i < secs * 2; i++)
+    {
+        if (GH_Live()) { GH_LiveStick(0, 0, 0, 1); Tics(18); GH_LiveStick(0, 0, 0, 0); }
+        else PressN("z");
+    }
+    i = hp - BP()->health;
+    P_RemoveMobj(mo);
+    return i;
+}
+
+static void Arms(void)
+{
+    static const struct { int type, x; const char *name; } finds[] = {
+        { MT_WSTF, wp_staff, "bladed staff" }, { MT_WGWN, wp_wand, "fire wand" },
+        { MT_WBOW, wp_crossbow, "crossbow" }, { MT_WBLS, wp_scepter, "crystal scepter" } };
+    static const struct { int type; const char *name; } beasts[] = {
+        { MT_GIMP, "imp" }, { MT_SNKE, "serpent" }, { MT_CLNK, "fiend" }, { MT_KNIG, "horned demon" } };
+    int pace, i, n, hp;
+    for (pace = 0; pace < 2; pace++)
+    {
+        const char *p = pace ? "live" : "turns";
+        mobj_t *a, *b;
+        Start(MODE_GATEHOUSE | (pace ? MODE_LIVE : 0), 11);
+        KillAll();
+        Go(2, 5); GH_DebugOp(15, 0);
+
+        for (i = n = 0; i < 4; i++)
+        {
+            mobj_t *mo = P_SpawnMobj(BP()->mo->x, BP()->mo->y, ONFLOORZ, finds[i].type);
+            P_TouchSpecialThing(mo, BP()->mo);
+            n += BP()->weaponowned[finds[i].x] && !strcmp(GH_WeaponName(finds[i].x), finds[i].name)
+                && (int)BP()->pendingweapon == finds[i].x;
+        }
+        ghn_settle(600);
+        Check(n == 4 && BP()->ammo[am_bolt] >= 10 && BP()->ammo[am_crystal] >= 30, "%s: all four can be picked up, with something to fire", p);
+
+        // Two in a row: the staff reaches both.
+        Hold(wp_staff);
+        a = Ahead(1, MT_KNIG); b = Ahead(2, MT_KNIG);
+        n = BP()->ammo[0] + BP()->ammo[am_bolt] + BP()->ammo[am_crystal];
+        Fire(6);
+        Check(a->health < 900 && b->health < 900, "%s: the staff hits two in a row (%d and %d)", p, 900 - a->health, 900 - b->health);
+        Check(BP()->ammo[0] + BP()->ammo[am_bolt] + BP()->ammo[am_crystal] == n, "%s: and needs no ammo", p);
+        KillAll();
+
+        Hold(wp_wand);
+        a = Ahead(4, MT_KNIG);
+        n = BP()->ammo[am_crystal];
+        for (i = 0; i < 8 && !a->gh.burn; i++) Fire(1);
+        Check(a->gh.burn > 0 && a->health < 900 && BP()->ammo[am_crystal] == n - i, "%s: the wand sets it alight, a crystal a shot", p);
+        hp = a->health;
+        for (i = 0; i < 8; i++) { if (pace) GH_LiveStick(0, 0, 0, 1); if (pace) Tics(35); else PressN("z"); }
+        GH_LiveStick(0, 0, 0, 0);
+        Check(a->health < hp && a->gh.burn == 0, "%s: it burns on for %d more, then goes out", p, hp - a->health);
+        KillAll();
+
+        Hold(wp_crossbow);
+        a = Ahead(4, MT_KNIG);
+        n = BP()->ammo[am_bolt];
+        Fire(4);
+        Check(a->health < 900 && BP()->ammo[am_bolt] == n - 4, "%s: four bolts do %d", p, 900 - a->health);
+        KillAll();
+
+        Hold(wp_scepter);
+        a = Ahead(1, MT_KNIG); b = Ahead(2, MT_KNIG);
+        n = BP()->ammo[am_crystal];
+        hp = BP()->health;
+        Fire(3);
+        Check(a->health < 900 && b->health < 900 && BP()->ammo[am_crystal] == n - 6, "%s: the scepter's splinters reach the one behind (%d and %d)", p, 900 - a->health, 900 - b->health);
+        KillAll();
+
+        for (i = 0; i < 4; i++)
+        {
+            int near = Hurts(beasts[i].type, 1, 12), far = Hurts(beasts[i].type, 5, 12);
+            Check(near > 0 && far > 0 && !strcmp(GH_MonsterInfo(beasts[i].type)->name, beasts[i].name),
+                  "%s: the %s hurts from close by (%d) and from across the yard (%d)", p, beasts[i].name, near, far);
+        }
+        // Saved while something burns.
+        KillAll();
+        Hold(wp_wand);
+        a = Ahead(3, MT_KNIG);
+        for (i = 0; i < 8 && !a->gh.burn; i++) Fire(1);
+        GH_LiveStick(0, 0, 0, 0);
+        ghn_settle(400);
+        GH_SaveNow();
+        n = (int)GH_WorldHash();
+        GH_UiOpen(UI_TITLE);
+        gamestate = GS_DEMOSCREEN;
+        ghn_settle(100);
+        ghn_press(13);
+        ghn_settle(100);
+        Check((int)GH_WorldHash() == n && BP()->readyweapon == wp_wand, "%s: a save with a burning demon comes back the same", p);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Full speed
 
 static void Tics(int n) { while (n-- > 0) ghn_tic(); }
@@ -942,6 +1082,7 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "rules")) Rules();
     if (!*g || !strcmp(g, "save")) Saves();
     if (!*g || !strcmp(g, "look")) Look();
+    if (!*g || !strcmp(g, "arms")) Arms();
     if (!*g || !strcmp(g, "live")) Live();
     if (!*g || !strcmp(g, "livewalk")) LiveWalk();
     if (!*g || !strcmp(g, "monsters")) Monsters();

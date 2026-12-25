@@ -151,10 +151,15 @@ static void BWeapon(int dist)
 {
     player_t *p = BP();
     int w = wp_fist;
+    if (p->weaponowned[wp_staff]) w = wp_staff;
     if (p->weaponowned[wp_chainsaw]) w = wp_chainsaw;
     if (p->ammo[am_clip] > 0) w = wp_pistol;
+    if (p->weaponowned[wp_wand] && p->ammo[am_crystal] > 0) w = wp_wand;
+    // One it can keep whatever the distance: changing over takes half a second.
+    if (p->weaponowned[wp_crossbow] && p->ammo[am_bolt] > 0) w = wp_crossbow;
     if (p->weaponowned[wp_chaingun] && p->ammo[am_clip] > 4) w = wp_chaingun;
-    if (p->weaponowned[wp_shotgun] && p->ammo[am_shell] > 0 && dist <= 6) w = wp_shotgun;
+    if (p->weaponowned[wp_shotgun] && p->ammo[am_shell] > 0 && dist <= 6 && w != wp_crossbow) w = wp_shotgun;
+    if (p->weaponowned[wp_scepter] && p->ammo[am_crystal] > 1) w = wp_scepter;
     if (p->weaponowned[wp_plasma] && p->ammo[am_cell] > 0) w = wp_plasma;
     if (p->weaponowned[wp_missile] && p->ammo[am_misl] > 0 && dist >= 3) w = wp_missile;
     if (w != (int)p->readyweapon && GH_SelectWeapon(w)) ghn_settle(600);
@@ -172,6 +177,8 @@ static int BLoot(mobj_t *mo)
     if ((mo->sprite == SPR_SHEL || mo->sprite == SPR_SBOX) && p->ammo[am_shell] >= p->maxammo[am_shell]) return 0;
     if ((mo->sprite == SPR_ROCK || mo->sprite == SPR_BROK) && p->ammo[am_misl] >= p->maxammo[am_misl]) return 0;
     if ((mo->sprite == SPR_CELL || mo->sprite == SPR_CELP) && p->ammo[am_cell] >= p->maxammo[am_cell]) return 0;
+    if (mo->sprite == SPR_AMC1 && p->ammo[am_bolt] >= p->maxammo[am_bolt]) return 0;
+    if (mo->sprite == SPR_AMB1 && p->ammo[am_crystal] >= p->maxammo[am_crystal]) return 0;
     return 1;
 }
 
@@ -324,7 +331,7 @@ int LiveFloor(int maxtics)
             d = P_AproxDistance(mo->x - p->mo->x, mo->y - p->mo->y);
             if (d < best && P_CheckSight(p->mo, mo)) { best = d; t = mo; }
         }
-        if (t && best > 200 * FRACUNIT && p->ammo[0] + p->ammo[1] + p->ammo[2] + p->ammo[3] == 0)
+        if (t && best > 200 * FRACUNIT && p->ammo[0] + p->ammo[1] + p->ammo[2] + p->ammo[3] + p->ammo[am_bolt] + p->ammo[am_crystal] == 0)
             t = NULL;           // nothing to shoot with: walk on
         if (t)
         {

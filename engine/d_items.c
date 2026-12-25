@@ -117,6 +117,11 @@ weaponinfo_t	weaponinfo[NUMWEAPONS] =
 	S_DSGUN1,
 	S_DSGUNFLASH1
     },	
+    // Gridhollow: Blasphemer's staff, wand, crossbow and scepter
+    { am_noammo,  S_STAFF_UP, S_STAFF_DOWN, S_STAFF, S_STAFF_ATK1, S_NULL },
+    { am_crystal, S_WAND_UP,  S_WAND_DOWN,  S_WAND,  S_WAND_ATK1,  S_NULL },
+    { am_bolt,    S_XBOW_UP,  S_XBOW_DOWN,  S_XBOW,  S_XBOW_ATK1,  S_NULL },
+    { am_crystal, S_SCEP_UP,  S_SCEP_DOWN,  S_SCEP,  S_SCEP_ATK1,  S_NULL },
 };
 
 

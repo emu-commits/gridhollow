@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Build gridhollow.wad: the game's own IWAD, holding only the Freedoom graphics
-# and sounds the game uses, our own sprites from art/spacekit, and empty map
+# and sounds the game uses, our own sprites and sounds from art/, and empty map
 # markers (levels are built at run time).
 # Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 #
@@ -10,6 +10,7 @@ import random
 import re
 import struct
 import sys
+import wave
 import zlib
 from pathlib import Path
 
@@ -211,7 +212,10 @@ def outdoor_sky():
 
 out = []
 out.append(("GRIDHOLL", b"Gridhollow game data. Graphics and sounds: Freedoom (BSD-3-Clause), see COPYING.\n"
-            b"Rover, dome, rocks, plants, walker and the like: made from models by Quaternius (Ultimate Space Kit, CC0).\n"))
+            b"Rover, dome, rocks, plants, walker and the like: made from models by Quaternius (Ultimate Space Kit, CC0).\n"
+            b"Staff, wand, crossbow, scepter, horned demon, serpent, fiend, imp and their shots and sounds: Blasphemer\n"
+            b"(BSD-3-Clause), see COPYBLAS.\n"))
+out.append(("COPYBLAS", (root / "art" / "blasphemer" / "COPYING").read_bytes()))
 out.append(("COPYING", (Path(src).parent / "FREEDOOM-COPYING.txt").read_bytes()))
 for n in ("PLAYPAL", "COLORMAP", "GENMIDI", "DMXGUS"):
     if n in index and n in ("PLAYPAL", "COLORMAP"):
@@ -273,6 +277,22 @@ for s in SOUNDS:
     else:
         print("no sound DS" + s)
 
+
+def dmx(path):
+    """A sound for the engine from an 8-bit mono WAV, without the silence at its end."""
+    with wave.open(str(path)) as w:
+        assert (w.getnchannels(), w.getsampwidth()) == (1, 1), f"{path}: not 8-bit mono"
+        rate, pcm = w.getframerate(), w.readframes(w.getnframes())
+    end = len(pcm)
+    while end > 100 and abs(pcm[end - 1] - 128) < 3:
+        end -= 1
+    pcm = pcm[:end]
+    return struct.pack("<HHI", 3, rate, len(pcm) + 32) + pcm[:1] * 16 + pcm + pcm[-1:] * 16
+
+
+for f in sorted((root / "art").glob("*/sounds/*.wav")):
+    out.append(("DS" + f.stem, dmx(f)))
+
 # User interface graphics: small font, status bar, menu bits the engine loads at start.
 for name, body in lumps:
     if re.match(r"(STCFN\d+|STT|STY|STG|STKEYS|STARMS|STBAR|STDISK|STCDROM|STF|STPB|M_PAUSE|M_SKULL|AMMNUM)", name) and body:
@@ -282,7 +302,7 @@ out.append(("TITLEPIC", get("INTERPIC")))
 
 
 def png(path):
-    """Rows of palette numbers from an indexed PNG (made by tools/spacekit/render.py)."""
+    """Rows of palette numbers from an indexed PNG (made by tools/spacekit or tools/spriteset)."""
     d, at, body = path.read_bytes(), 8, b""
     while at < len(d):
         n, kind = struct.unpack(">I4s", d[at: at + 8])
@@ -325,10 +345,10 @@ def patch(rows, left, top):
     return struct.pack("<hhhh", w, h, left, top) + struct.pack(f"<{w}i", *offs) + body
 
 
-# Our own sprites (art/spacekit): NAMEFR_left_top.png, R the rotation. Views 2 to
+# Our own sprites (art/SET/): NAMEFR_left_top.png, R the rotation. Views 2 to
 # 4 serve the other side too, mirrored by the engine.
 own_sprites = []
-for f in sorted((root / "art" / "spacekit").glob("*.png")):
+for f in sorted((root / "art").glob("*/*.png")):
     name, left, top = f.stem.split("_")
     if name[5] in "234":
         name += name[4] + str(10 - int(name[5]))

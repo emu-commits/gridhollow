@@ -177,11 +177,24 @@ int GH_FilterKey(int pressed, int *keyp)
     if (act == ACT_WEAPON)
     {
         // Pick the weapon here: a key for one you don't own costs no turn.
-        // Key 1 swaps between fists and the grinder.
-        static const int slot[] = { wp_fist, wp_pistol, wp_shotgun, wp_chaingun, wp_missile, wp_plasma, wp_bfg };
-        int wp = slot[key - '1'];
-        if (wp == wp_fist && Player()->weaponowned[wp_chainsaw] && Player()->readyweapon != wp_chainsaw)
-            wp = wp_chainsaw;
+        // A key with more than one weapon goes round those you own, best first.
+        static const int slot[7][3] = {
+            { wp_chainsaw, wp_staff, wp_fist }, { wp_wand, wp_pistol, -1 }, { wp_shotgun, wp_crossbow, -1 },
+            { wp_chaingun, -1, -1 }, { wp_missile, -1, -1 }, { wp_plasma, wp_scepter, -1 }, { wp_bfg, -1, -1 } };
+        const int *s = slot[key - '1'];
+        int i, now = -1, wp = s[0];
+        for (i = 0; i < 3; i++)
+            if (s[i] == (int)Player()->readyweapon)
+                now = i;
+        for (i = 1; i <= 3; i++)
+        {
+            int k = (now + i) % 3;
+            if (s[k] >= 0 && Player()->weaponowned[s[k]])
+            {
+                wp = s[k];
+                break;
+            }
+        }
         if (pressed)
             GH_SelectWeapon(wp);
         return 1;
@@ -588,7 +601,7 @@ static int Cosmetics(void)
         if (((mo->flags & MF_CORPSE) && mo->type != MT_BARREL)
          || mo->type == MT_PUFF || mo->type == MT_BLOOD || mo->type == MT_TFOG
          || (!(mo->flags & MF_MISSILE) && (mo->type == MT_ROCKET || mo->type == MT_PLASMA
-              || mo->type == MT_TROOPSHOT || mo->type == MT_HEADSHOT || mo->type == MT_BRUISERSHOT)))
+              || (mo->type >= MT_WBOLT && mo->type <= MT_BSKUL) || mo->type == MT_TROOPSHOT || mo->type == MT_HEADSHOT || mo->type == MT_BRUISERSHOT)))
         {
             P_MobjThinker(mo);
             busy = 1;
@@ -881,6 +894,7 @@ int GH_DebugState(int what)
                         ? Player()->pendingweapon : Player()->readyweapon;
         case 11: case 12: case 13: case 14: return Player()->ammo[what - 11];
         case 15: return Player()->health;
+        case 17: case 18: return Player()->ammo[what - 17 + am_bolt];
         case 40: return GH_UiScreen();
         case 41: return GH_UiSelection();
         case 42: return GH_UiRows();

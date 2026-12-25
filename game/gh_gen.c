@@ -127,6 +127,16 @@ static void PutCell(int x, int y, char ch, const zone_t *z, const gh_theme_t *t)
         case 'h': thing = 2008; break;
         case 'A': thing = 2018; break;
         case 'W': thing = 2001; break;
+        case '1': thing = GH_STAFF; break;
+        case '2': thing = GH_WAND; break;
+        case '3': thing = GH_BOW; break;
+        case '4': thing = GH_SCEPTER; break;
+        case '5': thing = GH_BOLTS; break;
+        case '6': thing = GH_CRYSTAL; break;
+        case 'i': thing = GH_IMP; break;
+        case 'n': thing = GH_SERPENT; break;
+        case 'f': thing = GH_FIEND; break;
+        case 'd': thing = GH_DEMON; break;
         case 'M': case '?': case '!': case 'K': break; // filled in by the generator
         default: I_Error("PutCell: unknown tile '%c'", ch);
     }
@@ -143,21 +153,21 @@ static const char *const s_gatehouse[] = {
     "############################",
     "#########wwwwwwwww##T...T###",
     "#########w.......w##.....###",
-    "#########w.o.I.o.w##..E..###",
-    "#########wD..*...w##.....###",
-    "#########w..*W*...B...D..###",
-    "#########w...*...w##.....###",
-    "#########w.oh..o.w##G.m..###",
+    "#########w.o.I.o4w##..E..###",
+    "#########wf..*...w##.....###",
+    "#########w..*W*...B...p..###",
+    "#########w6..*...w##.....###",
+    "#########w.oh..o.w##d.m..###",
     "#########www...www##T.p.T###",
     "#############.##############",
     "#############+##############",
-    "##########T......T#..L..^^##",
+    "##########T....6.T#..L..^^##",
     "##\"q\"\"\"\"\"#...**...#..L..k^##",
-    "##\"\"\"\"\"\"\"#..o..o..#..L...I##",
-    "##\"\"\"\"\"\"\"#........+...*...##",
-    "##\"\"\"\"\"\"\"+...Z....#..L....##",
-    "##\"\"S\"\"\"\"#..o..oZ.#..L..Z.##",
-    "##\"\"\"\"\"\"\"#...**.s.#.aL..s.##",
+    "##\"\"\"\"\"\"\"#..o..o..#..L...n##",
+    "##\"\"\"\"\"1\"#........+...*...##",
+    "##\"\"\"\"\"\"\"+...Z....#..L5...##",
+    "##\"\"S\"\"\"\"#..o..oi.#..L..Z.##",
+    "##\"\"\"\"\"2\"#...**.s.#.aL3.s.##",
     "##\"\"\"\"\"q\"#T......T#.c....c##",
     "############################",
 };
@@ -530,14 +540,14 @@ static int Weighted(const short *t)
 }
 
 // Who lives how deep: editor number and weight.
-static const short s_who[GH_LAST_FLOOR + 1][20] = {
+static const short s_who[GH_LAST_FLOOR + 1][28] = {
     { 0 },
-    { 3004, 60, 3001, 25, 3002, 15, 0 },
-    { 3004, 35, 9, 25, 3001, 30, 3002, 25, 3006, 10, 0 },
-    { 3004, 15, 9, 30, 3001, 35, 3002, 30, 3006, 15, 58, 10, 0 },
-    { 9, 30, 3001, 35, 3002, 30, 58, 20, 3006, 15, 3005, 12, 0 },
-    { 9, 25, 3001, 35, 3002, 25, 58, 25, 3005, 20, 3003, 12, 0 },
-    { 9, 20, 3001, 30, 3002, 25, 58, 25, 3005, 25, 3003, 12, 0 },
+    { 3004, 55, 3001, 20, 3002, 12, GH_IMP, 18, 0 },
+    { 3004, 30, 9, 20, 3001, 22, 3002, 18, 3006, 6, GH_IMP, 20, GH_SERPENT, 18, 0 },
+    { 3004, 12, 9, 25, 3001, 22, 3002, 20, 3006, 8, 58, 8, GH_IMP, 18, GH_SERPENT, 18, GH_FIEND, 6, 0 },
+    { 9, 25, 3001, 20, 3002, 18, 58, 14, 3006, 8, 3005, 10, GH_IMP, 12, GH_SERPENT, 25, GH_FIEND, 20, GH_DEMON, 10, 0 },
+    { 9, 20, 3001, 20, 3002, 14, 58, 16, 3005, 14, 3003, 8, GH_SERPENT, 25, GH_FIEND, 22, GH_DEMON, 16, 0 },
+    { 9, 15, 3001, 18, 3002, 14, 58, 16, 3005, 18, 3003, 8, GH_SERPENT, 22, GH_FIEND, 22, GH_DEMON, 20, 0 },
 };
 
 // Bag items: stimpack, medkit, rage, blur, ward, suit, sight, map, fire, frost, blink
@@ -545,7 +555,8 @@ static const short s_bagitems[] = {
     2011, 20, 2012, 10, 2023, 9, 2024, 9, 2022, 6, 2025, 5, 2045, 8, 2026, 8, 38, 8, 40, 9, 39, 9, 0
 };
 static const short s_treasure[] = {
-    2012, 14, 2022, 12, 38, 12, 40, 10, 39, 8, 2019, 12, 2013, 9, 2005, 7, 2002, 9, 2001, 8, 2023, 8, 0
+    2012, 14, 2022, 12, 38, 12, 40, 10, 39, 8, 2019, 12, 2013, 9, 2005, 7, 2002, 9, 2001, 8, 2023, 8,
+    GH_STAFF, 6, GH_WAND, 7, GH_BOW, 8, GH_SCEPTER, 8, 0
 };
 
 static void Fill(int depth)
@@ -582,10 +593,12 @@ static void Fill(int depth)
 
     // Supplies. The same amounts every time, in different places.
     {
-        static const short weapon[GH_LAST_FLOOR + 1][2] = {
-            { 0, 0 }, { 2001, 0 }, { 0, 2005 }, { 2002, 0 }, { 2003, 2001 }, { 2004, 2002 }, { 0, 2004 }
+        // The first two are always there, the last half the time.
+        static const short weapon[GH_LAST_FLOOR + 1][3] = {
+            { 0 }, { 2001, GH_STAFF, 0 }, { GH_WAND, 0, 2005 }, { 2002, GH_BOW, 0 }, { 2003, GH_SCEPTER, 2001 },
+            { 2004, 0, 2002 }, { 0, 0, 2004 }
         };
-        short list[48];
+        short list[56];
         int k = 0;
         for (i = 0; i < 4 + depth / 2; i++) list[k++] = 2007;           // clip
         if (depth >= 3) list[k++] = 2048;                               // box of bullets
@@ -598,8 +611,10 @@ static void Fill(int depth)
         if (depth & 1) list[k++] = 2012;
         if (depth == 1 || depth == 3 || depth == 5) list[k++] = depth == 5 ? 2019 : 2018;
         for (i = 0; i < 2; i++) list[k++] = Weighted(s_bagitems);
-        for (i = 0; i < 2; i++)
-            if (weapon[depth][i] && (i == 0 || GRnd(2)))
+        for (i = 0; i < (depth >= 3 ? 3 : depth); i++) list[k++] = GH_CRYSTAL;
+        for (i = 0; i < (depth >= 3 ? 2 : 0); i++) list[k++] = GH_BOLTS;
+        for (i = 0; i < 3; i++)
+            if (weapon[depth][i] && (i < 2 || GRnd(2)))
                 list[k++] = weapon[depth][i];
         if (depth == 2 && GRnd(2)) list[k++] = 8;                       // backpack
         for (i = 0; i < k; i++)
@@ -778,7 +793,7 @@ int GH_GenTries;    // for tests
 
 int GH_GenPickup(int t)
 {
-    return t == 5 || t == 13 || t == 6 || t == 8 || t == 17 || t == 38 || t == 39 || t == 40
+    return (t >= GH_STAFF && t <= GH_CRYSTAL) || t == 5 || t == 13 || t == 6 || t == 8 || t == 17 || t == 38 || t == 39 || t == 40
         || (t >= 2001 && t <= 2049 && t != 2028 && t != 2035);
 }
 

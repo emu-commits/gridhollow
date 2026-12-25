@@ -38,7 +38,7 @@ typedef struct
     int maxhp;
     int bag[NUM_IT];
     int fx[NUM_FX];
-    int mod[9];              // weapon quality, by weapontype_t
+    int mod[13];             // weapon quality, by weapontype_t (9 before save version 2)
     int kills, turns, potions;
     int over;                // 0 playing, 1 died, 2 won
     int hp_at_floor;         // set when a floor starts, for the first tic

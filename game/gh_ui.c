@@ -218,10 +218,10 @@ static void DrawHud(void)
     Text(130, y + 2, buf, C_WHITE, 1);
 
     if (ammo == am_noammo)
-        snprintf(buf, sizeof(buf), "%s", p->readyweapon == wp_chainsaw ? "GRINDER" : "FISTS");
+        snprintf(buf, sizeof(buf), "%s", p->readyweapon == wp_chainsaw ? "GRINDER" : p->readyweapon == wp_staff ? "STAFF" : "FISTS");
     else
     {
-        static const char *const names[] = { "BUL", "SHL", "CEL", "MIS" };
+        static const char *const names[] = { "BUL", "SHL", "CEL", "MIS", "BLT", "CRY" };
         snprintf(buf, sizeof(buf), "%s %d", names[ammo], p->ammo[ammo]);
     }
     Text(190, y + 2, buf, ammo != am_noammo && p->ammo[ammo] < 5 ? C_RED : C_GOLD, 1);
@@ -444,7 +444,7 @@ static void DrawTitle(void)
     DrawRows(70, 180, y + 56, GH_ScreenRows() - 26);
     if (s_nrows && s_rows[s_sel].note[0])
         Centre(GH_ScreenRows() - 22, s_rows[s_sel].note, C_WHITE, 1);
-    Centre(GH_ScreenRows() - 10, "Built on the Doom engine, art by Freedoom", C_DARK, 1);
+    Centre(GH_ScreenRows() - 10, "Doom engine. Art by Freedoom and Blasphemer", C_DARK, 1);
 }
 
 static void DrawHelp(void)

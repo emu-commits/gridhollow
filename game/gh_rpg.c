@@ -129,6 +129,12 @@ static const gh_monster_t s_monsters[] = {
     { MT_CYBORG,    "assault tripod", 190, 4, 4,   2, 8,  2, 7,  MT_ROCKET,      8, 400,  10, 0, 16 },
     // Our own (gh_things.def).
     { MT_GKWK,      "walker",          40, 3, 2,   1, 8,  2, 5,  -1,             8,  35,  40, 0, 9130 },
+    // Blasphemer's. The imp flits and stings, the serpent throws embers in pairs,
+    // the fiend only has fists but is on you at once, the demon is slow and hard.
+    { MT_GIMP,      "imp",             16, 4, 1,   1, 6,  1, 7,  MT_SPARK,      10,  20, 100, 0, 9140 },
+    { MT_SNKE,      "serpent",         30, 3, 2,   1, 6,  1, 5,  MT_EMBER,       8,  35, 100, 1, 9141 },
+    { MT_CLNK,      "fiend",           44, 3, 3,   2, 6,  0, 0,  -1,            11,  55,  90, 1, 9142 },
+    { MT_KNIG,      "horned demon",    68, 4, 3,   2, 8,  3, 5,  MT_BSKUL,       8,  90,  30, 1, 9143 },
 };
 #define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))
 
@@ -164,7 +170,7 @@ typedef struct
 } gh_weapon_t;
 
 // By weapontype_t.
-static const gh_weapon_t s_weapons[9] = {
+static const gh_weapon_t s_weapons[NUMWEAPONS] = {
     { "fists",            1, 4, 10, 0, 1 },
     { "pistol",           2, 4, 5, 2, 0 },
     { "shotgun",          3, 6, 10, 6, 0 },
@@ -174,9 +180,13 @@ static const gh_weapon_t s_weapons[9] = {
     { "SKAG 1337",        8, 8, 20, 0, 0 },
     { "angle grinder",    2, 6, 5, 0, 1 },
     { "double shotgun",   5, 6, 10, 8, 0 },
+    { "bladed staff",     3, 5, 10, 0, 1 },   // sweeps: everything in front, two cells deep
+    { "fire wand",        3, 4, 10, 1, 0 },   // and sets it alight
+    { "crossbow",         6, 6, 10, 0, 0 },   // the heavy bolt; two light ones do half
+    { "crystal scepter",  4, 6, 5, 1, 0 },    // and its splinters, see A_GhShatter
 };
 
-const char *GH_WeaponName(int wp) { return wp >= 0 && wp < 9 ? s_weapons[wp].name : "weapon"; }
+const char *GH_WeaponName(int wp) { return wp >= 0 && wp < NUMWEAPONS ? s_weapons[wp].name : "weapon"; }
 
 static const struct { const char *name, *help; } s_items[NUM_IT] = {
     { "stimpack",      "Heals 15 to 25 health." },
@@ -271,6 +281,8 @@ static void SayHit(mobj_t *t, int dmg, int crit)
 // At full speed nobody reads who hit whom for how much.
 #define SAY(...) do { if (!GH_Live()) GH_Log(__VA_ARGS__); } while (0)
 
+#define BURN_TURNS 4     // how long the wand's fire keeps burning
+
 static int s_raw; // damage already final: hazard floors
 
 int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
@@ -300,7 +312,10 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         // of scales can save it.
         int crit;
         int wp = inflictor->type == MT_ROCKET ? wp_missile
-               : inflictor->type == MT_PLASMA ? wp_plasma : wp_bfg;
+               : inflictor->type == MT_PLASMA ? wp_plasma
+               : inflictor->type == MT_WBOLT ? wp_wand
+               : inflictor->type == MT_BOLT || inflictor->type == MT_BOLTS ? wp_crossbow
+               : inflictor->type == MT_SHARD ? wp_scepter : wp_bfg;
         if (t->type != MT_BARREL && !GH_Live() && GH_Rnd(100) >= GH_HitChance(t) + 15)
         {
             GH_Log("Your shot glances off the %s.", GH_NameOf(t));
@@ -309,6 +324,10 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         damage = PlayerDamage(wp, &crit);
         if (GH_Live())
             damage = damage * 3 / 2;
+        if (inflictor->type == MT_BOLTS)
+            damage = (damage + 1) / 2;
+        if (inflictor->type == MT_WBOLT && t->type != MT_BARREL)
+            t->gh.burn = BURN_TURNS;
         SayHit(t, damage, crit);
     }
     else if (missile && src)
@@ -439,8 +458,8 @@ void GH_OnKill(mobj_t *source, mobj_t *target)
     // Now and then a monster was carrying something.
     if (GH_MODE() == MODE_DESCENT && GH_Rnd(100) < 12)
     {
-        static const mobjtype_t drops[] = { MT_CLIP, MT_MISC2, MT_MISC10, MT_MISC22 };
-        mobj_t *mo = P_SpawnMobj(target->x, target->y, ONFLOORZ, drops[GH_Rnd(4)]);
+        static const mobjtype_t drops[] = { MT_CLIP, MT_MISC2, MT_MISC10, MT_MISC22, MT_AMC1, MT_AMB1 };
+        mobj_t *mo = P_SpawnMobj(target->x, target->y, ONFLOORZ, drops[GH_Rnd(6)]);
         mo->flags |= MF_DROPPED;
     }
 }
@@ -451,6 +470,9 @@ void GH_OnKill(mobj_t *source, mobj_t *target)
 extern fixed_t bulletslope;
 void P_BulletSlope(mobj_t *mo);
 void P_SetPsprite(player_t *player, int position, statenum_t stnum);
+void P_CheckMissileSpawn(mobj_t *th);
+boolean P_GiveAmmo(player_t *player, ammotype_t ammo, int num);
+boolean P_GiveWeapon(player_t *player, weapontype_t weapon, boolean dropped);
 
 static void LiveStrike(player_t *p, int wp, fixed_t range);
 
@@ -618,6 +640,145 @@ static void GHA_FirePlasma(player_t *p, pspdef_t *psp)
     Launch(p->mo, MT_PLASMA);
     GH_Noise(12);
     gh_shot_done = 1;
+}
+
+// Blasphemer's four.
+
+#define STAFF_REACH 120         // in turns this is two cells
+
+// Can the staff's sweep touch it?
+static int Swept(mobj_t *mo, mobj_t *t)
+{
+    fixed_t d = P_AproxDistance(t->x - mo->x, t->y - mo->y) - t->radius;
+    angle_t an = R_PointToAngle2(mo->x, mo->y, t->x, t->y) - mo->angle, wide = GH_Live() ? ANG45 : ANG45 / 4;
+    return d <= STAFF_REACH * FRACUNIT && (an <= wide || an >= -wide)
+        && t->z <= mo->z + mo->height + 32 * FRACUNIT && t->z + t->height >= mo->z - 24 * FRACUNIT
+        && P_CheckSight(mo, t);
+}
+
+void A_GhStaff(player_t *p, pspdef_t *psp)
+{
+    mobj_t *mo = p->mo;
+    thinker_t *th;
+    int hits = 0;
+
+    (void)psp;
+    gh_shot_done = 1;
+    GH_Noise(5);
+    P_SetMobjState(mo, S_PLAY_ATK2);
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        mobj_t *t = (mobj_t *)th;
+        int dmg, crit;
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || t == mo || !(t->flags & MF_SHOOTABLE)
+         || t->health <= 0 || !Swept(mo, t))
+            continue;
+        if (!GH_Live() && t->type != MT_BARREL && GH_Rnd(100) >= GH_HitChance(t))
+        {
+            GH_Log("You miss the %s.", GH_NameOf(t));
+            continue;
+        }
+        dmg = PlayerDamage(wp_staff, &crit);
+        if (GH_Live())
+            dmg = dmg * 3 / 2;
+        if (t->type != MT_BARREL)
+            SayHit(t, dmg, crit);
+        if (t->flags & MF_NOBLOOD)
+            P_SpawnPuff(t->x, t->y, t->z + t->height / 2);
+        else
+            P_SpawnBlood(t->x, t->y, t->z + t->height / 2, dmg);
+        P_DamageMobj(t, mo, mo, dmg);
+        hits++;
+    }
+    if (hits)
+        S_StartSound(mo, sfx_stfhit);
+}
+
+// Send a shot off at an angle; where something stands in line, up or down to it.
+static void Loose(mobj_t *mo, mobjtype_t type, angle_t an)
+{
+    fixed_t slope = P_AimLineAttack(mo, an, 16 * 64 * FRACUNIT);
+    mobj_t *th = P_SpawnMobj(mo->x, mo->y, mo->z + 32 * FRACUNIT, type);
+    if (th->info->seesound)
+        S_StartSound(th, th->info->seesound);
+    th->target = mo;
+    th->angle = an;
+    th->momx = FixedMul(th->info->speed, finecosine[an >> ANGLETOFINESHIFT]);
+    th->momy = FixedMul(th->info->speed, finesine[an >> ANGLETOFINESHIFT]);
+    th->momz = linetarget ? FixedMul(th->info->speed, slope) : 0;
+    P_CheckMissileSpawn(th);
+}
+
+static void Shoot(player_t *p, int ammo, int noise)
+{
+    UseAmmo(p, ammo);
+    P_SetMobjState(p->mo, S_PLAY_ATK2);
+    GH_Noise(noise);
+    gh_shot_done = 1;
+}
+
+void A_GhWand(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    Shoot(p, 1, 10);
+    Launch(p->mo, MT_WBOLT);
+}
+
+void A_GhBow(player_t *p, pspdef_t *psp)
+{
+    mobj_t *mo = p->mo;
+    angle_t an = GH_Live() ? GH_LiveAim(mo, 16 * 64 * FRACUNIT) : mo->angle;
+    (void)psp;
+    Shoot(p, 1, 6);             // quiet
+    Loose(mo, MT_BOLT, an);
+    Loose(mo, MT_BOLTS, an + ANG45 / 9);
+    Loose(mo, MT_BOLTS, an - ANG45 / 9);
+}
+
+void A_GhScepter(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    Shoot(p, 2, 12);
+    Launch(p->mo, MT_SHARD);
+}
+
+// The crystal breaks: splinters for every creature near it, never for the player.
+void A_GhShatter(mobj_t *shard)
+{
+    thinker_t *th;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        mobj_t *t = (mobj_t *)th;
+        int dmg;
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || t->player || !(t->flags & MF_SHOOTABLE) || t->health <= 0
+         || P_AproxDistance(t->x - shard->x, t->y - shard->y) - t->radius > 96 * FRACUNIT || !P_CheckSight(shard, t))
+            continue;
+        dmg = GH_Dice(2, 5) + gh_run.mod[wp_scepter];
+        SAY("Splinters hit the %s for %d.", GH_NameOf(t), dmg);
+        P_DamageMobj(t, shard->target, shard->target, dmg);
+    }
+}
+
+// Once a turn: what the wand set alight burns on.
+static void Burn(void)
+{
+    thinker_t *th;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        mobj_t *t = (mobj_t *)th, *fire;
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || t->gh.burn <= 0)
+            continue;
+        if (t->health <= 0)
+        {
+            t->gh.burn = 0;
+            continue;
+        }
+        t->gh.burn--;
+        fire = P_SpawnMobj(t->x, t->y, t->z + t->height * 2 / 3, MT_WBOLT);
+        fire->flags &= ~MF_MISSILE;
+        P_SetMobjState(fire, S_WBOLT_DIE2);
+        P_DamageMobj(t, Pl()->mo, Pl()->mo, GH_Dice(1, 4) + gh_run.aim / 3);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -823,6 +984,20 @@ int GH_TouchItem(mobj_t *special, player_t *p)
         case SPR_LAUN: wp = wp_missile; break;
         case SPR_PLAS: wp = wp_plasma; break;
         case SPR_CSAW: wp = wp_chainsaw; break;
+        case SPR_WSTF: wp = wp_staff; break;
+        case SPR_WGWN: wp = wp_wand; break;
+        case SPR_WBOW: wp = wp_crossbow; break;
+        case SPR_WBLS: wp = wp_scepter; break;
+        case SPR_AMC1:
+            if (!P_GiveAmmo(p, am_bolt, 1))
+                return -1;
+            GH_Log("You pick up a bundle of bolts.");
+            return 1;
+        case SPR_AMB1:
+            if (!P_GiveAmmo(p, am_crystal, 1))
+                return -1;
+            GH_Log("You pick up a crystal.");
+            return 1;
         default: return 0;
     }
     if (it >= 0)
@@ -837,6 +1012,14 @@ int GH_TouchItem(mobj_t *special, player_t *p)
         gh_run.mod[wp]++;
         P_GiveAmmo(p, weaponinfo[wp].ammo, 2);
         GH_Log("You upgrade your %s to +%d.", s_weapons[wp].name, gh_run.mod[wp]);
+        return 1;
+    }
+    if (wp >= wp_staff)
+    {
+        if (!P_GiveWeapon(p, wp, (special->flags & MF_DROPPED) != 0))
+            return -1;
+        GH_Log("You take the %s.", s_weapons[wp].name);
+        S_StartSound(NULL, sfx_wpnup);
         return 1;
     }
     return 0; // Doom's own weapon pickup
@@ -1031,6 +1214,8 @@ void GH_EndTurn(void)
             };
             GH_Log("%s", over[i]);
         }
+    if (p->health > 0)
+        Burn();
     // Doom's own power timers only drive how things look.
     p->powers[pw_infrared] = gh_run.fx[FX_SIGHT] > 0 ? 100000 : 0;
     p->powers[pw_invisibility] = gh_run.fx[FX_BLUR] > 0 ? 100000 : 0;

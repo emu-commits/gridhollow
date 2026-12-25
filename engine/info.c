@@ -129,6 +129,11 @@ void A_BrainSpit();
 void A_SpawnSound();
 void A_SpawnFly();
 void A_BrainExplode();
+void A_GhStaff();	// Gridhollow: game/gh_rpg.c
+void A_GhWand();
+void A_GhBow();
+void A_GhScepter();
+void A_GhShatter();
 
 
 state_t	states[NUMSTATES] = {
@@ -4674,12 +4679,9 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
     // Gridhollow: our own
 #define GH_PROP(n, ed, r, h, f) { ed, S_##n, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, \
 	S_NULL, S_NULL, sfx_None, 0, (r)*FRACUNIT, (h)*FRACUNIT, 100, 0, sfx_None, f, S_NULL },
+#define GH_MOBJ(n, ...) { __VA_ARGS__ },
 #include "gh_things.def"
 #undef GH_PROP
-    {		// MT_GKWK
-	9130, S_GKWK_STND, 48, S_GKWK_RUN1, sfx_metal, 8, sfx_pistol, S_GKWK_PAIN, 40, sfx_tink, S_NULL, S_GKWK_ATK1,
-	S_GKWK_DIE1, S_NULL, sfx_barexp, 8, 28*FRACUNIT, 64*FRACUNIT, 400, 0, sfx_hoof,
-	MF_SOLID|MF_SHOOTABLE|MF_COUNTKILL|MF_NOBLOOD, S_NULL
-    }
+#undef GH_MOBJ
 };
 

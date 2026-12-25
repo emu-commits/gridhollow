@@ -4,6 +4,7 @@
 //   drive gridhollow.wad [small] [seed=N] [save=DIR] command...
 //     save=DIR   keep the saved run there, to open it with another build
 //     w a s d q e f z i ... enter esc up down   press a key and let the turn finish
+//     hold=K,N   hold key K down for N tics (see something halfway); N 0 lets go
 //     +N         run N tics            tap=X,Y      tap a screen row
 //     look=YAW,ROWS  drag the picture (65536 to a circle, left is +; rows, up is +)
 //     shot=FILE  write the frame as PPM            op=N,ARG / st=N   test hooks
@@ -54,6 +55,12 @@ int main(int argc, char **argv)
         else if (sscanf(c, "look=%d,%d", &a, &b) == 2) { GH_Look(a, b); D_Display(); }
         else if (sscanf(c, "st=%d", &a) == 1) printf("st %d = %d\n", a, GH_DebugState(a));
         else if (sscanf(c, "tap=%d,%d", &a, &b) == 2) { GH_UiTap(a, b); ghn_settle(300); }
+        else if (!strncmp(c, "hold=", 5) && c[6] == ',')
+        {
+            a = atoi(c + 7);
+            ghn_key(a > 0, c[5]);
+            while (a-- > 0) ghn_tic();
+        }
         else if (c[0] == '+') { for (a = atoi(c + 1); a > 0; a--) ghn_tic(); }
         else if (!strcmp(c, "log")) { for (a = 11; a >= 0; a--) if (GH_LogLine(a, &b)) printf("%4d %s\n", b, GH_LogLine(a, NULL)); }
         else

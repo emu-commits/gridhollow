@@ -221,6 +221,23 @@ typedef enum
     sfx_skesit,
     sfx_skeatk,
     sfx_radio,
+    // Gridhollow: from art/*/sounds
+    sfx_bowsht,
+    sfx_blssht,
+    sfx_blshit,
+    sfx_stfhit,
+    sfx_clksit,
+    sfx_clkatk,
+    sfx_clkpai,
+    sfx_clkdth,
+    sfx_impsit,
+    sfx_impat1,
+    sfx_impdth,
+    sfx_bstsit,
+    sfx_bstdth,
+    sfx_snkatk,
+    sfx_mumdth,
+    sfx_wizsit,
     NUMSFX
 } sfxenum_t;
 

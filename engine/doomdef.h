@@ -114,6 +114,11 @@ typedef enum
     wp_bfg,
     wp_chainsaw,
     wp_supershotgun,
+    // Gridhollow: Blasphemer's
+    wp_staff,
+    wp_wand,
+    wp_crossbow,
+    wp_scepter,
 
     NUMWEAPONS,
     
@@ -130,6 +135,8 @@ typedef enum
     am_shell,	// Shotgun / double barreled shotgun.
     am_cell,	// Plasma rifle, BFG.
     am_misl,	// Missile launcher.
+    am_bolt,	// Gridhollow: crossbow
+    am_crystal,	// Gridhollow: fire wand, crystal scepter
     NUMAMMO,
     am_noammo	// Unlimited for chainsaw / fist.	
 

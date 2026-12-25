@@ -10,6 +10,8 @@ level can also be played in turns, one grid step at a time.
 
 ![The gatehouse](docs/screenshots/gatehouse.png)
 
+![Four fights in the gatehouse yard: crossbow, crystal scepter, fire wand and bladed staff against an imp, a horned demon, a fiend and a serpent](docs/screenshots/blasphemer.png)
+
 ![Six floors of the Descent](docs/screenshots/descent.png)
 
 ![Ochre Reach: the open ground, the outpost with its hauler and dish, the crater, a rover and a walking machine, the round hab and the pond](docs/screenshots/ochre-reach.png)
@@ -38,8 +40,16 @@ level can also be played in turns, one grid step at a time.
   attacks roll to hit and roll damage dice; kills give XP and every level raises
   one trait by itself, in turn: aim, toughness, might. Healing, spheres and skulls go in a bag and take a turn to use. A
   second copy of a weapon upgrades the first.
+- **Blades and wands beside the guns.** The bladed staff needs no ammo, reaches twice as far
+  as a fist and hits everything in front of you. The fire wand sets what it hits alight.
+  The crossbow looses a heavy bolt and two light ones, quietly. The crystal scepter's shot
+  breaks into splinters that hurt every monster near it and never you. Wand and scepter
+  share crystals; the crossbow takes bolts.
+- **New creatures**: a winged imp that flits and stings, a serpent that throws embers in
+  pairs, an antlered fiend that has to reach you but is quick about it, and a slow, tough
+  horned demon that throws burning skulls.
 - **The Gatehouse**, a hand-made level of five rooms with a key, a locked door and
-  the way down. Win and death screens end the run.
+  the way down. All four new weapons and all four new creatures are in it. Win and death screens end the run.
 - **The Descent** ([game/gh_gen.c](game/gh_gen.c)): six floors, new every run.
   Hand-made room pieces are turned, mirrored and joined at random, with loops, a
   locked way down, treasure rooms behind a second key, and a boss on the last
@@ -55,7 +65,7 @@ level can also be played in turns, one grid step at a time.
   or at full speed whenever you lift your thumbs,
   in the browser, so closing the page loses nothing. Death deletes it.
 - **Installable and offline**: add the page to the home screen and it runs with no
-  connection. The whole download is about 4 MB.
+  connection. The whole download is about 3 MB (5.4 MB unpacked).
 
 ## How levels work
 Levels are grids of cells, not WAD maps ([game/gh_gen.c](game/gh_gen.c)). At load
@@ -105,7 +115,7 @@ Each tap is one action; hold a button or key to repeat it.
   Menus use the sticks, as above.
   In landscape the pads sit beside the view, never over it.
 - Keyboard: W/S or ↑/↓ step, A/D strafe, Q/E or ←/→ turn, F or Ctrl fire, Space
-  use, Z or X wait, I or B bag, 1-7 or R (picker) weapons, M or Tab map, L
+  use, Z or X wait, I or B bag, 1-7 (again for the next one on that key) or R (picker) weapons, M or Tab map, L
   messages, Esc or ` menu.
 - Switching weapons takes one turn (the old weapon lowers, the new one rises).
 
@@ -115,7 +125,8 @@ Each tap is one action; hold a button or key to repeat it.
 - `platform/web/` browser platform layer (canvas, keys, loop, sound, saves)
 - `platform/native/` Linux framebuffer layer, also used by the native tests
 - `web/` page shell, manifest, service worker
-- `art/` sprites of our own, made from 3D models by `tools/spacekit/`
+- `art/` sprites and sounds that aren't Freedoom's: made from 3D models by `tools/spacekit/`,
+  or taken from another free set by `tools/spriteset/`
 - `tools/` asset and web build scripts
 - `tests/` native checks, a test player, and the headless smoke test
 
@@ -123,5 +134,6 @@ Each tap is one action; hold a button or key to repeat it.
 GPL-2.0, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Game data is
 [Freedoom](https://freedoom.github.io/) (BSD-3-Clause), downloaded at build
 time, plus sprites made from the [Ultimate Space Kit](https://quaternius.com/packs/ultimatespacekit.html)
-by Quaternius (CC0). Gridhollow uses no id Software game data and is not affiliated with id
+by Quaternius (CC0) and weapons, creatures and sounds from
+[Blasphemer](https://github.com/Blasphemer/blasphemer) (BSD-3-Clause). Gridhollow uses no id Software game data and is not affiliated with id
 Software.

@@ -1308,9 +1308,10 @@ typedef enum {
     MT_MISC86,
     // Gridhollow: our own, after all of Doom's
 #define GH_PROP(n, ed, r, h, f) MT_##n,
+#define GH_MOBJ(n, ...) MT_##n,
 #include "gh_things.def"
 #undef GH_PROP
-    MT_GKWK,
+#undef GH_MOBJ
     NUMMOBJTYPES
 
 } mobjtype_t;

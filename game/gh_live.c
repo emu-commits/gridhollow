@@ -128,7 +128,8 @@ int GH_LiveKey(int pressed, int key)
 
 int GH_NextWeapon(void)
 {
-    static const int order[] = { wp_fist, wp_chainsaw, wp_pistol, wp_shotgun, wp_chaingun, wp_missile, wp_plasma, wp_bfg };
+    static const int order[] = { wp_fist, wp_chainsaw, wp_staff, wp_pistol, wp_wand, wp_shotgun, wp_crossbow,
+                                 wp_chaingun, wp_scepter, wp_missile, wp_plasma, wp_bfg };
     const int n = sizeof(order) / sizeof(order[0]);
     player_t *p = P();
     int now = p->pendingweapon != wp_nochange ? p->pendingweapon : p->readyweapon, i, k;
@@ -138,9 +139,9 @@ int GH_NextWeapon(void)
     {
         int wp = order[(i + k) % n];
         ammotype_t a = weaponinfo[wp].ammo;
-        if (!p->weaponowned[wp] || (a != am_noammo && p->ammo[a] <= 0))
+        if (!p->weaponowned[wp] || (a != am_noammo && p->ammo[a] < (wp == wp_scepter ? 2 : 1)))
             continue;
-        if (wp == wp_fist && p->weaponowned[wp_chainsaw])
+        if (wp == wp_fist && (p->weaponowned[wp_chainsaw] || p->weaponowned[wp_staff]))
             continue;
         if (wp == (int)p->readyweapon)
         {

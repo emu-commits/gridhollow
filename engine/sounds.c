@@ -225,5 +225,22 @@ sfxinfo_t S_sfx[] =
   SOUND("skesit", 70),
   SOUND("skeatk", 70),
   SOUND("radio",  60),
+  // Gridhollow: from art/*/sounds
+  SOUND("bowsht", 64),
+  SOUND("blssht", 64),
+  SOUND("blshit", 70),
+  SOUND("stfhit", 70),
+  SOUND("clksit", 70),
+  SOUND("clkatk", 70),
+  SOUND("clkpai", 70),
+  SOUND("clkdth", 70),
+  SOUND("impsit", 70),
+  SOUND("impat1", 70),
+  SOUND("impdth", 70),
+  SOUND("bstsit", 70),
+  SOUND("bstdth", 70),
+  SOUND("snkatk", 70),
+  SOUND("mumdth", 70),
+  SOUND("wizsit", 70),
 };
 

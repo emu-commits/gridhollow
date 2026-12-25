@@ -12,6 +12,7 @@
 // every thing. The level's geometry is not stored; it is rebuilt from the run's
 // seed and checked against a fingerprint. Doom's own savegame code isn't used.
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,7 +35,7 @@
 #include "s_sound.h"
 
 #define SAVE_MAGIC 0x31534847   // "GHS1"
-#define SAVE_VERSION 1
+#define SAVE_VERSION 2          // 2: four more weapons, two more kinds of ammo, burning
 #define MAX_SAVE (512 * 1024)
 
 extern int prndindex;
@@ -42,6 +43,7 @@ extern int sfxVolume, usegamma;
 
 static unsigned char *s_buf;
 static int s_len, s_pos, s_loading, s_bad;
+static int s_version = SAVE_VERSION;    // of the save being read
 static int s_pending;
 static char s_summary[48];
 static int s_exists = -1;       // -1 = not looked yet
@@ -76,6 +78,25 @@ static void IoInt(int *v) { Io(v, 4); }
 
 typedef struct { int magic, version, runsize; unsigned int hash; char summary[48]; } head_t;
 
+// Version 1 knew nine weapons, four kinds of ammo and nothing that burns.
+#define OLD_WEAPONS 9
+#define OLD_AMMO 4
+#define OLD_RUN_LESS ((int)sizeof(int) * (NUMWEAPONS - OLD_WEAPONS))
+static int Old(void) { return s_loading && s_version == 1; }
+
+static void IoRun(void)
+{
+    int upto = offsetof(gh_run_t, mod) + OLD_WEAPONS * sizeof(int), from = offsetof(gh_run_t, mod) + NUMWEAPONS * sizeof(int);
+    if (!Old())
+    {
+        Io(&gh_run, sizeof(gh_run));
+        return;
+    }
+    memset(&gh_run, 0, sizeof(gh_run));
+    Io(&gh_run, upto);
+    Io((char *)&gh_run + from, sizeof(gh_run) - from);
+}
+
 static int ReadHead(head_t *h)
 {
     if (s_buf == NULL)
@@ -87,8 +108,9 @@ static int ReadHead(head_t *h)
     if (s_len < (int)sizeof(*h))
         return 0;
     Io(h, sizeof(*h));
-    return !s_bad && h->magic == SAVE_MAGIC && h->version == SAVE_VERSION
-        && h->runsize == (int)sizeof(gh_run_t);
+    s_version = h->version;
+    return !s_bad && h->magic == SAVE_MAGIC && (h->version == 1 || h->version == SAVE_VERSION)
+        && h->runsize == (int)sizeof(gh_run_t) - (h->version == 1 ? OLD_RUN_LESS : 0);
 }
 
 int GH_SaveExists(void)
@@ -160,7 +182,9 @@ static void IoThing(mobj_t *mo, int *target, int *tracer)
     }
     IoInt(target);
     IoInt(tracer);
-    Io(&mo->gh, sizeof(mo->gh));
+    if (Old())
+        mo->gh.burn = 0;
+    Io(&mo->gh, Old() ? offsetof(gh_mobj_t, burn) : sizeof(mo->gh));
 }
 
 static void IoPlayer(player_t *p)
@@ -171,8 +195,12 @@ static void IoPlayer(player_t *p)
     for (i = 0; i < NUMCARDS; i++) IO(p->cards[i]);
     IO(p->backpack);
     IO(p->readyweapon); IO(p->pendingweapon);
-    for (i = 0; i < NUMWEAPONS; i++) IO(p->weaponowned[i]);
-    for (i = 0; i < NUMAMMO; i++) { IO(p->ammo[i]); IO(p->maxammo[i]); }
+    if (Old() && p->pendingweapon == OLD_WEAPONS + 1)
+        p->pendingweapon = wp_nochange;
+    for (i = 0; i < (Old() ? OLD_WEAPONS : NUMWEAPONS); i++) IO(p->weaponowned[i]);
+    for (i = 0; i < (Old() ? OLD_AMMO : NUMAMMO); i++) { IO(p->ammo[i]); IO(p->maxammo[i]); }
+    if (Old() && p->backpack)
+        for (i = OLD_AMMO; i < NUMAMMO; i++) p->maxammo[i] = maxammo[i] * 2;
     IO(p->killcount); IO(p->itemcount); IO(p->secretcount);
     IO(p->viewheight); IO(p->deltaviewheight); IO(p->viewz);
     IO(p->attackdown); IO(p->usedown); IO(p->refire);
@@ -233,7 +261,7 @@ static void WriteAll(void)
     s_bad = 0;
     s_pos = 0;
     Io(&h, sizeof(h));
-    Io(&gh_run, sizeof(gh_run));
+    IoRun();
     Io(&rng, 4);
     IoInt(&prndindex);
     IoInt(&leveltime);
@@ -315,7 +343,7 @@ int GH_SaveLoad(void)
         GH_SaveDelete();
         return 0;
     }
-    Io(&gh_run, sizeof(gh_run));
+    IoRun();
     if (s_bad || !gh_run.active)
     {
         GH_SaveDelete();
@@ -346,7 +374,7 @@ void GH_SaveApply(void)
         // the run (level, stats, bag) and start this floor over.
         if (s_len > (int)sizeof(h))
         {
-            Io(&gh_run, sizeof(gh_run));
+            IoRun();
             Io(&rng, 4);
             GH_SeedRand(rng);
             IoInt(&prnd); IoInt(&i); IoInt(&facing);
@@ -359,7 +387,7 @@ void GH_SaveApply(void)
         GH_Log("The game changed since you saved. This floor starts over.");
         return;
     }
-    Io(&gh_run, sizeof(gh_run));
+    IoRun();
     Io(&rng, 4);
     IoInt(&prnd);
     IoInt(&leveltime);

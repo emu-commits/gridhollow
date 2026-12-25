@@ -1,0 +1,45 @@
+# What Gridhollow takes from Blasphemer (https://github.com/Blasphemer/blasphemer),
+# for convert.py. Checked against its wadinfo.txt: every piece here has a named
+# author there, and none is marked PLACE HOLDER.
+# Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
+
+# What to take: our sprite name, their sprite name, their frames in our order
+# (Blasphemer's stand-in frames are passed over), and how to treat the colours:
+# (brightness, colourfulness).
+TAKE = [
+    # In the hand.
+    ("STFF", "STFF", "ABC", (1.0, 0.8)),
+    ("GWND", "GWND", "ABCD", (1.0, 0.6)),
+    ("CRBW", "CRBW", "ABCDEFGH", (1.0, 0.45)),
+    ("BLSR", "BLSR", "ABCD", (0.95, 0.75)),
+    # On the floor.
+    ("WBOW", "WBOW", "A", (1.0, 0.45)),
+    ("WBLS", "WBLS", "A", (1.0, 0.85)),
+    ("AMC1", "AMC1", "A", (1.0, 0.45)),
+    ("AMB1", "AMB1", "A", (1.0, 0.85)),
+    # Shots.
+    ("FX01", "FX01", "ABCDEFGH", (1.1, 1.0)),       # fire wand
+    ("GBLT", "FX03", "AHIJ", (1.1, 0.6)),           # crossbow, the heavy bolt
+    ("GBLS", "FX03", "BCDE", (1.1, 0.6)),           # and the light ones beside it
+    ("GCRY", "FX17", "ABFGHIJKL", (1.9, 1.0)),      # crystal scepter
+    ("RAXE", "RAXE", "ABCDE", (1.0, 0.8)),          # serpent
+    ("FX15", "FX15", "ABCDEFG", (1.0, 0.9)),        # horned demon
+    ("FX10", "FX10", "ABCDEFG", (1.3, 0.9)),        # imp
+    # Creatures. (The engine takes a file with IMPXA1 in it for Heretic's, hence GIMP.)
+    ("KNIG", "KNIG", "ABCDEFGHIJKLMN", (1.28, 1.0)),
+    ("SNKE", "SNKE", "ABCDEFGHIJK", (1.0, 0.9)),
+    ("CLNK", "CLNK", "ABCDEFGHIJKLMN", (1.0, 0.85)),
+    ("GIMP", "IMPX", "ABCDEFGHIJKL", (1.3, 0.9)),
+]
+# Blasphemer has no picture of these two lying on the floor (there the player owns
+# them from the start), so they are made from the ones in the hand: ours, theirs,
+# degrees to turn, width.
+LYING = [("WSTF", "STFFA0", 18, 46), ("WGWN", "GWNDA0", 62, 34)]
+
+SOUNDS = "BOWSHT BLSSHT BLSHIT STFHIT CLKSIT CLKATK CLKPAI CLKDTH IMPSIT IMPAT1 IMPDTH BSTSIT BSTDTH SNKATK MUMDTH WIZSIT".split()
+
+# Lines missing or damaged in the set's own list of picture offsets.
+OFFSETS = {"SNKEE1": (31, 60)}
+
+# Rows to lift a weapon in the hand: this view ends higher up than Heretic's.
+RAISE = {"STFF": 22, "STFFC": 14, "GWND": 5, "BLSR": 3}

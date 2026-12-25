@@ -12,6 +12,7 @@
 #include "gh_gen.h"
 #include "gh_level.h"
 #include "gh_outdoor.h"
+#include "gh_place.h"
 #include "gh_rpg.h"
 
 #include "i_system.h"
@@ -806,7 +807,10 @@ void GH_MakeFloor(int mode, int depth, unsigned int seed)
     }
     if (mode == MODE_REACH)
     {
-        GH_OutdoorLevel();
+        if (gh_run.place == PLACE_CRATER_CAVE)
+            GH_CraterCave();
+        else
+            GH_OutdoorLevel();
         return;
     }
     if (depth < 1) depth = 1;

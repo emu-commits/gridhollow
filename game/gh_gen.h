@@ -34,7 +34,10 @@ enum
 {
     GH_IMP = 9140, GH_SERPENT, GH_FIEND, GH_DEMON, GH_ORC, GH_RATMAN, GH_WRAITH, GH_WITCH,
     GH_STAFF = 9150, GH_WAND, GH_BOW, GH_SCEPTER, GH_BLADE, GH_BRAND, GH_SKULLSTAFF, GH_EYESTAFF,
-    GH_BOLTS = 9160, GH_CRYSTAL
+    GH_BOLTS = 9160, GH_CRYSTAL,
+    // A cave's own: a bowl of fire, two sizes of dripstone.
+    GH_BRAZIER = 9170, GH_DRIPSTONE, GH_DRIPSTONE2,
+    GH_RELICS = 9180            // + 3 * RL_* + EL_* - 1 (gh_relic.h)
 };
 
 #endif

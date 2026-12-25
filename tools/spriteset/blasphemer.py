@@ -30,7 +30,13 @@ TAKE = [
     ("SNKE", "SNKE", "ABCDEFGHIJK", (1.0, 0.9)),
     ("CLNK", "CLNK", "ABCDEFGHIJKLMN", (1.0, 0.85)),
     ("GIMP", "IMPX", "ABCDEFGHIJKL", (1.3, 0.9)),
+    # The crater cave: the bowl of fire, and the lamp that is a relic.
+    ("GBRZ", "KFR1", "ACEG", (1.0, 0.85)),
+    ("GRLF", "TRCH", "ABC", (1.05, 0.9)),
 ]
+# The bowl's fire by itself is what the lamp leaves on the ground: ours, theirs, frames,
+# rows of it, treatment.
+TOPS = [("GFIR", "KFR1", "ACEG", 36, (1.0, 0.9))]
 # Blasphemer has no picture of these two lying on the floor (there the player owns
 # them from the start), so they are made from the ones in the hand: ours, theirs,
 # degrees to turn, width.

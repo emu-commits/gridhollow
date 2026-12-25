@@ -1,6 +1,6 @@
 # Open-air levels: what works and what doesn't
 
-Ochre Reach (New run, third row) was built to find out how far Freedoom's art and
+Ochre Reach, where a new game starts, was built to find out how far Freedoom's art and
 this engine go outdoors. December 2026.
 
 ## What the art does well

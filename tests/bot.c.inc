@@ -7,6 +7,9 @@
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_monster.h"
+#include "gh_gen.h"
+#include "gh_place.h"
+#include "gh_relic.h"
 #include "gh_rpg.h"
 #include "gh_turn.h"
 #include "gh_ui.h"
@@ -16,6 +19,10 @@
 #include "r_main.h"
 
 int bot_verbose, bot_actions;
+int bot_direct;         // straight to the cave, picking up only what lies near the way
+int bot_relic;          // the relic it goes for (EL_*); 0: the nearest
+int bot_style;          // at full speed: how it moves in a fight (STYLE_*)
+int (*bot_done)(void);  // stop LiveFloor when this says so; then it leaves things lying, too
 static const int bdx[4] = { 1, 0, -1, 0 }, bdy[4] = { 0, 1, 0, -1 };
 static short b_dist[GH_MAP_MAX][GH_MAP_MAX];
 static unsigned char b_skip[GH_MAP_MAX][GH_MAP_MAX];
@@ -66,6 +73,7 @@ static void BMap(int hazards)
     while (h < t)
     {
         int cx = qx[h], cy = qy[h++];
+        if (gh_map.c[cy][cx].feat == FEAT_GATE && h > 1) continue;      // goes no further from there
         for (d = 0; d < 4; d++)
         {
             int nx = cx + bdx[d], ny = cy + bdy[d], s;
@@ -178,7 +186,9 @@ static int BShoots(player_t *p)
 static int BLoot(mobj_t *mo)
 {
     player_t *p = BP();
-    if (!(mo->flags & MF_SPECIAL)) return 0;
+    if (!(mo->flags & MF_SPECIAL) || bot_done) return 0;
+    if (bot_relic && mo->info->doomednum >= GH_RELICS && mo->info->doomednum < GH_RELICS + 3 * NUM_RL
+     && (mo->info->doomednum - GH_RELICS) % 3 != bot_relic - 1) return 0;
     if (mo->sprite == SPR_BON1 && p->health >= gh_run.maxhp) return 0;
     if (mo->sprite == SPR_BON2 && p->armorpoints >= 100) return 0;
     if (mo->sprite == SPR_ARM1 && p->armorpoints >= 60) return 0;
@@ -213,6 +223,11 @@ static int BGoal(int *gx, int *gy, int *retries)
         if (b_dist[y][x] >= !GH_Live() && b_dist[y][x] < bd && !b_skip[y][x] && gh_map.c[y][x].feat != FEAT_EXIT)
         { bd = b_dist[y][x]; bx = x; by = y; b_itemx = mo->x; b_itemy = mo->y; }
     }
+    if (bot_direct && !gh_run.place && gh_map.ngates && !gh_run.opened && (bx < 0 || bd > 7))
+    {
+        *gx = gh_map.gates[0].x; *gy = gh_map.gates[0].y;
+        return 0;
+    }
     if (bx < 0)
     {
         // Hunt what is left, if healthy, then leave.
@@ -221,12 +236,20 @@ static int BGoal(int *gx, int *gy, int *retries)
             mobj_t *mo = (mobj_t *)th;
             if (th->function.acp1 != (actionf_p1)P_MobjThinker || !GH_MonsterInfo(mo->type) || mo->health <= 0) continue;
             x = GH_CellOf(mo->x, 0); y = GH_CellOf(mo->y, 1);
-            if (b_dist[y][x] > 0 && b_dist[y][x] < bd && p->health * 10 > gh_run.maxhp * 6)
+            if (b_dist[y][x] > 0 && b_dist[y][x] < bd && (bot_done || p->health * 10 > gh_run.maxhp * 6))
             { bd = b_dist[y][x]; bx = x; by = y; }
         }
     }
     if (bx < 0)
     {
+        int i;
+        // Locked out up here, there is a cave to go down.
+        for (i = 0; i < gh_map.ngates && b_dist[gh_map.exity][gh_map.exitx] < 0 && !gh_run.place; i++)
+            if (b_dist[gh_map.gates[i].y][gh_map.gates[i].x] > 0 && !(gh_run.opened >> gh_map.gates[i].place & 1))
+            {
+                *gx = gh_map.gates[i].x; *gy = gh_map.gates[i].y;
+                return 0;
+            }
         if (b_dist[gh_map.exity][gh_map.exitx] < 0) BMap(1);
         if (b_dist[gh_map.exity][gh_map.exitx] < 0)
         {
@@ -241,9 +264,15 @@ static int BGoal(int *gx, int *gy, int *retries)
     return 0;
 }
 
+static void BSettled(void)      // a way to another place was taken: wait for that place
+{
+    int i;
+    for (i = 0; i < 10 && gameaction != ga_nothing; i++) ghn_tic();
+}
+
 int BotFloor(int max)
 {
-    int depth = gh_run.depth, stuck = 0, retries = 0, lastturn = -1;
+    int depth = gh_run.depth, place = gh_run.place, stuck = 0, retries = 0, lastturn = -1;
     memset(b_skip, 0, sizeof(b_skip));
     while (max-- > 0)
     {
@@ -253,7 +282,7 @@ int BotFloor(int max)
         bot_actions++;
         if (GH_UiScreen() == UI_WON) return 1;
         if (GH_UiScreen() == UI_DEAD) return -1;
-        if (gh_run.depth != depth) return 1;
+        if (gh_run.depth != depth || gh_run.place != place) { BSettled(); return 1; }
         if (p->health <= 0) { if (ghn_settle(300) < 0) return -3; continue; }
         if (gh_run.turns == lastturn) { if (++stuck > 60) { if (bot_verbose) printf("stuck at %d,%d facing %d hp %d\n", BX(), BY(), GH_GetFacing(), p->health); return -2; } } else stuck = 0;
         lastturn = gh_run.turns;
@@ -319,9 +348,40 @@ static int BTurnTo(fixed_t x, fixed_t y, int *off)
     return d > 1200 ? 1200 : d < -1200 ? -1200 : d;
 }
 
+// Four ways to move in a fight; the first is what it always did: step aside and shoot,
+// back off when they come close.
+static double b_ran;     // units covered so far
+static int b_hurt;       // and health lost
+enum { STYLE_DODGE, STYLE_CIRCLE, STYLE_STAND, STYLE_CHARGE };
+
+static void BStyle(mobj_t *t, fixed_t dist, int off, int tics, int *fwd, int *side)
+{
+    static int round = 40;
+    if (bot_style == STYLE_CIRCLE)          // keep running round them
+    {
+        if (tics % 512 == 0) round = -round;
+        *side = round;
+        *fwd = dist < 110 * FRACUNIT ? -30 : dist > 190 * FRACUNIT ? 40 : 0;
+    }
+    else if (bot_style == STYLE_STAND)      // stand, wait for the shot, step back only when clawed at
+    {
+        *side = 0;
+        *fwd = 0;
+        if (GH_RelicCharge() >= 0 && GH_RelicCharge() < 100 && dist > 100 * FRACUNIT)
+            GH_LiveReset();                 // not yet
+    }
+    else if (bot_style == STYLE_CHARGE)     // straight through them
+    {
+        *side = 0;
+        *fwd = off < 6000 ? 50 : 20;
+    }
+    (void)t;
+}
+
 int LiveFloor(int maxtics)
 {
-    int depth = gh_run.depth, retries = 0, tics, lastx = 0, lasty = 0, still = 0, dodge = 1, cell = -1, here = 0;
+    int depth = gh_run.depth, place = gh_run.place, retries = 0, tics, lastx = 0, lasty = 0, still = 0, dodge = 1, cell = -1, here = 0, foehp = 0, dance = 0;
+    mobj_t *foe = NULL;
     memset(b_tries, 0, sizeof(b_tries));
     memset(b_skip, 0, sizeof(b_skip));
     for (tics = 0; tics < maxtics; tics += 4)
@@ -334,7 +394,8 @@ int LiveFloor(int maxtics)
 
         if (GH_UiScreen() == UI_WON) return 1;
         if (GH_UiScreen() == UI_DEAD) return -1;
-        if (gh_run.depth != depth) return 1;
+        if (gh_run.depth != depth || gh_run.place != place) { BSettled(); return 1; }
+        if (bot_done && bot_done()) return 1;
         if (p->health <= 0) { ghn_tic(); continue; }
         for (th = thinkercap.next; th != &thinkercap; th = th->next)
         {
@@ -357,12 +418,21 @@ int LiveFloor(int maxtics)
             if (tics % 96 == 0) dodge = -dodge;
             side = 30 * dodge;
             if (off < 1500) GH_LiveTap();
+            BStyle(t, best, off, tics, &fwd, &side);
+            // Dancing in and out of its sight for half a minute: stand and turn to it.
+            if (t != foe || t->health != foehp) { foe = t; foehp = t->health; dance = 0; }
+            else if (++dance > 260) fwd = side = 0;
         }
         else
         walk:
         {
             int gx = -1, gy = -1, r = BGoal(&gx, &gy, &retries), x, y, k = 0;
-            if (r == 1) continue;
+            if (r == 1)                     // a door may still be on its way up
+            {
+                GH_LiveStick(0, 0, 0, 1);
+                for (i = 0; i < 20; i++) ghn_tic();
+                continue;
+            }
             if (r < 0) return r;
             // One it can't get to in a minute is not worth it.
             if (++b_tries[gy][gx] > 520) b_skip[gy][gx] = 1;
@@ -382,7 +452,7 @@ int LiveFloor(int maxtics)
                 turn = BTurnTo(GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1), &off);
             if (off < 3000) fwd = 50; else if (off < 7000) fwd = 15;
             // Running past the same corner over and over: take it slowly.
-            if (b_tries[gy][gx] > 520 && fwd > 20) fwd = 20;
+            if ((b_tries[gy][gx] > 260 || (b_dist[gy][gx] == 0 && b_tries[gy][gx] > 40)) && fwd > 20) fwd = 20;
             // Circling a barrel, say: back off and come at it from the side.
             if (BX() * 100 + BY() != cell) { cell = BX() * 100 + BY(); here = 0; }
             if (++here > 40 && (here >> 3 & 3) == 0) { fwd = -50; side = 40 * dodge; }
@@ -411,8 +481,12 @@ int LiveFloor(int maxtics)
         }
         for (i = 0; i < 4; i++)
         {
+            fixed_t ox = p->mo->x, oy = p->mo->y;
+            int had = p->health;
             GH_LiveStick(fwd, side, turn, 1);
             ghn_tic();
+            if (BP()->mo == p->mo) b_ran += P_AproxDistance(p->mo->x - ox, p->mo->y - oy) / 65536.0;
+            if (p->health < had) b_hurt += had - p->health;
             // The turn was worked out for where it looked; don't overshoot.
             if (off < 1200 * 3 * (i + 1)) turn = 0;
         }

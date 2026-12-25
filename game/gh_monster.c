@@ -580,6 +580,24 @@ static int Ahead(mobj_t *mo, mobj_t *t)
     return an <= ANG90 || an >= ANG270;
 }
 
+// In the open one that sees the player calls to the others round it, so a camp wakes as one.
+#define CALL_CELLS 10
+static void CallOut(mobj_t *from, mobj_t *pmo)
+{
+    thinker_t *th;
+    mobj_t *mo;
+    FOR_EACH_MONSTER(mo)
+        if (mo->health > 0 && mo->target == NULL
+         && P_AproxDistance(mo->x - from->x, mo->y - from->y) < CALL_CELLS * 64 * FRACUNIT && P_CheckSight(from, mo))
+        {
+            mo->target = pmo;
+            mo->gh.lost = 0;
+            mo->gh.energy = 0;
+            CellOf(pmo, 0, &mo->gh.lastx, &mo->gh.lasty);
+            P_SetMobjState(mo, mo->info->seestate);
+        }
+}
+
 // End of a turn: sleepers may wake, and awake ones note where the player is.
 void GH_MonstersWake(void)
 {
@@ -618,6 +636,8 @@ void GH_MonstersWake(void)
             if (sees && !who)
                 who = GH_MonsterInfo(mo->type)->name;
             woke += sees != 0;
+            if (gh_map.outdoor && GH_Live())
+                CallOut(mo, pmo);
         }
         if (sees || hears || mo->gh.lost < 2)
         {

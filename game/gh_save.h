@@ -19,6 +19,9 @@ int GH_SavePending(void);          // a loaded run waits for its level
 void GH_SaveDelete(void);
 void GH_SaveSettings(void);
 void GH_LoadSettings(void);
+void GH_KeepWorld(int place);      // write down the live level, without the player
+int GH_RestoreWorld(int place);    // put it back into the level just built; 0 if he was never there
+void GH_DropWorlds(void);
 unsigned int GH_WorldHash(void);   // fingerprint of the live world, for tests
 
 // The platform layer provides these. slot 0 = run, 1 = settings.

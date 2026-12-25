@@ -263,5 +263,11 @@ sfxinfo_t S_sfx[] =
   SOUND("orbhit", 70),
   SOUND("eyesht", 70),
   SOUND("eyehit", 70),
+  SOUND("relic",  90), // Gridhollow: the cave and its relics
+  SOUND("seal",   80),
+  SOUND("ram",    80),
+  SOUND("heavy",  70),
+  SOUND("freeze", 70),
+  SOUND("ready",  60),
 };
 

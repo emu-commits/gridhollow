@@ -1,0 +1,43 @@
+// Gridhollow relics: what is worn changes what striking, killing, being hit and moving do.
+//
+// Copyright (C) 2026 Gridhollow contributors.
+//
+// This program is free software; you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the Free
+// Software Foundation; either version 2 of the License, or (at your option)
+// any later version. See LICENSE.
+
+#ifndef GH_RELIC_H
+#define GH_RELIC_H
+
+struct mobj_s;
+struct player_s;
+
+// One relic can be worn for each of these moments, each of one element. Only the
+// row for moving is made yet. Saved (gh_run.relic, gh_run.rank): keep the order.
+enum { RL_STRIKE, RL_KILL, RL_HURT, RL_MOVE, NUM_RL };
+enum { EL_NONE, EL_FIRE, EL_FROST, EL_BLOOD };
+
+const char *GH_RelicName(int row, int element);
+const char *GH_RelicHelp(int row, int element);
+
+int GH_RelicTouch(struct mobj_s *mo);        // 1 if it was a relic: it is worn now, and the others crumble
+int GH_RelicAhead(int *row, int *element);   // the player stands before one: what is it?
+void GH_RelicTic(void);                      // every tic the world runs
+int GH_RelicBump(int dx, int dy);            // in turns: a step into something. 1 if it was rammed
+
+int GH_RelicGuards(void);                    // 1: harm to the player is halved now
+
+// Frost: how ready the heavy shot is, 0..100, or -1 without that relic.
+int GH_RelicCharge(void);
+void GH_RelicShot(void);                     // an attack goes off: is it the heavy one?
+void GH_RelicMissile(struct mobj_s *shot, int first);  // what it sends off carries that along
+int GH_RelicHit(struct mobj_s *t, struct mobj_s *inflictor, struct mobj_s *source, int damage);
+
+int GH_RelicDebug(int what);     // 0 worn for moving, 1 how ready, 2 place, 3 harm done by relics so far
+
+// Engine hook (r_things.c): the colours of something frozen, or NULL.
+extern unsigned char *gh_frost;
+void GH_RelicInit(void);
+
+#endif

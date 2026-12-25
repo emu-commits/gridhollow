@@ -25,7 +25,9 @@ typedef struct
     int lost;            // turns since it last saw or heard the player
     int moves, attacks;  // counters, for the smoke test
     int burn;            // turns (seconds at full speed) it still burns from the wand
-    int called;          // helpers it has called up (the witch); new fields go last
+    int called;          // helpers it has called up (the witch)
+    int heavy;           // on a shot: the still eye's, see gh_relic.c
+    int again;           // level time before which a relic can't hurt it again; new fields go last
 } gh_mobj_t;
 
 #endif

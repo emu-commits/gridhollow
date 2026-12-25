@@ -1,7 +1,7 @@
 // Native checks: levels, rules, monsters, screens and saves. Runs the real
 // engine on a clock that jumps, so the whole set takes seconds.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   check gridhollow.wad [group]      groups: rules save look scene arms levels monsters small floors open views
+//   check gridhollow.wad [group]      groups: rules save look scene arms cave levels monsters small floors open views
 #include <stdarg.h>
 #include <math.h>
 #include <stdio.h>
@@ -577,7 +577,7 @@ static void Open(void)
     Check(n < 32768, "open air: level tables stay in range (%d lines, %d sectors, %d segs)", GH_LumpCounts(0), GH_LumpCounts(1), GH_LumpCounts(2));
 
     WalkFloor(0, 1);
-    Check(b_dist[gh_map.exity][gh_map.exitx] < 0 && b_dist[28][13] > 0, "open air: the gate needs the key, and the key is %d steps away", b_dist[28][13]);
+    Check(b_dist[gh_map.exity][gh_map.exitx] < 0 && b_dist[36][11] > 0, "open air: the gate needs the key, and the cave that holds it is %d steps away", b_dist[36][11]);
     WalkFloor(1 << DOOR_BLUE, 0);
     Check(b_dist[gh_map.exity][gh_map.exitx] > 0, "open air: with the key there is a way out");
     WalkFloor(1 << DOOR_BLUE, 1);
@@ -1096,6 +1096,248 @@ static void Live(void)
     Check(x >= 0, "live: %d creatures about", x);
 }
 
+// ---------------------------------------------------------------------------
+// The crater cave: its shape, the way there and back, the relics.
+
+static int Things(int (*which)(mobj_t *))
+{
+    thinker_t *th;
+    int n = 0;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+        n += th->function.acp1 == (actionf_p1)P_MobjThinker && which((mobj_t *)th);
+    return n;
+}
+static int Relic(mobj_t *mo) { return (mo->flags & MF_SPECIAL) && mo->info->doomednum >= GH_RELICS && mo->info->doomednum < GH_RELICS + 3 * NUM_RL; }
+static int Fires(mobj_t *mo) { return mo->type == MT_FIRE2; }
+static int Any(mobj_t *mo) { return !mo->player; }
+
+static void Leave(int gate)
+{
+    GH_Travel(gate);
+    ghn_settle(100);
+}
+
+static void Reload(void)
+{
+    GH_UiOpen(UI_TITLE);
+    gamestate = GS_DEMOSCREEN;
+    ghn_settle(100);
+    ghn_press(13);
+    ghn_settle(100);
+}
+
+static void Shape(void)
+{
+    static unsigned char used[GH_MAP_MAX][GH_MAP_MAX];
+    int x, y, i, d, lost = 0, cut = 0, way[2] = { 0 }, back = 0, steps;
+    Start(MODE_REACH | MODE_LIVE, 3);
+    Leave(0);
+    Check(gh_run.place == PLACE_CRATER_CAVE && BX() == 21 && BY() == 3, "cave: walking into the crater's wall leads to its mouth");
+    Check(BadCells() == 0 || gh_map.rough, "cave: every cell sits in the right sector");
+    Check(Undrawn(3) == 0, "cave: no view leaves a hole");
+    WalkFloor(0, 1);
+    Check(b_dist[42][32] < 0 && b_dist[42][26] > 0, "cave: the vault is open to all, the way out of it is sealed");
+    memset(used, 0, sizeof(used));
+    for (i = 0; i < gh_map.nthings; i++)
+    {
+        const gh_thing_t *t = &gh_map.things[i];
+        int who = GH_GenPickup(t->type);
+        for (d = 0; d < NUMMOBJTYPES; d++)
+            if (mobjinfo[d].doomednum == t->type && GH_MonsterInfo(d)) who = 1;
+        if ((who && b_dist[t->y][t->x] < 0 && t->x < 27) || used[t->y][t->x]++) { lost++; printf("thing %d at %d,%d\n", t->type, t->x, t->y); }
+    }
+    Check(lost == 0, "cave: every find and creature can be reached, and has a cell of its own");
+    // Shut either of the two ways: the other still leads on. And no step is too high to go back.
+    for (i = 0; i < 2; i++)
+    {
+        for (y = 14, x = i ? 22 : 1; x < (i ? 43 : 22); x++)
+            used[0][x] = gh_map.c[y][x].solid, gh_map.c[y][x].solid = 1;
+        WalkFloor(0, 1);
+        way[i] = b_dist[40][21];
+        for (x = i ? 22 : 1; x < (i ? 43 : 22); x++)
+            gh_map.c[y][x].solid = used[0][x];
+    }
+    Check(way[0] > 0 && way[1] > 0, "cave: two ways round, %d steps through the squeeze and %d by the sump", way[0], way[1]);
+    WalkFloor(0, 1);
+    for (y = 1; y < gh_map.h - 1; y++)
+        for (x = 1; x < gh_map.w - 1; x++)
+            for (d = 0; d < 4 && !gh_map.c[y][x].solid; d++)
+            {
+                const gh_cell_t *o = &gh_map.c[y + bdy[d]][x + bdx[d]];
+                steps = gh_map.c[y][x].floor - o->floor;
+                back += !o->solid && steps > 24;
+                cut += b_dist[y][x] < 0 && x < 27;
+            }
+    Check(back == 0 && cut == 0, "cave: no drop, and no corner that can't be reached");
+}
+
+static void ThereAndBack(int live)
+{
+    static unsigned char copy[1024 * 1024];
+    const char *how = live ? "full speed" : "in turns";
+    int all, alive, inside, kept, x, y;
+    unsigned int h, on;
+
+    Start(MODE_REACH | live, 11);
+    gh_run.maxhp = 900; BP()->health = BP()->mo->health = 900;
+    Go(9, 43);
+    if (live) { GH_LiveStick(0, 0, 0, 1); Tics(5); GH_LiveStick(0, 0, 0, 0); } else PressN("z");
+    Check(gh_run.place == 0, "cave (%s): from above the hatch is shut", how);
+    // Leave a mark on the surface, then go down.
+    Go(15, 25); GH_DebugOp(15, 1);
+    GH_DebugOp(6, 132); GH_DebugOp(2, 0); ghn_settle(200);
+    all = Things(Any); alive = Shootable();
+    Go(11, 34); GH_DebugOp(15, 1);
+    if (live) { GH_LiveStick(50, 0, 0, 1); Tics(45); x = BP()->mo->y >> FRACBITS; Tics(20); y = BP()->mo->y >> FRACBITS; GH_LiveStick(0, 0, 0, 0); ghn_settle(100); }
+    else { PressN("ww"); x = 0; y = 200; }
+    Check(gh_run.place == PLACE_CRATER_CAVE && y > x + 100, "cave (%s): and a held thumb walks on, no new touch needed", how);
+    Check(gh_run.place == PLACE_CRATER_CAVE && GH_BetweenTurns(), "cave (%s): walking in is enough", how);
+    inside = Shootable();
+    Check(inside >= 15 && inside != alive, "cave (%s): %d creatures live down there", how, inside);
+    Go(21, 6);
+    GH_SaveNow();
+    h = GH_WorldHash();
+    kept = GH_PlatRead(0, copy, sizeof(copy));
+    Leave(0);
+    Check(gh_run.place == 0 && Shootable() == alive && abs(Things(Any) - all) <= 2, "cave (%s): the surface is as it was left (%d things, %d alive)", how, Things(Any), Shootable());
+    Check(BY() == 33 && BP()->mo->z == BP()->mo->floorz, "cave (%s): and he stands before the mouth", how);
+    on = GH_WorldHash();
+    Leave(0);
+    Check(Shootable() == inside, "cave (%s): so is the cave", how);
+    GH_PlatWrite(0, copy, kept);
+    Reload();
+    Check(GH_WorldHash() == h && gh_run.place == PLACE_CRATER_CAVE, "cave (%s): a run saved down there comes back exactly (%d KB)", how, kept / 1024);
+    Leave(0);
+    Check(gh_run.place == 0 && GH_WorldHash() == on, "cave (%s): with the surface it had left, to the last thing", how);
+    Leave(0);
+
+    // Take a relic: the others go, the slab goes up, and the way out leads to the mesa.
+    KillAll();
+    Go(18, 43); GH_DebugOp(15, 1);
+    { int row, el; Check(GH_RelicAhead(&row, &el) && row == RL_MOVE && el == EL_FIRE && Things(Relic) == 3, "cave (%s): standing before a relic says what it is", how); }
+    if (live) { GH_LiveStick(50, 0, 0, 1); Tics(30); GH_LiveStick(0, 0, 0, 0); ghn_settle(200); }
+    else PressN("wwzzz");
+    Check(gh_run.relic[RL_MOVE] == EL_FIRE && Things(Relic) == 0, "cave (%s): walking into one takes it, and the others crumble", how);
+    WalkFloor(0, 0);
+    Check(!GH_DoorClosed(27, 42), "cave (%s): and the way out is open", how);
+    Go(21, 39); GH_DebugOp(15, 1);
+    if (live) { GH_LiveStick(50, 0, 0, 1); Tics(20); GH_LiveStick(0, 0, 0, 0); } else PressN("w");
+    Go(30, 42); GH_DebugOp(15, 0);
+    if (live) { GH_LiveStick(50, 0, 0, 1); Tics(40); GH_LiveStick(0, 0, 0, 0); ghn_settle(100); }
+    else PressN("www");
+    Check(gh_run.place == 0 && BX() >= 11 && BY() == 43 && BP()->mo->floorz >> FRACBITS >= 120, "cave (%s): the far end comes out on the mesa", how);
+    Check(BP()->cards[it_bluecard], "cave (%s): with the outpost's key", how);
+    {
+        sector_t *s = R_PointInSubsector(GH_CellCentreOf(9, 0), GH_CellCentreOf(43, 1))->sector;
+        int k, bare = 0;
+        x = s->floorheight >> FRACBITS;
+        for (k = 0; k < s->linecount * 2; k++)
+        {
+            int side = s->lines[k / 2]->sidenum[k & 1];
+            bare += side >= 0 && sides[side].sector == s && !sides[side].bottomtexture;
+        }
+        Check(s->linecount >= 4 && bare == 0, "cave (%s): the open hatch has walls all round", how);
+    }
+    GH_SaveNow(); h = GH_WorldHash();
+    Reload();
+    y = R_PointInSubsector(GH_CellCentreOf(9, 0), GH_CellCentreOf(43, 1))->sector->floorheight >> FRACBITS;
+    Check(x == 120 && y == 120 && GH_WorldHash() == h, "cave (%s): the hatch is open now, and stays so in a saved run", how);
+    Start(MODE_REACH | live, 12);
+    Check(gh_run.place == 0 && !gh_run.relic[RL_MOVE] && !gh_run.opened, "cave (%s): a new run starts on the surface, with nothing", how);
+    Leave(0);
+    Check(Shootable() == inside && Things(Relic) == 3, "cave (%s): and with a cave nobody has been in", how);
+}
+
+static mobj_t *Dummy(int cells, int type, int health)
+{
+    mobj_t *mo = Ahead(cells, type);
+    mo->gh.frozen = 0;
+    mo->health = health;
+    P_SetMobjState(mo, mo->info->spawnstate);
+    return mo;
+}
+
+static void Relics(int live)
+{
+    const char *how = live ? "full speed" : "in turns";
+    int k, was, plain = 0, heavy = 0, hits[2] = { 0 }, x;
+    mobj_t *mo, *by;
+
+    Start(MODE_REACH | live, 21);
+    Leave(0);
+    KillAll();
+    gh_run.maxhp = 900; BP()->health = BP()->mo->health = 900;
+
+    // Fire: nothing without it, a line of fires with it, that burn what stands in them.
+    Go(14, 30); GH_DebugOp(15, 0);
+    if (live) { GH_LiveStick(50, 0, 0, 1); Tics(40); GH_LiveStick(0, 0, 0, 0); } else PressN("wwww");
+    Check(Things(Fires) == 0, "relics (%s): no fire without the lamp", how);
+    GH_DebugOp(22, EL_FIRE);
+    Go(14, 30); GH_DebugOp(15, 0);
+    if (live) { GH_LiveStick(0, 0, 0, 1); Tics(3); GH_LiveStick(50, 0, 0, 1); Tics(50); GH_LiveStick(0, 0, 0, 0); Tics(1); } else PressN("zwwww");
+    k = Things(Fires);
+    Check(k >= 4, "relics (%s): the lamp leaves %d fires over five steps", how, k);
+    mo = P_SpawnMobj(GH_CellCentreOf(15, 0), GH_CellCentreOf(30, 1), ONFLOORZ, MT_GRAT);
+    mo->health = 500;
+    if (live) { GH_LiveStick(0, 0, 0, 1); Tics(35); GH_LiveStick(0, 0, 0, 0); } else PressN("zzzz");
+    Check(mo->health < 485 && mo->gh.burn > 0 && BP()->health == 900, "relics (%s): it burns what stands in it (%d), not him", how, 500 - mo->health);
+    P_RemoveMobj(mo);
+    if (live) { GH_LiveStick(0, 0, 0, 1); Tics(35 * 7); GH_LiveStick(0, 0, 0, 0); } else for (k = 0; k < 32; k++) PressN("z");
+    Check(Things(Fires) == 0, "relics (%s): and burns out", how);
+
+    // Frost: the shot after standing still hits harder, and freezes that one and the one beside it.
+    GH_DebugOp(22, EL_FROST);
+    Hold(wp_pistol);
+    for (k = 0; k < 24; k++)
+    {
+        Go(14, 30); GH_DebugOp(15, 0);
+        gh_run.still = 0;
+        mo = Dummy(3, MT_KNIG, 900); by = Dummy(4, MT_KNIG, 900);
+        mo->gh.frozen = by->gh.frozen = 1;      // so that it stands in line
+        if (k & 1)
+        {
+            if (live) { GH_LiveStick(0, 0, 0, 1); Tics(40); GH_LiveStick(0, 0, 0, 0); } else PressN("zz");
+            if (GH_RelicCharge() != 100) printf("charge %d\n", GH_RelicCharge());
+            mo->gh.frozen = by->gh.frozen = 1;
+        }
+        was = mo->health;
+        if (live) { GH_LiveTap(); Tics(12); } else PressN("f");
+        if (was > mo->health) hits[k & 1]++;
+        if (k & 1) heavy += was - mo->health; else plain += was - mo->health;
+        x = mo->gh.frozen > 1 && by->gh.frozen >= 1;
+        if (x != (k & 1) && was != mo->health) { heavy = -9999; printf("shot %d: frozen %d and %d\n", k, mo->gh.frozen, by->gh.frozen); }
+        if (live) Tics(60);
+        P_RemoveMobj(mo); P_RemoveMobj(by);
+    }
+    Check(hits[0] > 2 && hits[1] > 2 && heavy / hits[1] > plain / hits[0] + 20, "relics (%s): a hit after standing still does %d (of %d), a quick one %d (of %d), and only the first kind freezes",
+          how, hits[1] ? heavy / hits[1] : 0, hits[1], hits[0] ? plain / hits[0] : 0, hits[0]);
+
+    // Blood: a run goes through them.
+    for (k = 0; k < 2; k++)
+    {
+        GH_DebugOp(22, k ? EL_BLOOD : EL_NONE);
+        Go(13, 30); GH_DebugOp(15, 0);
+        mo = Dummy(3, MT_GRAT, 300);
+        mo->gh.frozen = 90;
+        was = mo->health;
+        if (live) { GH_LiveStick(50, 0, 0, 1); Tics(35); GH_LiveStick(0, 0, 0, 0); } else PressN("wwwww");
+        Check((mo->health < was) == k, "relics (%s): running into one %s it (%d)", how, k ? "hurts" : "does nothing to", was - mo->health);
+        P_RemoveMobj(mo);
+    }
+    GH_DebugOp(22, EL_BLOOD);
+    GH_RelicTouch(P_SpawnMobj(BP()->mo->x, BP()->mo->y, ONFLOORZ, MT_RELICB));
+    Check(gh_run.rank[RL_MOVE] == 1, "relics (%s): the same one again makes it stronger", how);
+}
+
+static void Cave(void)
+{
+    Shape();
+    ThereAndBack(MODE_LIVE);
+    ThereAndBack(0);
+    Relics(MODE_LIVE);
+    Relics(0);
+}
+
 // Where can free movement go that steps from cell to cell can't? Nowhere it
 // shouldn't: no wall, no rock top, and no spot without a way on.
 static void LiveWalk(void)
@@ -1339,6 +1581,7 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "save")) Saves();
     if (!*g || !strcmp(g, "look")) Look();
     if (!*g || !strcmp(g, "arms")) Arms();
+    if (!*g || !strcmp(g, "cave")) Cave();
     if (!*g || !strcmp(g, "live")) Live();
     if (!*g || !strcmp(g, "scene")) { Scene(MODE_LIVE); Scene(0); gh_small = 1; GH_SetSmall(1); Scene(MODE_LIVE); GH_SetSmall(0); }
     if (!*g || !strcmp(g, "livewalk")) LiveWalk();

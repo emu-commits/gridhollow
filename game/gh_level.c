@@ -323,18 +323,28 @@ static int WantsCut(int x, int y, int c)
     return p->land != LAND_GROUND ? rise <= 24 : rise <= 24 && rise >= -24;
 }
 
+// A cave's rock: a corner that juts out into the open on both sides loses its edge.
+// It only ever makes room, so nothing can get stuck on it.
+static int JutsOut(int x, int y, int c)
+{
+    int dx = c & 1 ? 1 : -1, dy = c & 2 ? 1 : -1;
+    const part_t *p = &s_part[y][x], *a = &s_part[y][x + dx], *b = &s_part[y + dy][x], *d = &s_part[y + dy][x + dx];
+    return p->solid && !a->solid && !b->solid && !d->solid && !a->key && !b->key && !d->key
+        && a->land == LAND_GROUND && b->land == LAND_GROUND && d->land == LAND_GROUND;
+}
+
 static void CutCorners(void)
 {
     static unsigned char want[FINE][FINE];
     int x, y, c, W = gh_map.w * 3, H = gh_map.h * 3;
     memset(want, 0, sizeof(want));
     memset(s_cut, 0, sizeof(s_cut));
-    if (!gh_map.outdoor)
+    if (!gh_map.outdoor && !gh_map.rough)
         return;
     for (y = 1; y < H - 1; y++)
         for (x = 1; x < W - 1; x++)
             for (c = 0; c < 4; c++)
-                if (WantsCut(x, y, c))
+                if (gh_map.rough ? JutsOut(x, y, c) : WantsCut(x, y, c))
                     want[y][x] |= 1 << c;
     for (y = 1; y < H - 1; y++)
         for (x = 1; x < W - 1; x++)
@@ -474,6 +484,8 @@ static int Side(const part_t *me, const part_t *other, const part_t *rock, int s
             Tex(s->toptexture, other->door ? gh_map.door_tex : other->side ? other->side : wall);
             if (other->door)
                 s->textureoffset = 0;
+            if (other->key == DOOR_SEALED)
+                s->rowoffset = -56;             // a carved face: its top at the top, not its foot at the foot
         }
         if (other->floor > me->floor)
             Tex(s->bottomtexture, other->floor - me->floor <= 24
@@ -502,7 +514,7 @@ static void Emit(int x1, int y1, int x2, int y2, const part_t *f, int sf, const 
         l->flags = ML_TWOSIDED | (RailBetween(f, k) ? ML_BLOCKING | ML_DONTPEGBOTTOM : 0);
         if (k->door)
         {
-            static const int spec[] = { 0, 31, 32, 34, 33 }; // open and stay open
+            static const int spec[] = { 0, 31, 32, 34, 33, 0 }; // open and stay open
             l->special = spec[k->key];
         }
     }
@@ -633,7 +645,7 @@ static void MakeLines(void)
                      vert ? &s_part[n][at] : &s_part[at][n], sb);
                 n = end;
             }
-    if (gh_map.outdoor)
+    if (gh_map.outdoor || gh_map.rough)
         DiagonalLines();
 }
 
@@ -930,11 +942,10 @@ int GH_BuildLumps(void)
     Reset(&s_segs); Reset(&s_ssecs); Reset(&s_nodes); Reset(&s_vnext);
     memset(s_vhead, 0, sizeof(s_vhead));
     MakeParts();
-    if (gh_map.outdoor)
-    {
+    if (gh_map.outdoor || gh_map.rough)
         ShapeGround();
+    if (gh_map.outdoor)
         LightGround();
-    }
     CutCorners();
     MakeSectors();
     MakeLines();

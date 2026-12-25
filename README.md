@@ -16,6 +16,8 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
 
 ![Four more on Ochre Reach: the jagged blade against an orc, the burning blade against a ratman, the skull staff's orb, and the eye staff against the witch by the pond](docs/screenshots/lastermaul.png)
 
+![The crater cave: the sump, the hall, the three relics, and the cinder lamp at work among the outpost's guards](docs/screenshots/crater-cave.png)
+
 ![Six floors of the Descent](docs/screenshots/descent.png)
 
 ![Ochre Reach: the open ground, the outpost with its hauler and dish, the crater, a rover and a walking machine, the round hab and the pond](docs/screenshots/ochre-reach.png)
@@ -75,18 +77,28 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   a lookout, a canyon with a cave and a pond. Rovers, domes, rocks and dry plants
   stand about, and machines that walk on two legs. All the new weapons and creatures
   are here: the staff and the wand lie on the way out of the landing pad, the crossbow by
-  the wreck in the crater, the scepter in the cave. The jagged blade is by the trail, the eye
-  staff at the way into the canyon, the skull staff on the lookout, and the witch sits by the
-  pond in front of the burning blade. Find the blue key, open the outpost
-  and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
+  the wreck in the crater, the scepter in the canyon's cave. The jagged blade is by the trail, the eye
+  staff at the way into the canyon, and the witch sits by the
+  pond in front of the burning blade. The outpost is locked: its key lies at the end of the
+  crater cave. Open the outpost and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
   It opens with your ship coming down on the pad ([game/gh_scene.c](game/gh_scene.c)):
   five seconds, inside the game, skipped by a tap and not shown again when you
   continue a run.
+- **The crater cave** ([game/gh_cave.c](game/gh_cave.c)): walk into the dark mouth in the
+  crater's north wall. Two ways round, a flooded sump with a skull staff on its island or a
+  tight squeeze, meet in a hall; behind it lies a vault with the outpost's key and three
+  relics. Walk into one to take it: the other two crumble and the way out opens, up a hatch
+  on the mesa above the outpost's guards. The surface stays as you left it, and the hatch
+  stays open.
+- **Relics** ([game/gh_relic.c](game/gh_relic.c)) change how a fight is fought. The cinder
+  lamp leaves fire in your steps, so you lead them through it. The still eye readies a heavy
+  shot while you stand still, which freezes what it hits. With the horned skull you run into
+  them, and they break.
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn,
   or at full speed whenever you lift your thumbs,
   in the browser, so closing the page loses nothing. Death deletes it.
 - **Installable and offline**: add the page to the home screen and it runs with no
-  connection. The whole download is about 3.4 MB (6.3 MB unpacked).
+  connection. The whole download is about 3.4 MB (6.5 MB unpacked).
 
 ## How levels work
 Levels are grids of cells, not WAD maps ([game/gh_gen.c](game/gh_gen.c)). At load

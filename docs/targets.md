@@ -34,7 +34,7 @@ estimate assumes 0.6 instructions per clock, and leaves out sending the picture 
 - No custom response headers, so no COOP/COEP, so no SharedArrayBuffer or wasm threads.
   The build is single-threaded and driven by the browser's animation frame.
 - Files must stay under 100 MB and the site under 1 GB.
-- Current payload: about 510 KB of wasm, 70 KB of JS and 5.7 MB of game data (`gridhollow.wad`,
+- Current payload: about 560 KB of wasm, 70 KB of JS and 5.9 MB of game data (`gridhollow.wad`,
   cut from Freedoom Phase 1's 28.8 MB, plus 1.4 MB of sprites and 0.2 MB of sounds from `art/`, and 0.15 MB for the landing scene); 3.4 MB compressed, as it is sent. The service worker keeps all of it on the device.
 
 ## Phones

@@ -1,6 +1,6 @@
 // Let the bot play whole runs and report how they went.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   play gridhollow.wad mode(0|1|2, +16 at full speed) firstseed runs [verbose]
+//   play gridhollow.wad mode(0|1|2, +16 at full speed) firstseed runs [verbose] [relic 1-3, +10: straight to the cave]
 #include <stdio.h>
 #include "bot.c.inc"
 extern boolean nodrawers;
@@ -10,6 +10,7 @@ int main(int argc, char **argv)
     int died[10] = { 0 };
     long turns = 0;
     bot_verbose = argc > 5 ? atoi(argv[5]) : 0;
+    if (argc > 6) { bot_relic = atoi(argv[6]) % 10; bot_direct = atoi(argv[6]) >= 10; }
     ghn_start(argv[1]);
     nodrawers = true; // rules only, about ten times faster
     ghn_settle(100);

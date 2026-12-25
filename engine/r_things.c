@@ -36,6 +36,7 @@
 
 extern fixed_t projectiony; // Gridhollow
 #include "gh_scene.h" // Gridhollow
+#include "gh_relic.h" // Gridhollow
 int GH_IdleFrame (state_t* st); // Gridhollow: game/gh_rpg.c
 
 #include "doomstat.h"
@@ -329,6 +330,7 @@ vissprite_t* R_NewVisSprite (void)
     
     vissprite_p++;
     vissprite_p[-1].scene = 0; // Gridhollow
+    vissprite_p[-1].tint = NULL;
     return vissprite_p-1;
 }
 
@@ -413,6 +415,11 @@ R_DrawVisSprite
     {
 	// NULL colormap = shadow draw
 	colfunc = fuzzcolfunc;
+    }
+    else if (vis->tint) // Gridhollow: what is frozen looks it
+    {
+	colfunc = transcolfunc;
+	dc_translation = vis->tint;
     }
     else if (vis->mobjflags & MF_TRANSLATION)
     {
@@ -552,6 +559,7 @@ void R_ProjectSprite (mobj_t* thing)
     // store information in a vissprite
     vis = R_NewVisSprite ();
     vis->mobjflags = thing->flags;
+    vis->tint = thing->gh.frozen > 0 && thing->health > 0 ? gh_frost : NULL; // Gridhollow
     vis->scale = FixedDiv(projectiony, tz)<<detailshift; // Gridhollow: projectiony
     vis->gx = thing->x;
     vis->gy = thing->y;
@@ -696,6 +704,7 @@ void R_DrawPSprite (pspdef_t* psp)
     // store information in a vissprite
     vis = &avis;
     vis->mobjflags = 0;
+    vis->tint = psp == &viewplayer->psprites[ps_weapon] && GH_RelicCharge () >= 100 ? gh_frost : NULL; // Gridhollow
     vis->texturemid = (BASEYCENTER<<FRACBITS)+FRACUNIT/2-(psp->sy+(GH_LookGunY()<<FRACBITS)-spritetopoffset[lump])
 	+ ((168-viewheight)/2<<FRACBITS); // Gridhollow: keep the gun on the bottom edge
     vis->x1 = x1 < 0 ? 0 : x1;

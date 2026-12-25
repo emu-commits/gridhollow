@@ -31,6 +31,7 @@ void GH_MonstersNewLevel(void);   // player (re)spawned: reset the test monster 
 void GH_MonstersBeginTurn(void);  // the player started an action that takes time
 void GH_MonstersTic(int hold);    // a world tic is about to run; hold: nobody new acts yet
 int GH_MonstersSettled(void);     // 1 when no monster is moving or mid-attack
+int GH_CallUp(struct mobj_s *mo, int type); // one of these appears beside it; 0 if there is no room
 void GH_MonstersWake(void);       // end of a turn: who notices the player
 void GH_MonstersLiveTic(int tic);  // full speed (gh_live.c): the frozen stay frozen
 void GH_Noise(int cells);         // the player made a noise this turn

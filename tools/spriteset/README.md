@@ -11,14 +11,20 @@ bash tools/fetch-freedoom.sh                                  # for build/freedo
 python3 tools/spriteset/convert.py blasphemer ../blasphemer build/freedoom1.wad
 make
 ```
-It needs Python with numpy and Pillow. Blasphemer was taken at commit `5d858ad`.
+The same with `lastermaul` and a checkout of https://github.com/GeorgePieVG/lastermaul.
+It needs Python with numpy and Pillow. Blasphemer was taken at commit
+`5d858ad`, Lästermaul at `1012165`.
 
 What a set gives, and how each piece is treated, is in a recipe, `SET.py`:
 - `TAKE`: our sprite name, theirs, which of their frames in our order, and (brightness,
   colourfulness). Frames must run A, B, C... with none missing, or the engine stops at start.
 - `LYING`: pictures of a weapon on the floor made from the one in the hand.
 - `SOUNDS`, `OFFSETS` (where the set's own list is damaged), and `RAISE` (weapons in the
-  hand that sit too low in our view).
+  hand that sit too low in our view, or too high).
+- `lastermaul.py` also uses `OTHER_SIDE` (show the orc's shield side from both sides), `FEET`
+  (centre on what it stands on), `RAGS` (cloth over bare skin), `GLOWING` (a floor picture
+  with fire round it), and sounds given as (ours, theirs, longest, loudness), which come out
+  at 8000 Hz.
 
 ## Adding from another set
 1. Check the licence, and each piece's line in the set's `wadinfo.txt`: skip what is marked
@@ -34,12 +40,14 @@ What a set gives, and how each piece is treated, is in a recipe, `SET.py`:
    `game/gh_gen.h` and a weight in `s_who` (`game/gh_gen.c`).
 5. A weapon: the end of `weapontype_t` (`engine/doomdef.h`), `weaponinfo` (`engine/d_items.c`),
    `s_weapons` and an attack function in `game/gh_rpg.c`, its pick-up in `GH_TouchItem`, the
-   order in `GH_NextWeapon` (`game/gh_live.c`), a key in `GH_FilterKey` (`game/gh_turn.c`), a
+   order in `GH_NextWeapon` (`game/gh_live.c`), what a shot costs in `GH_ShotCost`,
+   what it does while idle in `GH_IdleFrame`, a key in `GH_FilterKey` (`game/gh_turn.c`), a
    fallback in `P_CheckAmmo` (`engine/p_pspr.c`), a line in `WEAPONS` (`web/shell.html`), and
    the test player's choice in `BWeapon` (`tests/bot.c.inc`). More weapons or ammo change the
    save: raise `SAVE_VERSION` and read the older one (`Old()` in `game/gh_save.c`).
 6. Give the credits in `NOTICE.md`, put the licence in `art/SET/COPYING` and into the data
-   file (`COPYBLAS` in `tools/build_wad.py` is Blasphemer's).
+   file (`COPYBLAS` and `COPYLAST` in
+   `tools/build_wad.py`).
 7. Look at it in the game beside the old art (`build/native/drive`, `op=6,N` puts a creature
    straight ahead), run `make check` (group `arms`), and compare the test player's wins before
    and after (`build/native/play`).

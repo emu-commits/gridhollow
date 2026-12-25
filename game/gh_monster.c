@@ -886,8 +886,27 @@ static mobj_t *SpawnAwake(int cx, int cy, mobjtype_t type)
     return t;
 }
 
+// One creature calls another, to a free cell beside it.
+int GH_CallUp(mobj_t *mo, int type)
+{
+    int cx, cy, i;
+    CellOf(mo, 0, &cx, &cy);
+    for (i = 0; i < 8; i++)
+    {
+        static const signed char ox[8] = { 1, -1, 0, 0, 1, -1, 1, -1 }, oy[8] = { 0, 0, 1, -1, 1, -1, -1, 1 };
+        int x = cx + ox[i], y = cy + oy[i];
+        mobj_t *t;
+        if (!OnMap(x, y) || gh_map.c[y][x].solid || CellTaken(NULL, x, y) || (t = SpawnAwake(x, y, type)) == NULL)
+            continue;
+        S_StartSound(P_SpawnMobj(t->x, t->y, t->z, MT_TFOG), sfx_telept);
+        return 1;
+    }
+    return 0;
+}
+
 // op 1: spawn monster kind arg (1 worm, 2 serpentipede, 3 zombie, 4 pain lord,
-//       5 imp, 6 serpent, 7 fiend, 8 horned demon),
+//       5 imp, 6 serpent, 7 fiend, 8 horned demon; ops 5 and 6 also 100 more for
+//       1 orc, 2 ratman, 3 wraith, 4 witch: op=6,132 is a ratman three steps ahead),
 //       awake, on a free cell 3 to 6 steps from the player.
 // op 2: kill the test monster.
 // op 4: spawn monster kind arg diagonally next to the player.
@@ -895,6 +914,7 @@ static mobj_t *SpawnAwake(int cx, int cy, mobjtype_t type)
 // op 6: the same, but straight ahead.
 int GH_MonsterTestOp(int op, int arg)
 {
+    static const mobjtype_t kinds2[5] = { MT_GORC, MT_GORC, MT_GRAT, MT_GWRT, MT_GWCH };
     static const mobjtype_t kinds[9] = { MT_SERGEANT, MT_SERGEANT, MT_TROOP, MT_POSSESSED, MT_BRUISER,
                                          MT_GIMP, MT_SNKE, MT_CLNK, MT_KNIG };
     mobj_t *pmo = PlayerMo(), *t;
@@ -905,8 +925,8 @@ int GH_MonsterTestOp(int op, int arg)
     CellOf(pmo, 0, &px, &py);
     if (op == 1 || op == 5)
     {
-        mobjtype_t type = kinds[arg % 10 <= 8 ? arg % 10 : 0];
-        int from = op == 1 ? 3 : arg / 10, to = op == 1 ? 6 : arg / 10;
+        mobjtype_t type = arg >= 100 ? kinds2[arg % 10 <= 4 ? arg % 10 : 0] : kinds[arg % 10 <= 8 ? arg % 10 : 0];
+        int from = op == 1 ? 3 : arg % 100 / 10, to = op == 1 ? 6 : arg % 100 / 10;
         pathmap_t *m;
         ForgetMaps();
         m = PathTo(px, py, 1, 0);
@@ -921,9 +941,10 @@ int GH_MonsterTestOp(int op, int arg)
     if (op == 6)
     {
         int d = GH_GetFacing();
-        x = px + dirx[d] * (arg / 10);
-        y = py + diry[d] * (arg / 10);
-        return OnMap(x, y) && !CellTaken(NULL, x, y) && SpawnAwake(x, y, kinds[arg % 10 <= 8 ? arg % 10 : 0]) != NULL;
+        mobjtype_t type = arg >= 100 ? kinds2[arg % 10 <= 4 ? arg % 10 : 0] : kinds[arg % 10 <= 8 ? arg % 10 : 0];
+        x = px + dirx[d] * (arg % 100 / 10);
+        y = py + diry[d] * (arg % 100 / 10);
+        return OnMap(x, y) && !CellTaken(NULL, x, y) && SpawnAwake(x, y, type) != NULL;
     }
     if (op == 4)
     {

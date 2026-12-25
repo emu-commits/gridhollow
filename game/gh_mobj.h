@@ -24,7 +24,8 @@ typedef struct
     int lastx, lasty;    // cell where it last knew the player to be
     int lost;            // turns since it last saw or heard the player
     int moves, attacks;  // counters, for the smoke test
-    int burn;            // turns (seconds at full speed) it still burns from the wand; new fields go last
+    int burn;            // turns (seconds at full speed) it still burns from the wand
+    int called;          // helpers it has called up (the witch); new fields go last
 } gh_mobj_t;
 
 #endif

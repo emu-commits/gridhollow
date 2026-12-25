@@ -152,7 +152,9 @@ static void BWeapon(int dist)
     player_t *p = BP();
     int w = wp_fist;
     if (p->weaponowned[wp_staff]) w = wp_staff;
+    if (p->weaponowned[wp_blade]) w = wp_blade;
     if (p->weaponowned[wp_chainsaw]) w = wp_chainsaw;
+    if (p->weaponowned[wp_brand]) w = wp_brand;
     if (p->ammo[am_clip] > 0) w = wp_pistol;
     if (p->weaponowned[wp_wand] && p->ammo[am_crystal] > 0) w = wp_wand;
     // One it can keep whatever the distance: changing over takes half a second.
@@ -160,9 +162,17 @@ static void BWeapon(int dist)
     if (p->weaponowned[wp_chaingun] && p->ammo[am_clip] > 4) w = wp_chaingun;
     if (p->weaponowned[wp_shotgun] && p->ammo[am_shell] > 0 && dist <= 6 && w != wp_crossbow) w = wp_shotgun;
     if (p->weaponowned[wp_scepter] && p->ammo[am_crystal] > 1) w = wp_scepter;
+    if (p->weaponowned[wp_skull] && p->ammo[am_crystal] > 2) w = wp_skull;
+    if (p->weaponowned[wp_eye] && p->ammo[am_crystal] > 0 && p->health * 2 < gh_run.maxhp) w = wp_eye;
     if (p->weaponowned[wp_plasma] && p->ammo[am_cell] > 0) w = wp_plasma;
     if (p->weaponowned[wp_missile] && p->ammo[am_misl] > 0 && dist >= 3) w = wp_missile;
     if (w != (int)p->readyweapon && GH_SelectWeapon(w)) ghn_settle(600);
+}
+
+// Can what it holds hurt from afar?
+static int BShoots(player_t *p)
+{
+    return weaponinfo[p->readyweapon].ammo != am_noammo && (p->readyweapon != wp_brand || p->ammo[am_crystal] >= 3);
 }
 
 static int BLoot(mobj_t *mo)
@@ -270,7 +280,7 @@ int BotFloor(int max)
         if (t)
         {
             BWeapon(dist);
-            if (weaponinfo[p->readyweapon].ammo != am_noammo || dist == 1)
+            if (BShoots(p) || dist == 1)
             {
                 { int f = BFace(dir); if (f == -3) return -3; if (f < 0) continue; }
                 if (bot_verbose > 1) printf("  fire at %s dist %d hp %d\n", GH_NameOf(t), dist, t->health);
@@ -334,21 +344,22 @@ int LiveFloor(int maxtics)
             d = P_AproxDistance(mo->x - p->mo->x, mo->y - p->mo->y);
             if (d < best && P_CheckSight(p->mo, mo)) { best = d; t = mo; }
         }
-        if (t && best > 200 * FRACUNIT && p->ammo[0] + p->ammo[1] + p->ammo[2] + p->ammo[3] + p->ammo[am_bolt] + p->ammo[am_crystal] == 0)
-            t = NULL;           // nothing to shoot with: walk on
         if (t)
         {
             // Changing weapons takes time, and the target may be gone after it.
             fixed_t tx = t->x, ty = t->y;
             BWeapon(best >> 22);
-            if (weaponinfo[p->readyweapon].ammo == am_noammo && best > 64 * FRACUNIT) fwd = 50;
-            else if (best < 160 * FRACUNIT && weaponinfo[p->readyweapon].ammo != am_noammo) fwd = -40;
+            if (best > 200 * FRACUNIT && !BShoots(p))
+                goto walk;      // nothing to shoot with: walk on
+            if (!BShoots(p) && best > 64 * FRACUNIT) fwd = 50;
+            else if (best < 160 * FRACUNIT && BShoots(p)) fwd = -40;
             turn = BTurnTo(tx, ty, &off);
             if (tics % 96 == 0) dodge = -dodge;
             side = 30 * dodge;
             if (off < 1500) GH_LiveTap();
         }
         else
+        walk:
         {
             int gx = -1, gy = -1, r = BGoal(&gx, &gy, &retries), x, y, k = 0;
             if (r == 1) continue;

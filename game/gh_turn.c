@@ -181,17 +181,18 @@ int GH_FilterKey(int pressed, int *keyp)
     {
         // Pick the weapon here: a key for one you don't own costs no turn.
         // A key with more than one weapon goes round those you own, best first.
-        static const int slot[7][3] = {
-            { wp_chainsaw, wp_staff, wp_fist }, { wp_wand, wp_pistol, -1 }, { wp_shotgun, wp_crossbow, -1 },
-            { wp_chaingun, -1, -1 }, { wp_missile, -1, -1 }, { wp_plasma, wp_scepter, -1 }, { wp_bfg, -1, -1 } };
+        static const int slot[7][5] = {
+            { wp_chainsaw, wp_brand, wp_blade, wp_staff, wp_fist }, { wp_wand, wp_pistol, wp_eye, -1, -1 },
+            { wp_shotgun, wp_crossbow, -1, -1, -1 }, { wp_chaingun, -1, -1, -1, -1 }, { wp_missile, -1, -1, -1, -1 },
+            { wp_plasma, wp_scepter, -1, -1, -1 }, { wp_bfg, wp_skull, -1, -1, -1 } };
         const int *s = slot[key - '1'];
         int i, now = -1, wp = s[0];
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < 5; i++)
             if (s[i] == (int)Player()->readyweapon)
                 now = i;
-        for (i = 1; i <= 3; i++)
+        for (i = 1; i <= 5; i++)
         {
-            int k = (now + i) % 3;
+            int k = (now + i) % 5;
             if (s[k] >= 0 && Player()->weaponowned[s[k]])
             {
                 wp = s[k];

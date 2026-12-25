@@ -243,5 +243,25 @@ sfxinfo_t S_sfx[] =
   SOUND("mumdth", 70),
   SOUND("wizsit", 70),
   SOUND("ghland", 10), // Gridhollow
+  // Gridhollow: from art/lastermaul/sounds
+  SOUND("orcsit", 70),
+  SOUND("orcpai", 70),
+  SOUND("orcdth", 70),
+  SOUND("ratsit", 70),
+  SOUND("ratatk", 70),
+  SOUND("ratdth", 70),
+  SOUND("wrtsit", 70),
+  SOUND("wrtatk", 70),
+  SOUND("wrtdth", 70),
+  SOUND("wchsit", 70),
+  SOUND("wchpai", 70),
+  SOUND("wchdth", 70),
+  SOUND("bldswg", 70),
+  SOUND("bldhit", 70),
+  SOUND("flmsht", 70),
+  SOUND("orbsht", 70),
+  SOUND("orbhit", 70),
+  SOUND("eyesht", 70),
+  SOUND("eyehit", 70),
 };
 

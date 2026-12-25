@@ -742,7 +742,7 @@ static void Look(void)
 }
 
 // ---------------------------------------------------------------------------
-// Blasphemer's weapons and creatures, at both paces
+// Blasphemer's and Laestermaul's weapons and creatures, at both paces
 
 static void Tics(int n);
 
@@ -800,9 +800,12 @@ static void Arms(void)
 {
     static const struct { int type, x; const char *name; } finds[] = {
         { MT_WSTF, wp_staff, "bladed staff" }, { MT_WGWN, wp_wand, "fire wand" },
-        { MT_WBOW, wp_crossbow, "crossbow" }, { MT_WBLS, wp_scepter, "crystal scepter" } };
+        { MT_WBOW, wp_crossbow, "crossbow" }, { MT_WBLS, wp_scepter, "crystal scepter" },
+        { MT_WBLD, wp_blade, "jagged blade" }, { MT_WBRN, wp_brand, "burning blade" },
+        { MT_WSKS, wp_skull, "skull staff" }, { MT_WEYE, wp_eye, "eye staff" } };
     static const struct { int type; const char *name; } beasts[] = {
-        { MT_GIMP, "imp" }, { MT_SNKE, "serpent" }, { MT_CLNK, "fiend" }, { MT_KNIG, "horned demon" } };
+        { MT_GIMP, "imp" }, { MT_SNKE, "serpent" }, { MT_CLNK, "fiend" }, { MT_KNIG, "horned demon" },
+        { MT_GORC, "orc" }, { MT_GRAT, "ratman" }, { MT_GWRT, "wraith" }, { MT_GWCH, "witch" } };
     int pace, i, n, hp;
     for (pace = 0; pace < 2; pace++)
     {
@@ -812,7 +815,7 @@ static void Arms(void)
         KillAll();
         Go(2, 5); GH_DebugOp(15, 0);
 
-        for (i = n = 0; i < 4; i++)
+        for (i = n = 0; i < 8; i++)
         {
             mobj_t *mo = P_SpawnMobj(BP()->mo->x, BP()->mo->y, ONFLOORZ, finds[i].type);
             P_TouchSpecialThing(mo, BP()->mo);
@@ -820,7 +823,7 @@ static void Arms(void)
                 && (int)BP()->pendingweapon == finds[i].x;
         }
         ghn_settle(600);
-        Check(n == 4 && BP()->ammo[am_bolt] >= 10 && BP()->ammo[am_crystal] >= 30, "%s: all four can be picked up, with something to fire", p);
+        Check(n == 8 && BP()->ammo[am_bolt] >= 10 && BP()->ammo[am_crystal] >= 30, "%s: all eight can be picked up, with something to fire", p);
 
         // Two in a row: the staff reaches both.
         Hold(wp_staff);
@@ -857,7 +860,79 @@ static void Arms(void)
         Check(a->health < 900 && b->health < 900 && BP()->ammo[am_crystal] == n - 6, "%s: the scepter's splinters reach the one behind (%d and %d)", p, 900 - a->health, 900 - b->health);
         KillAll();
 
-        for (i = 0; i < 4; i++)
+        // The blade: two in a row, only the first is in reach.
+        Hold(wp_blade);
+        a = Ahead(1, MT_KNIG); b = Ahead(2, MT_KNIG);
+        Fire(5);
+        Check(a->health < 900 && b->health == 900, "%s: the jagged blade hits what is next to you (%d)", p, 900 - a->health);
+        KillAll();
+
+        // The burning one: three crystals a swing, and it still cuts without them.
+        Hold(wp_brand);
+        a = Ahead(4, MT_KNIG);
+        n = BP()->ammo[am_crystal];
+        for (i = 0; i < 8 && !a->gh.burn; i++) Fire(1);
+        Check(a->gh.burn > 0 && a->health < 900 && BP()->ammo[am_crystal] == n - 3 * i, "%s: the burning blade throws fire, three crystals a swing", p);
+        KillAll();
+        BP()->ammo[am_crystal] = 2;
+        a = Ahead(1, MT_KNIG);
+        Fire(5);
+        Check(a->health < 900 && a->gh.burn > 0 && BP()->ammo[am_crystal] == 2 && BP()->readyweapon == wp_brand,
+              "%s: and with none left it cuts and burns (%d)", p, 900 - a->health);
+        KillAll();
+
+        // The orb goes round to something that isn't in the sights.
+        Hold(wp_skull);
+        a = Ahead(5, MT_KNIG);
+        P_UnsetThingPosition(a); a->y += 2 * 64 * FRACUNIT; P_SetThingPosition(a);
+        n = BP()->ammo[am_crystal];
+        Fire(4);
+        Check(a->health < 900 && BP()->ammo[am_crystal] == n - 12, "%s: the skull staff's orb finds one two cells to the side (%d)", p, 900 - a->health);
+        KillAll();
+
+        Hold(wp_eye);
+        a = Ahead(3, MT_KNIG);
+        BP()->health = BP()->mo->health = 20;
+        n = BP()->ammo[am_crystal];
+        Fire(5);
+        Check(a->health < 900 && BP()->health > 20 && BP()->ammo[am_crystal] == n - 5, "%s: the eye staff takes %d and gives back %d", p, 900 - a->health, BP()->health - 20);
+        BP()->health = BP()->mo->health = gh_run.maxhp;
+        KillAll();
+
+        // An orc behind its shield, from the front and from the back.
+        {
+            int front, back;
+            a = Ahead(2, MT_GORC);
+            P_SetMobjState(a, S_GORC_GRD1);
+            a->angle = R_PointToAngle2(a->x, a->y, BP()->mo->x, BP()->mo->y);
+            front = GH_OnDamage(a, BP()->mo, BP()->mo, 30);
+            a->angle += ANG180;
+            back = GH_OnDamage(a, BP()->mo, BP()->mo, 30);
+            Check(front == 10 && back == 30, "%s: the orc's shield lets %d of 30 through in front, %d behind", p, front, back);
+            KillAll();
+        }
+        // The wraith mends on what it takes; the witch calls two of them, no more.
+        if (pace) { GH_LiveStick(0, 0, 0, 1); Tics(70); }      // no tap left waiting
+        a = Ahead(1, MT_GWRT);
+        a->health = 5; a->target = BP()->mo; a->gh.lastx = BX(); a->gh.lasty = BY(); a->gh.frozen = 0;
+        P_SetMobjState(a, a->info->seestate);
+        for (i = 0; i < 12 && a->health <= 5; i++) { if (pace) GH_LiveStick(0, 0, 0, 1); if (pace) Tics(35); else PressN("z"); }
+        GH_LiveStick(0, 0, 0, 0);
+        Check(a->health > 5 && a->health <= a->info->spawnhealth, "%s: a wraith heals on its claws (5 to %d)", p, a->health);
+        KillAll();
+        GH_DebugOp(3, 0);
+        gh_run.maxhp += 5000; BP()->health = BP()->mo->health = gh_run.maxhp;
+        a = Ahead(5, MT_GWCH);
+        a->health = 40; a->target = BP()->mo; a->gh.lastx = BX(); a->gh.lasty = BY(); a->gh.frozen = 0;
+        P_SetMobjState(a, a->info->seestate);
+        for (i = 0; i < 40; i++) { if (pace) GH_LiveStick(0, 0, 0, 1); if (pace) Tics(35); else PressN("z"); }
+        GH_LiveStick(0, 0, 0, 0);
+        n = GH_DebugState(33);
+        Check(a->gh.called == 2 && n == 3, "%s: the losing witch calls two wraiths, and her flames spare them (%d stand)", p, n);
+        gh_run.maxhp -= 5000; GH_DebugOp(3, 0);
+        KillAll();
+
+        for (i = 0; i < 8; i++)
         {
             int near = Hurts(beasts[i].type, 1, 12), far = Hurts(beasts[i].type, 5, 12);
             Check(near > 0 && far > 0 && !strcmp(GH_MonsterInfo(beasts[i].type)->name, beasts[i].name),

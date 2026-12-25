@@ -239,6 +239,26 @@ typedef enum
     sfx_mumdth,
     sfx_wizsit,
     sfx_ghland, // Gridhollow: the landing scene
+    // Gridhollow: from art/lastermaul/sounds
+    sfx_orcsit,
+    sfx_orcpai,
+    sfx_orcdth,
+    sfx_ratsit,
+    sfx_ratatk,
+    sfx_ratdth,
+    sfx_wrtsit,
+    sfx_wrtatk,
+    sfx_wrtdth,
+    sfx_wchsit,
+    sfx_wchpai,
+    sfx_wchdth,
+    sfx_bldswg,
+    sfx_bldhit,
+    sfx_flmsht,
+    sfx_orbsht,
+    sfx_orbhit,
+    sfx_eyesht,
+    sfx_eyehit,
     NUMSFX
 } sfxenum_t;
 

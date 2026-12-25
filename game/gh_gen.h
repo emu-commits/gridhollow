@@ -29,11 +29,12 @@ extern int GH_GenTries; // floors tried for the last one built
 
 void GH_MakeFloor(int mode, int depth, unsigned int seed);
 
-// Editor numbers of Blasphemer's things (gh_things.def).
+// Editor numbers of Blasphemer's and Laestermaul's things (gh_things.def).
 enum
 {
-    GH_IMP = 9140, GH_SERPENT, GH_FIEND, GH_DEMON,
-    GH_STAFF = 9150, GH_WAND, GH_BOW, GH_SCEPTER, GH_BOLTS = 9160, GH_CRYSTAL
+    GH_IMP = 9140, GH_SERPENT, GH_FIEND, GH_DEMON, GH_ORC, GH_RATMAN, GH_WRAITH, GH_WITCH,
+    GH_STAFF = 9150, GH_WAND, GH_BOW, GH_SCEPTER, GH_BLADE, GH_BRAND, GH_SKULLSTAFF, GH_EYESTAFF,
+    GH_BOLTS = 9160, GH_CRYSTAL
 };
 
 #endif

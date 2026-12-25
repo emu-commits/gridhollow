@@ -119,6 +119,11 @@ typedef enum
     wp_wand,
     wp_crossbow,
     wp_scepter,
+    // Gridhollow: Laestermaul's
+    wp_blade,
+    wp_brand,
+    wp_skull,
+    wp_eye,
 
     NUMWEAPONS,
     
@@ -136,7 +141,7 @@ typedef enum
     am_cell,	// Plasma rifle, BFG.
     am_misl,	// Missile launcher.
     am_bolt,	// Gridhollow: crossbow
-    am_crystal,	// Gridhollow: fire wand, crystal scepter
+    am_crystal,	// Gridhollow: wand, scepter, burning blade, both other staffs
     NUMAMMO,
     am_noammo	// Unlimited for chainsaw / fist.	
 

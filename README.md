@@ -12,6 +12,8 @@ level can also be played in turns, one grid step at a time.
 
 ![Four fights on Ochre Reach: crossbow, crystal scepter, fire wand and bladed staff against an imp, a horned demon, a fiend and a serpent](docs/screenshots/blasphemer.png)
 
+![Four more on Ochre Reach: the jagged blade against an orc, the burning blade against a ratman, the skull staff's orb, and the eye staff against the witch by the pond](docs/screenshots/lastermaul.png)
+
 ![Six floors of the Descent](docs/screenshots/descent.png)
 
 ![Ochre Reach: the open ground, the outpost with its hauler and dish, the crater, a rover and a walking machine, the round hab and the pond](docs/screenshots/ochre-reach.png)
@@ -47,9 +49,17 @@ level can also be played in turns, one grid step at a time.
   The crossbow looses a heavy bolt and two light ones, quietly. The crystal scepter's shot
   breaks into splinters that hurt every monster near it and never you. Wand and scepter
   share crystals; the crossbow takes bolts.
+- **And four more.** The jagged blade needs no ammo and cuts deep, one cell away. The burning
+  blade does the same, sets things alight and throws three flames for three crystals. The
+  skull staff's orb finds its own way to the nearest creature, for three crystals. The eye
+  staff gives back a third of the harm it does as health, for one.
 - **New creatures**: a winged imp that flits and stings, a serpent that throws embers in
   pairs, an antlered fiend that has to reach you but is quick about it, and a slow, tough
   horned demon that throws burning skulls.
+  An orc whose raised shield stops most of what comes from the front; ratmen in pairs that
+  throw their cleavers; a wraith that drifts over rock and heals on what it takes from you;
+  and a boss, the witch on her maw, who spits three flames at a time and calls wraiths when
+  she is losing.
 - **The Gatehouse**, a hand-made level of five rooms with a key, a locked door and
   the way down. Win and death screens end the run.
 - **The Descent** ([game/gh_gen.c](game/gh_gen.c)): six floors, new every run.
@@ -63,7 +73,9 @@ level can also be played in turns, one grid step at a time.
   a lookout, a canyon with a cave and a pond. Rovers, domes, rocks and dry plants
   stand about, and machines that walk on two legs. All the new weapons and creatures
   are here: the staff and the wand lie on the way out of the landing pad, the crossbow by
-  the wreck in the crater, the scepter in the cave. Find the blue key, open the outpost
+  the wreck in the crater, the scepter in the cave. The jagged blade is by the trail, the eye
+  staff at the way into the canyon, the skull staff on the lookout, and the witch sits by the
+  pond in front of the burning blade. Find the blue key, open the outpost
   and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
   It opens with your ship coming down on the pad ([game/gh_scene.c](game/gh_scene.c)):
   five seconds, inside the game, skipped by a tap and not shown again when you
@@ -72,7 +84,7 @@ level can also be played in turns, one grid step at a time.
   or at full speed whenever you lift your thumbs,
   in the browser, so closing the page loses nothing. Death deletes it.
 - **Installable and offline**: add the page to the home screen and it runs with no
-  connection. The whole download is about 3 MB (5.4 MB unpacked).
+  connection. The whole download is about 3.4 MB (6.3 MB unpacked).
 
 ## How levels work
 Levels are grids of cells, not WAD maps ([game/gh_gen.c](game/gh_gen.c)). At load
@@ -142,5 +154,6 @@ GPL-2.0, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Game data is
 [Freedoom](https://freedoom.github.io/) (BSD-3-Clause), downloaded at build
 time, plus sprites made from the [Ultimate Space Kit](https://quaternius.com/packs/ultimatespacekit.html)
 by Quaternius (CC0) and weapons, creatures and sounds from
-[Blasphemer](https://github.com/Blasphemer/blasphemer) (BSD-3-Clause). Gridhollow uses no id Software game data and is not affiliated with id
+[Blasphemer](https://github.com/Blasphemer/blasphemer) and
+[Lästermaul](https://github.com/GeorgePieVG/lastermaul) (both BSD-3-Clause). Gridhollow uses no id Software game data and is not affiliated with id
 Software.

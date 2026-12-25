@@ -159,7 +159,8 @@
   </div>
 </div>
 <footer>Prototype on the <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a> engine (GPL-2.0) with
-  <a href="https://freedoom.github.io/">Freedoom</a> and <a href="https://github.com/Blasphemer/blasphemer">Blasphemer</a> assets (BSD). Not affiliated with id Software.
+  <a href="https://freedoom.github.io/">Freedoom</a>, <a href="https://github.com/Blasphemer/blasphemer">Blasphemer</a> and
+  <a href="https://github.com/GeorgePieVG/lastermaul">Lästermaul</a> assets (BSD). Not affiliated with id Software.
   Source: <a href="https://github.com/emu-commits/gridhollow">emu-commits/gridhollow</a></footer>
 <script>
   // ---- Weapon picker (see gh_select_weapon in platform/web/gh_web.c) ----
@@ -169,15 +170,19 @@
     { wp: 0, slot: 1, name: 'Fist', ammo: -1 },
     { wp: 7, slot: 1, name: 'Angle grinder', ammo: -1 },
     { wp: 9, slot: 1, name: 'Bladed staff', ammo: -1 },
+    { wp: 13, slot: 1, name: 'Jagged blade', ammo: -1 },
+    { wp: 14, slot: 1, name: 'Burning blade', ammo: 5 },
     { wp: 1, slot: 2, name: 'Pistol', ammo: 0 },
     { wp: 10, slot: 2, name: 'Fire wand', ammo: 5 },
+    { wp: 16, slot: 2, name: 'Eye staff', ammo: 5 },
     { wp: 2, slot: 3, name: 'Shotgun', ammo: 1 },
     { wp: 11, slot: 3, name: 'Crossbow', ammo: 4 },
     { wp: 3, slot: 4, name: 'Minigun', ammo: 0 },
     { wp: 4, slot: 5, name: 'Missile launcher', ammo: 3 },
     { wp: 5, slot: 6, name: 'Polaric energy weapon', ammo: 2 },
     { wp: 12, slot: 6, name: 'Crystal scepter', ammo: 5 },
-    { wp: 6, slot: 7, name: 'SKAG 1337', ammo: 2 }
+    { wp: 6, slot: 7, name: 'SKAG 1337', ammo: 2 },
+    { wp: 15, slot: 7, name: 'Skull staff', ammo: 5 }
   ];
   var AMMO = ['bullets', 'shells', 'cells', 'missiles', 'bolts', 'crystals'];
   var armsEl = document.getElementById('arms'), armList = document.getElementById('armlist');

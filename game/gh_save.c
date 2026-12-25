@@ -35,7 +35,7 @@
 #include "s_sound.h"
 
 #define SAVE_MAGIC 0x31534847   // "GHS1"
-#define SAVE_VERSION 2          // 2: four more weapons, two more kinds of ammo, burning
+#define SAVE_VERSION 3          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
 #define MAX_SAVE (512 * 1024)
 
 extern int prndindex;
@@ -78,15 +78,16 @@ static void IoInt(int *v) { Io(v, 4); }
 
 typedef struct { int magic, version, runsize; unsigned int hash; char summary[48]; } head_t;
 
-// Version 1 knew nine weapons, four kinds of ammo and nothing that burns.
-#define OLD_WEAPONS 9
+// Version 1 knew nine weapons, four kinds of ammo and nothing that burns; version 2
+// knew thirteen weapons, and nobody who calls for help.
 #define OLD_AMMO 4
-#define OLD_RUN_LESS ((int)sizeof(int) * (NUMWEAPONS - OLD_WEAPONS))
-static int Old(void) { return s_loading && s_version == 1; }
+static int Weapons(int version) { return version == 1 ? 9 : version == 2 ? 13 : NUMWEAPONS; }
+static int Old(void) { return s_loading ? s_version < SAVE_VERSION : 0; }
+static int First(void) { return s_loading && s_version == 1; }
 
 static void IoRun(void)
 {
-    int upto = offsetof(gh_run_t, mod) + OLD_WEAPONS * sizeof(int), from = offsetof(gh_run_t, mod) + NUMWEAPONS * sizeof(int);
+    int upto = offsetof(gh_run_t, mod) + Weapons(s_version) * sizeof(int), from = offsetof(gh_run_t, mod) + NUMWEAPONS * sizeof(int);
     if (!Old())
     {
         Io(&gh_run, sizeof(gh_run));
@@ -109,8 +110,8 @@ static int ReadHead(head_t *h)
         return 0;
     Io(h, sizeof(*h));
     s_version = h->version;
-    return !s_bad && h->magic == SAVE_MAGIC && (h->version == 1 || h->version == SAVE_VERSION)
-        && h->runsize == (int)sizeof(gh_run_t) - (h->version == 1 ? OLD_RUN_LESS : 0);
+    return !s_bad && h->magic == SAVE_MAGIC && h->version >= 1 && h->version <= SAVE_VERSION
+        && h->runsize == (int)sizeof(gh_run_t) - (int)sizeof(int) * (NUMWEAPONS - Weapons(h->version));
 }
 
 int GH_SaveExists(void)
@@ -183,8 +184,8 @@ static void IoThing(mobj_t *mo, int *target, int *tracer)
     IoInt(target);
     IoInt(tracer);
     if (Old())
-        mo->gh.burn = 0;
-    Io(&mo->gh, Old() ? offsetof(gh_mobj_t, burn) : sizeof(mo->gh));
+        mo->gh.burn = mo->gh.called = 0;
+    Io(&mo->gh, First() ? offsetof(gh_mobj_t, burn) : Old() ? offsetof(gh_mobj_t, called) : sizeof(mo->gh));
 }
 
 static void IoPlayer(player_t *p)
@@ -195,11 +196,11 @@ static void IoPlayer(player_t *p)
     for (i = 0; i < NUMCARDS; i++) IO(p->cards[i]);
     IO(p->backpack);
     IO(p->readyweapon); IO(p->pendingweapon);
-    if (Old() && p->pendingweapon == OLD_WEAPONS + 1)
+    if (Old() && (int)p->pendingweapon == Weapons(s_version) + 1)
         p->pendingweapon = wp_nochange;
-    for (i = 0; i < (Old() ? OLD_WEAPONS : NUMWEAPONS); i++) IO(p->weaponowned[i]);
-    for (i = 0; i < (Old() ? OLD_AMMO : NUMAMMO); i++) { IO(p->ammo[i]); IO(p->maxammo[i]); }
-    if (Old() && p->backpack)
+    for (i = 0; i < (Old() ? Weapons(s_version) : NUMWEAPONS); i++) IO(p->weaponowned[i]);
+    for (i = 0; i < (First() ? OLD_AMMO : NUMAMMO); i++) { IO(p->ammo[i]); IO(p->maxammo[i]); }
+    if (First() && p->backpack)
         for (i = OLD_AMMO; i < NUMAMMO; i++) p->maxammo[i] = maxammo[i] * 2;
     IO(p->killcount); IO(p->itemcount); IO(p->secretcount);
     IO(p->viewheight); IO(p->deltaviewheight); IO(p->viewz);

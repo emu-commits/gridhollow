@@ -11,6 +11,7 @@ import importlib
 import re
 import struct
 import sys
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -45,16 +46,25 @@ PALLAB[255] = 99                        # 255 means see-through in our files
 
 
 def offsets():
-    """Picture offsets from the set's DeuTex build list."""
+    """Picture offsets from the set's DeuTex build list, which may name another file first."""
     out = {}
-    for line in (src / "wadinfo.txt").read_text(errors="replace").splitlines():
-        m = re.match(r"([A-Z0-9]{6,8})\s+(-?\d+)\s+(-?\d+)\b", line.split("#")[0])
+    path = next(p for p in (src / "wadinfo.txt", src / "buildcfg.txt") if p.exists())
+    for line in path.read_text(errors="replace").splitlines():
+        m = re.match(r"([A-Z0-9]{6,8})(?:\s+[A-Z][A-Z0-9]*)?\s+(-?\d+)\s+(-?\d+)\b", re.split("[#;]", line)[0])
         if m:
             out[m[1]] = (int(m[2]), int(m[3]))
     return out
 
 
 OFFSETS = {**offsets(), **recipe.OFFSETS}
+OTHER_SIDE = getattr(recipe, "OTHER_SIDE", ())
+
+
+def feet_of(rgba):
+    """The middle of what a creature stands on."""
+    ys, xs = np.nonzero(rgba[..., 3] > 127)
+    feet = xs[ys > ys.max() - (ys.max() - ys.min()) // 4]
+    return int(feet.min() + feet.max() + 1) // 2
 
 
 def picture(name):
@@ -65,8 +75,26 @@ def picture(name):
     data = path.read_bytes()
     at = data.find(b"grAb") if path.suffix == ".png" else -1
     h, w = rgba.shape[:2]
-    off = struct.unpack(">ii", data[at + 4: at + 12]) if at > 0 else (w // 2, h // 2)
+    if at > 0:
+        off = struct.unpack(">ii", data[at + 4: at + 12])
+    elif h > 40 and name not in OFFSETS:    # a creature with no place given stands over its feet
+        off = (feet_of(rgba), int(np.nonzero(rgba[..., 3] > 127)[0].max()) - 2)
+    else:
+        off = (w // 2, h // 2)
     off = OFFSETS.get(name, off)
+    if name[:4] in getattr(recipe, "FEET", ()):
+        off = (feet_of(rgba), off[1])
+    if name in getattr(recipe, "RAGS", {}):
+        # Dark cloth over bare skin inside a box counted from the picture's own top left.
+        ys, xs = np.nonzero(rgba[..., 3] > 127)
+        x0, y0, x1, y1 = recipe.RAGS[name]
+        box = rgba[ys.min() + y0: ys.min() + y1, xs.min() + x0: xs.min() + x1]
+        c = box[..., :3].astype(float)
+        skin = c[..., 0] > c[..., 2] * 1.25
+        yy, xx = np.indices(skin.shape)
+        skin &= yy < y1 - y0 - (xx * 5 % 7) // 3                    # a torn hem
+        dark = (c @ [0.30, 0.59, 0.11])[..., None] * (0.52, 0.30, 0.27) * (0.85 + 0.3 * ((xx + yy // 3) % 4 == 0))[..., None]
+        box[..., :3] = np.where(skin[..., None], dark, c)
     off = (off[0], off[1] + recipe.RAISE.get(name[:5], recipe.RAISE.get(name[:4], 0)))
     return rgba, off
 
@@ -102,13 +130,52 @@ for ours, theirs, frames, treat in recipe.TAKE:
         else:                           # views 1 to 5; the engine mirrors the rest
             views = [(str(r), next(n for n in files if n.startswith(f"{theirs}{f}{r}"))) for r in range(1, 6)]
         for r, name in views:
-            write(ours + to + r, *picture(name), treat)
+            if theirs in OTHER_SIDE and r in "234":
+                rgba, off = picture(f"{theirs}{f}{10 - int(r)}")
+                write(ours + to + r, rgba[:, ::-1], (rgba.shape[1] - off[0], off[1]), treat)
+            else:
+                write(ours + to + r, *picture(name), treat)
 for ours, theirs, turn, wide in recipe.LYING:
     rgba, _ = picture(theirs)
     im = Image.fromarray(rgba).rotate(turn, Image.BICUBIC, expand=True)
     im = im.crop(im.getbbox())
     im = im.resize((wide, max(1, round(im.height * wide / im.width))), Image.LANCZOS)
     write(ours + "A0", np.array(im), (im.width // 2, im.height + 1), (1.0, 0.55))
+for ours, theirs, glow, treat in getattr(recipe, "GLOWING", []):
+    # A picture with a ragged glow round it, for a weapon whose fire was only drawn in the hand.
+    rgba, off = picture(theirs)
+    rgba = np.pad(rgba, ((6, 2), (3, 3), (0, 0)))
+    solid = rgba[..., 3] > 127
+    for y, x in zip(*np.nonzero(~solid)):
+        near = solid[y: y + 6, max(0, x - 2): x + 3]        # flames lick upwards
+        reach = 1 + (x * 7 + y // 3 * 5) % 5
+        if near[:reach].any() and y < rgba.shape[0] * 0.68:
+            rgba[y, x] = (*glow[0 if near[:2].any() else 1], 255)
+    write(ours + "A0", rgba, (off[0] + 3, off[1] + 6), treat)
+
+
+RATE = 8000              # small, and these are thuds and growls
+
+
+def sound(ours, theirs, secs, loud):
+    """One of the set's sounds at the game's 8000 Hz, cut to length with a short fade."""
+    with wave.open(str(src / "sounds" / (theirs.lower() + ".wav"))) as w:
+        assert (w.getnchannels(), w.getsampwidth()) == (1, 1), theirs
+        rate, pcm = w.getframerate(), np.frombuffer(w.readframes(w.getnframes()), np.uint8).astype(float) - 128
+    if rate != RATE:                   # average first, so nothing high folds back as a whistle
+        n = max(1, round(rate / RATE))
+        pcm = np.convolve(pcm, np.ones(n) / n, "same")
+        pcm = np.interp(np.arange(0, len(pcm), rate / RATE), np.arange(len(pcm)), pcm)
+    if len(pcm) > secs * RATE:
+        pcm = pcm[:int(secs * RATE)] * np.minimum(1, np.arange(int(secs * RATE))[::-1] / 1200)
+    with wave.open(str(dst / "sounds" / (ours + ".wav")), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(1), w.setframerate(RATE)
+        w.writeframes(np.clip(np.round(pcm * loud) + 128, 0, 255).astype(np.uint8).tobytes())
+
+
 for s in recipe.SOUNDS:
-    (dst / "sounds" / (s + ".wav")).write_bytes((src / "sounds" / (s.lower() + ".wav")).read_bytes())
+    if isinstance(s, tuple):
+        sound(*s)
+    else:
+        (dst / "sounds" / (s + ".wav")).write_bytes((src / "sounds" / (s.lower() + ".wav")).read_bytes())
 print(sum(1 for _ in dst.glob("*.png")), "pictures,", len(recipe.SOUNDS), "sounds")

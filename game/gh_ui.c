@@ -219,7 +219,8 @@ static void DrawHud(void)
     Text(130, y + 2, buf, C_WHITE, 1);
 
     if (ammo == am_noammo)
-        snprintf(buf, sizeof(buf), "%s", p->readyweapon == wp_chainsaw ? "GRINDER" : p->readyweapon == wp_staff ? "STAFF" : "FISTS");
+        snprintf(buf, sizeof(buf), "%s", p->readyweapon == wp_chainsaw ? "GRINDER" : p->readyweapon == wp_staff ? "STAFF"
+                 : p->readyweapon == wp_blade ? "BLADE" : "FISTS");
     else
     {
         static const char *const names[] = { "BUL", "SHL", "CEL", "MIS", "BLT", "CRY" };

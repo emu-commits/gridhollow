@@ -137,8 +137,8 @@ int GH_LiveKey(int pressed, int key)
 
 int GH_NextWeapon(void)
 {
-    static const int order[] = { wp_fist, wp_chainsaw, wp_staff, wp_pistol, wp_wand, wp_shotgun, wp_crossbow,
-                                 wp_chaingun, wp_scepter, wp_missile, wp_plasma, wp_bfg };
+    static const int order[] = { wp_fist, wp_chainsaw, wp_staff, wp_blade, wp_brand, wp_pistol, wp_wand, wp_eye, wp_shotgun,
+                                 wp_crossbow, wp_chaingun, wp_scepter, wp_skull, wp_missile, wp_plasma, wp_bfg };
     const int n = sizeof(order) / sizeof(order[0]);
     player_t *p = P();
     int now = p->pendingweapon != wp_nochange ? p->pendingweapon : p->readyweapon, i, k;
@@ -150,10 +150,13 @@ int GH_NextWeapon(void)
     {
         int wp = order[(i + k) % n];
         ammotype_t a = weaponinfo[wp].ammo;
-        if (!p->weaponowned[wp] || (a != am_noammo && p->ammo[a] < (wp == wp_scepter ? 2 : 1)))
+        if (!p->weaponowned[wp] || (a != am_noammo && p->ammo[a] < GH_ShotCost(wp)))
             continue;
-        if (wp == wp_fist && (p->weaponowned[wp_chainsaw] || p->weaponowned[wp_staff]))
+        if (wp == wp_fist && (p->weaponowned[wp_chainsaw] || p->weaponowned[wp_staff]
+                          || p->weaponowned[wp_blade] || p->weaponowned[wp_brand]))
             continue;
+        if (wp == wp_blade && p->weaponowned[wp_brand])
+            continue;           // the same blade, but burning
         if (wp == (int)p->readyweapon)
         {
             p->pendingweapon = wp_nochange;     // all the way round

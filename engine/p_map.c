@@ -312,7 +312,8 @@ boolean PIT_CheckThing (mobj_t* thing)
 	if (tmthing->target 
          && (tmthing->target->type == thing->type || 
 	    (tmthing->target->type == MT_KNIGHT && thing->type == MT_BRUISER)||
-	    (tmthing->target->type == MT_BRUISER && thing->type == MT_KNIGHT) ) )
+	    (tmthing->target->type == MT_BRUISER && thing->type == MT_KNIGHT)||
+	    (tmthing->target->type == MT_GWCH && thing->type == MT_GWRT) ) )	// Gridhollow: the witch's own
 	{
 	    // Don't hit same species as originator.
 	    if (thing == tmthing->target)

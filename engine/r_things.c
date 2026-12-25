@@ -36,6 +36,7 @@
 
 extern fixed_t projectiony; // Gridhollow
 #include "gh_scene.h" // Gridhollow
+int GH_IdleFrame (state_t* st); // Gridhollow: game/gh_rpg.c
 
 #include "doomstat.h"
 
@@ -656,6 +657,7 @@ void R_DrawPSprite (pspdef_t* psp)
     boolean		flip;
     vissprite_t*	vis;
     vissprite_t		avis;
+    int			frame = GH_IdleFrame (psp->state) & FF_FRAMEMASK; // Gridhollow
     
     // decide which patch to use
 #ifdef RANGECHECK
@@ -665,11 +667,11 @@ void R_DrawPSprite (pspdef_t* psp)
 #endif
     sprdef = &sprites[psp->state->sprite];
 #ifdef RANGECHECK
-    if ( (psp->state->frame & FF_FRAMEMASK)  >= sprdef->numframes)
+    if ( frame >= sprdef->numframes)
 	I_Error ("R_ProjectSprite: invalid sprite frame %i : %i ",
 		 psp->state->sprite, psp->state->frame);
 #endif
-    sprframe = &sprdef->spriteframes[ psp->state->frame & FF_FRAMEMASK ];
+    sprframe = &sprdef->spriteframes[ frame ];
 
     lump = sprframe->lump[0];
     flip = (boolean)sprframe->flip[0];

@@ -122,6 +122,11 @@ weaponinfo_t	weaponinfo[NUMWEAPONS] =
     { am_crystal, S_WAND_UP,  S_WAND_DOWN,  S_WAND,  S_WAND_ATK1,  S_NULL },
     { am_bolt,    S_XBOW_UP,  S_XBOW_DOWN,  S_XBOW,  S_XBOW_ATK1,  S_NULL },
     { am_crystal, S_SCEP_UP,  S_SCEP_DOWN,  S_SCEP,  S_SCEP_ATK1,  S_NULL },
+    // Gridhollow: Laestermaul's jagged blade, burning blade, skull staff and eye staff
+    { am_noammo,  S_BLADE_UP, S_BLADE_DOWN, S_BLADE, S_BLADE_ATK1, S_NULL },
+    { am_crystal, S_BRAND_UP, S_BRAND_DOWN, S_BRAND, S_BRAND_ATK1, S_NULL },
+    { am_crystal, S_SKSTF_UP, S_SKSTF_DOWN, S_SKSTF, S_SKSTF_ATK1, S_NULL },
+    { am_crystal, S_EYE_UP,   S_EYE_DOWN,   S_EYE,   S_EYE_ATK1,   S_NULL },
 };
 
 

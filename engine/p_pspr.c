@@ -34,6 +34,7 @@
 #include "sounds.h"
 
 #include "p_pspr.h"
+#include "gh_rpg.h" // Gridhollow
 
 #define LOWERSPEED		FRACUNIT*6
 #define RAISESPEED		FRACUNIT*6
@@ -161,8 +162,8 @@ boolean P_CheckAmmo (player_t* player)
 	count = deh_bfg_cells_per_shot;
     else if (player->readyweapon == wp_supershotgun)
 	count = 2;	// Double barrel.
-    else if (player->readyweapon == wp_scepter)
-	count = 2;	// Gridhollow
+    else if (player->readyweapon >= wp_staff)
+	count = GH_ShotCost (player->readyweapon);	// Gridhollow
     else
 	count = 1;	// Regular.
 
@@ -187,7 +188,9 @@ boolean P_CheckAmmo (player_t* player)
 	{
 	    player->pendingweapon = wp_supershotgun;
 	}
-	// Gridhollow: Blasphemer's
+	// Gridhollow: ours
+	else if (player->weaponowned[wp_skull] && player->ammo[am_crystal] >= 3)
+	    player->pendingweapon = wp_skull;
 	else if (player->weaponowned[wp_scepter] && player->ammo[am_crystal] >= 2)
 	    player->pendingweapon = wp_scepter;
 	else if (player->weaponowned[wp_chaingun]
@@ -204,6 +207,8 @@ boolean P_CheckAmmo (player_t* player)
 	    player->pendingweapon = wp_crossbow;
 	else if (player->weaponowned[wp_wand] && player->ammo[am_crystal])	// Gridhollow
 	    player->pendingweapon = wp_wand;
+	else if (player->weaponowned[wp_eye] && player->ammo[am_crystal])	// Gridhollow
+	    player->pendingweapon = wp_eye;
 	else if (player->ammo[am_clip])
 	{
 	    player->pendingweapon = wp_pistol;
@@ -212,7 +217,11 @@ boolean P_CheckAmmo (player_t* player)
 	{
 	    player->pendingweapon = wp_chainsaw;
 	}
-	else if (player->weaponowned[wp_staff])	// Gridhollow
+	else if (player->weaponowned[wp_brand])	// Gridhollow
+	    player->pendingweapon = wp_brand;
+	else if (player->weaponowned[wp_blade])
+	    player->pendingweapon = wp_blade;
+	else if (player->weaponowned[wp_staff])
 	    player->pendingweapon = wp_staff;
 	else if (player->weaponowned[wp_missile]
 		 && player->ammo[am_misl])

@@ -135,6 +135,13 @@ static const gh_monster_t s_monsters[] = {
     { MT_SNKE,      "serpent",         30, 3, 2,   1, 6,  1, 5,  MT_EMBER,       8,  35, 100, 1, 9141 },
     { MT_CLNK,      "fiend",           44, 3, 3,   2, 6,  0, 0,  -1,            11,  55,  90, 1, 9142 },
     { MT_KNIG,      "horned demon",    68, 4, 3,   2, 8,  3, 5,  MT_BSKUL,       8,  90,  30, 1, 9143 },
+    // Laestermaul's. The orc hides behind its shield (Shielded), ratmen come in packs and
+    // throw their cleavers, the wraith heals on what it takes from you and drifts over
+    // rock, the witch spits three flames at a time and calls wraiths when she is losing.
+    { MT_GORC,      "orc",             46, 5, 3,   2, 6,  2, 5,  MT_SPEAR,       8,  70,  70, 1, 9144 },
+    { MT_GRAT,      "ratman",          20, 3, 2,   1, 7,  1, 6,  MT_CLEAVE,     11,  25, 110, 1, 9145 },
+    { MT_GWRT,      "wraith",          24, 3, 3,   2, 4,  0, 0,  -1,            10,  45,  70, 0, 9146 },
+    { MT_GWCH,      "witch",          260, 4, 4,   4, 6,  3, 6,  MT_FLAME,       8, 350,  12, 0, 9147 },
 };
 #define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))
 
@@ -184,7 +191,17 @@ static const gh_weapon_t s_weapons[NUMWEAPONS] = {
     { "fire wand",        3, 4, 10, 1, 0 },   // and sets it alight
     { "crossbow",         6, 6, 10, 0, 0 },   // the heavy bolt; two light ones do half
     { "crystal scepter",  4, 6, 5, 1, 0 },    // and its splinters, see A_GhShatter
+    { "jagged blade",     4, 7, 5, 0, 1 },    // everything in front, one cell deep
+    { "burning blade",    4, 7, 10, 0, 1 },   // the same, alight, and three flames that do half
+    { "skull staff",      7, 6, 15, 0, 0 },   // the orb finds its own way
+    { "eye staff",        3, 5, 10, 1, 0 },   // a third of the harm done comes back as health
 };
+
+int GH_ShotCost(int wp)
+{
+    // The burning blade throws its flames for 3 crystals and cuts without any.
+    return wp == wp_scepter ? 2 : wp == wp_skull ? 3 : wp == wp_brand || weaponinfo[wp].ammo == am_noammo ? 0 : 1;
+}
 
 const char *GH_WeaponName(int wp) { return wp >= 0 && wp < NUMWEAPONS ? s_weapons[wp].name : "weapon"; }
 
@@ -270,6 +287,8 @@ static int DepthDamage(int d)
     return GH_Live() ? (d * 2 + 3) / 5 : d + d * extra * 20 / 100;
 }
 
+static int Heal(int n);
+
 static void SayHit(mobj_t *t, int dmg, int crit)
 {
     int left = t->health - dmg;
@@ -284,6 +303,22 @@ static void SayHit(mobj_t *t, int dmg, int crit)
 #define BURN_TURNS 4     // how long the wand's fire keeps burning
 
 static int s_raw; // damage already final: hazard floors
+static int s_burning;       // it comes from no side: the wand's fire
+
+// An orc with its shield up lets a third through from the front.
+static int Shielded(mobj_t *t, mobj_t *from, int damage)
+{
+    int st = t->state - states;
+    angle_t off;
+    if (t->type != MT_GORC || s_burning || damage <= 1
+     || !(st == S_GORC_GRD1 || st == S_GORC_GRD2 || st == S_GORC_ATK1 || st == S_GORC_ATK2))
+        return damage;
+    off = R_PointToAngle2(t->x, t->y, from->x, from->y) - t->angle;
+    if (off > ANG45 + ANG45 / 2 && off < -(ANG45 + ANG45 / 2))
+        return damage;
+    S_StartSound(t, sfx_tink);
+    return (damage + 2) / 3;
+}
 
 int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
 {
@@ -315,7 +350,10 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
                : inflictor->type == MT_PLASMA ? wp_plasma
                : inflictor->type == MT_WBOLT ? wp_wand
                : inflictor->type == MT_BOLT || inflictor->type == MT_BOLTS ? wp_crossbow
-               : inflictor->type == MT_SHARD ? wp_scepter : wp_bfg;
+               : inflictor->type == MT_SHARD ? wp_scepter
+               : inflictor->type == MT_FLAME ? wp_brand
+               : inflictor->type == MT_ORB ? wp_skull
+               : inflictor->type == MT_DRAIN ? wp_eye : wp_bfg;
         if (t->type != MT_BARREL && !GH_Live() && GH_Rnd(100) >= GH_HitChance(t) + 15)
         {
             GH_Log("Your shot glances off the %s.", GH_NameOf(t));
@@ -324,10 +362,17 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         damage = PlayerDamage(wp, &crit);
         if (GH_Live())
             damage = damage * 3 / 2;
-        if (inflictor->type == MT_BOLTS)
+        if (inflictor->type == MT_BOLTS || inflictor->type == MT_FLAME)
             damage = (damage + 1) / 2;
-        if (inflictor->type == MT_WBOLT && t->type != MT_BARREL)
+        if ((inflictor->type == MT_WBOLT || inflictor->type == MT_FLAME) && t->type != MT_BARREL)
             t->gh.burn = BURN_TURNS;
+        damage = Shielded(t, source, damage);
+        if (inflictor->type == MT_DRAIN && t->type != MT_BARREL)
+        {
+            int back = Heal(((damage < t->health ? damage : t->health) + 2) / 3);
+            if (back > 0)
+                SAY("It gives you back %d.", back);
+        }
         SayHit(t, damage, crit);
     }
     else if (missile && src)
@@ -339,6 +384,8 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         }
         damage = DepthDamage(GH_Dice(src->rdice, src->rsides));
     }
+    else if (source && source->player && !p)
+        damage = Shielded(t, source, damage);
 
     if (p)
     {
@@ -374,8 +421,6 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
 // Every level raises one trait by itself, in turn: aim, toughness, might.
 static char s_up_line[24];
 static int s_up_turn = -100;
-
-static int Heal(int n);
 
 static void RaiseTrait(int level)
 {
@@ -642,27 +687,28 @@ static void GHA_FirePlasma(player_t *p, pspdef_t *psp)
     gh_shot_done = 1;
 }
 
-// Blasphemer's four.
+// Blasphemer's four, then Laestermaul's.
 
 #define STAFF_REACH 120         // in turns this is two cells
+#define BLADE_REACH 76          // and this one
 
-// Can the staff's sweep touch it?
-static int Swept(mobj_t *mo, mobj_t *t)
+// Can a sweep touch it?
+static int Swept(mobj_t *mo, mobj_t *t, int reach)
 {
     fixed_t d = P_AproxDistance(t->x - mo->x, t->y - mo->y) - t->radius;
     angle_t an = R_PointToAngle2(mo->x, mo->y, t->x, t->y) - mo->angle, wide = GH_Live() ? ANG45 : ANG45 / 4;
-    return d <= STAFF_REACH * FRACUNIT && (an <= wide || an >= -wide)
+    return d <= reach * FRACUNIT && (an <= wide || an >= -wide)
         && t->z <= mo->z + mo->height + 32 * FRACUNIT && t->z + t->height >= mo->z - 24 * FRACUNIT
         && P_CheckSight(mo, t);
 }
 
-void A_GhStaff(player_t *p, pspdef_t *psp)
+// One swing hits everything it touches.
+static int Sweep(player_t *p, int wp, int reach)
 {
     mobj_t *mo = p->mo;
     thinker_t *th;
     int hits = 0;
 
-    (void)psp;
     gh_shot_done = 1;
     GH_Noise(5);
     P_SetMobjState(mo, S_PLAY_ATK2);
@@ -671,14 +717,14 @@ void A_GhStaff(player_t *p, pspdef_t *psp)
         mobj_t *t = (mobj_t *)th;
         int dmg, crit;
         if (th->function.acp1 != (actionf_p1)P_MobjThinker || t == mo || !(t->flags & MF_SHOOTABLE)
-         || t->health <= 0 || !Swept(mo, t))
+         || t->health <= 0 || !Swept(mo, t, reach))
             continue;
         if (!GH_Live() && t->type != MT_BARREL && GH_Rnd(100) >= GH_HitChance(t))
         {
             GH_Log("You miss the %s.", GH_NameOf(t));
             continue;
         }
-        dmg = PlayerDamage(wp_staff, &crit);
+        dmg = PlayerDamage(wp, &crit);
         if (GH_Live())
             dmg = dmg * 3 / 2;
         if (t->type != MT_BARREL)
@@ -687,11 +733,25 @@ void A_GhStaff(player_t *p, pspdef_t *psp)
             P_SpawnPuff(t->x, t->y, t->z + t->height / 2);
         else
             P_SpawnBlood(t->x, t->y, t->z + t->height / 2, dmg);
+        if (wp == wp_brand && t->type != MT_BARREL)
+            t->gh.burn = BURN_TURNS;
         P_DamageMobj(t, mo, mo, dmg);
         hits++;
     }
-    if (hits)
-        S_StartSound(mo, sfx_stfhit);
+    return hits;
+}
+
+void A_GhStaff(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    if (Sweep(p, wp_staff, STAFF_REACH))
+        S_StartSound(p->mo, sfx_stfhit);
+}
+
+void A_GhBlade(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    S_StartSound(p->mo, Sweep(p, wp_blade, BLADE_REACH) ? sfx_bldhit : sfx_bldswg);
 }
 
 // Send a shot off at an angle; where something stands in line, up or down to it.
@@ -707,6 +767,24 @@ static void Loose(mobj_t *mo, mobjtype_t type, angle_t an)
     th->momy = FixedMul(th->info->speed, finesine[an >> ANGLETOFINESHIFT]);
     th->momz = linetarget ? FixedMul(th->info->speed, slope) : 0;
     P_CheckMissileSpawn(th);
+}
+
+void A_GhBrand(player_t *p, pspdef_t *psp)
+{
+    mobj_t *mo = p->mo;
+    int hits, k;
+    (void)psp;
+    hits = Sweep(p, wp_brand, BLADE_REACH);
+    if (p->ammo[am_crystal] >= 3)
+    {
+        angle_t an = GH_Live() ? GH_LiveAim(mo, 16 * 64 * FRACUNIT) : mo->angle;
+        UseAmmo(p, 3);
+        GH_Noise(12);
+        for (k = -1; k <= 1; k++)
+            Loose(mo, MT_FLAME, an + k * (int)(ANG45 / 4));
+    }
+    else
+        S_StartSound(mo, hits ? sfx_bldhit : sfx_bldswg);
 }
 
 static void Shoot(player_t *p, int ammo, int noise)
@@ -740,6 +818,72 @@ void A_GhScepter(player_t *p, pspdef_t *psp)
     (void)psp;
     Shoot(p, 2, 12);
     Launch(p->mo, MT_SHARD);
+}
+
+void A_GhOrb(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    Shoot(p, 3, 14);
+    Launch(p->mo, MT_ORB);
+}
+
+void A_GhEye(player_t *p, pspdef_t *psp)
+{
+    (void)psp;
+    Shoot(p, 1, 8);
+    Launch(p->mo, MT_DRAIN);
+}
+
+// The orb leans towards the nearest creature it can see ahead of it.
+void A_GhSeek(mobj_t *orb)
+{
+    thinker_t *th;
+    mobj_t *best = NULL;
+    fixed_t near = 14 * 64 * FRACUNIT, speed = orb->info->speed;
+    angle_t to, lean = ANG45 / 5;
+    if (!(orb->flags & MF_MISSILE))
+        return;
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        mobj_t *t = (mobj_t *)th;
+        fixed_t d;
+        angle_t off;
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || !(t->flags & MF_COUNTKILL) || t->health <= 0)
+            continue;
+        d = P_AproxDistance(t->x - orb->x, t->y - orb->y);
+        off = R_PointToAngle2(orb->x, orb->y, t->x, t->y) - orb->angle;
+        if (d >= near || (off > ANG90 && off < ANG270) || !P_CheckSight(orb, t))
+            continue;
+        near = d;
+        best = t;
+    }
+    if (best == NULL)
+        return;
+    to = R_PointToAngle2(orb->x, orb->y, best->x, best->y) - orb->angle;
+    if (to < ANG180)
+        orb->angle += to < lean ? to : lean;
+    else
+        orb->angle -= -to < lean ? -to : lean;
+    orb->momx = FixedMul(speed, finecosine[orb->angle >> ANGLETOFINESHIFT]);
+    orb->momy = FixedMul(speed, finesine[orb->angle >> ANGLETOFINESHIFT]);
+    orb->momz = (best->z + best->height / 2 - orb->z) / (near / speed + 1);
+}
+
+// What a weapon in the hand does while nothing happens. Only looks: it runs on the
+// level's own clock, so it stands still when the world does.
+int GH_IdleFrame(state_t *st)
+{
+    int s = st - states;
+    if (s == S_BRAND || s == S_BRAND_UP || s == S_BRAND_DOWN)
+        return leveltime / 4 % 3;
+    if (s == S_SKSTF)
+        return leveltime / 14 & 1;
+    if (s == S_EYE)
+    {
+        int t = leveltime % 97;             // it blinks
+        return t < 3 || (t >= 6 && t < 9) ? 1 : t < 6 ? 2 : 0;
+    }
+    return st->frame;
 }
 
 // The crystal breaks: splinters for every creature near it, never for the player.
@@ -777,7 +921,9 @@ static void Burn(void)
         fire = P_SpawnMobj(t->x, t->y, t->z + t->height * 2 / 3, MT_WBOLT);
         fire->flags &= ~MF_MISSILE;
         P_SetMobjState(fire, S_WBOLT_DIE2);
+        s_burning = 1;
         P_DamageMobj(t, Pl()->mo, Pl()->mo, GH_Dice(1, 4) + gh_run.aim / 3);
+        s_burning = 0;
     }
 }
 
@@ -786,27 +932,77 @@ static void Burn(void)
 
 boolean P_CheckMeleeRange(mobj_t *actor);
 
+// What a creature's claws do beside the harm.
+static void Clawed(mobj_t *mo, int dmg)
+{
+    if (mo->type != MT_GWRT || mo->health <= 0)
+        return;
+    mo->health += dmg;
+    if (mo->health > mo->info->spawnhealth)
+        mo->health = mo->info->spawnhealth;
+}
+
+static void Slow(mobj_t *ball)
+{
+    // Slower than Doom's, since the player is: there has to be time to step aside.
+    ball->momx = ball->momx / 8 * GH_LIVE_BALL;
+    ball->momy = ball->momy / 8 * GH_LIVE_BALL;
+    ball->momz = ball->momz / 8 * GH_LIVE_BALL;
+}
+
+// The witch calls for help twice: when a third of her is gone, and when two are.
+static void Call(mobj_t *mo)
+{
+    if (mo->type != MT_GWCH || mo->gh.called >= 2 || mo->health * 3 >= mo->info->spawnhealth * (2 - mo->gh.called)
+     || !GH_CallUp(mo, MT_GWRT))
+        return;
+    mo->gh.called++;
+    S_StartSound(mo, sfx_wchpai);
+    GH_Log("The witch calls a wraith.");
+}
+
+// Something thrown; the witch throws three.
+static void Throw(mobj_t *mo, mobj_t *t, int missile)
+{
+    mobj_t *ball = P_SpawnMissile(mo, t, missile);
+    int k;
+    if (GH_Live())
+        Slow(ball);
+    if (mo->type != MT_GWCH)
+        return;
+    for (k = -1; k <= 1; k += 2)
+    {
+        ball = P_SpawnMissile(mo, t, missile);
+        ball->angle += k * (int)(ANG45 / 3);
+        ball->momx = FixedMul(ball->info->speed, finecosine[ball->angle >> ANGLETOFINESHIFT]);
+        ball->momy = FixedMul(ball->info->speed, finesine[ball->angle >> ANGLETOFINESHIFT]);
+        if (GH_Live())
+            Slow(ball);
+    }
+}
+
 // Full speed: claws reach as far as in Doom, and bullets go where the monster
 // points, give or take, so a player on the move is missed more often.
 static void LiveMonsterAttack(mobj_t *mo, const gh_monster_t *m)
 {
     mobj_t *t = mo->target;
-    if (m->mdice && P_CheckMeleeRange(mo))
+    int d;
+    // One that drifts over a rock can't claw what stands at the foot of it.
+    int level = !(mo->flags & MF_FLOAT) || (mo->z < t->z + t->height && t->z < mo->z + mo->height);
+    if (m->mdice && level && P_CheckMeleeRange(mo))
     {
         if (mo->type != MT_SERGEANT && mo->type != MT_SHADOWS)
             S_StartSound(mo, sfx_claw);
-        P_DamageMobj(t, mo, mo, DepthDamage(GH_Dice(m->mdice, m->msides)));
+        d = DepthDamage(GH_Dice(m->mdice, m->msides));
+        P_DamageMobj(t, mo, mo, d);
+        Clawed(mo, d);
         return;
     }
     if (!m->rdice)
         return;
     if (m->missile >= 0)
     {
-        mobj_t *ball = P_SpawnMissile(mo, t, m->missile);
-        // Slower than Doom's, since the player is: there has to be time to step aside.
-        ball->momx = ball->momx / 8 * GH_LIVE_BALL;
-        ball->momy = ball->momy / 8 * GH_LIVE_BALL;
-        ball->momz = ball->momz / 8 * GH_LIVE_BALL;
+        Throw(mo, t, m->missile);
         return;
     }
     S_StartSound(mo, mo->type == MT_SHOTGUY ? sfx_shotgn : sfx_pistol);
@@ -827,6 +1023,7 @@ static void GHA_MonsterAttack(mobj_t *mo)
     if (t == NULL || m == NULL || t->health <= 0)
         return;
     A_FaceTarget(mo);
+    Call(mo);
     if (GH_Live())
     {
         LiveMonsterAttack(mo, m);
@@ -846,14 +1043,16 @@ static void GHA_MonsterAttack(mobj_t *mo)
             GH_Log("The %s misses you.", m->name);
             return;
         }
-        P_DamageMobj(t, mo, mo, DepthDamage(GH_Dice(m->mdice, m->msides)));
+        d = DepthDamage(GH_Dice(m->mdice, m->msides));
+        P_DamageMobj(t, mo, mo, d);
+        Clawed(mo, d);
         return;
     }
     if (!m->rdice)
         return;
     if (m->missile >= 0)
     {
-        P_SpawnMissile(mo, t, m->missile);
+        Throw(mo, t, m->missile);
         return;
     }
     S_StartSound(mo, mo->type == MT_SHOTGUY ? sfx_shotgn : sfx_pistol);
@@ -988,6 +1187,10 @@ int GH_TouchItem(mobj_t *special, player_t *p)
         case SPR_WGWN: wp = wp_wand; break;
         case SPR_WBOW: wp = wp_crossbow; break;
         case SPR_WBLS: wp = wp_scepter; break;
+        case SPR_WBLD: wp = wp_blade; break;
+        case SPR_WBRN: wp = wp_brand; break;
+        case SPR_WSKS: wp = wp_skull; break;
+        case SPR_WEYE: wp = wp_eye; break;
         case SPR_AMC1:
             if (!P_GiveAmmo(p, am_bolt, 1))
                 return -1;

@@ -44,6 +44,19 @@ Gridhollow is free software under the GNU General Public License, version 2
 - `art/landing/` holds the ship of the landing scene. It is our own: the lander from
   the level, drawn by `tools/landing/` with the Freedoom textures the level gives it.
   Its sound is made from noise by `tools/build_wad.py`.
+- `art/lastermaul/` holds weapons, creatures, shots and sounds from **Lästermaul**
+  (https://github.com/GeorgePieVG/lastermaul, commit `1012165`), BSD-3-Clause, copyright
+  the contributors to the Lästermaul project. Its license is in `art/lastermaul/COPYING` and
+  in the game data (lump `COPYLAST`). `tools/spriteset/` brought them to the game's colours,
+  gave the witch her rags, and made the skull staff and the burning blade lying on the floor
+  from the other pictures of them. By author, from Lästermaul's `buildcfg.txt`:
+  - Amuscaria: jagged blade, burning blade, black skull staff, bone and eye staff and its
+    shot, wraith, the comets of fire (all first made for Demon Eclipse)
+  - Burgish: orc, its spear and spark; ratman and the cleaver
+  - HorrorMovieRei: witch (first made for Blasphemer), the skull staff's orb (Freedoom)
+  - Sounds: AntonR (ratman, orc's death, blade's hit, burning blade, the orb's burst), Burgish
+    (orc), the LibreQuake project (wraith, witch, blade's swing), Freedoom (the orb),
+    Blasphemer (eye staff)
 - Levels, rules, screens and the 5x7 font are Gridhollow's own.
 - Gridhollow does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

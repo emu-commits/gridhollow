@@ -214,7 +214,10 @@ out = []
 out.append(("GRIDHOLL", b"Gridhollow game data. Graphics and sounds: Freedoom (BSD-3-Clause), see COPYING.\n"
             b"Rover, dome, rocks, plants, walker and the like: made from models by Quaternius (Ultimate Space Kit, CC0).\n"
             b"Staff, wand, crossbow, scepter, horned demon, serpent, fiend, imp and their shots and sounds: Blasphemer\n"
-            b"(BSD-3-Clause), see COPYBLAS.\n"))
+            b"(BSD-3-Clause), see COPYBLAS.\n"
+            b"Blades, skull and eye staffs, orc, ratman, wraith, witch and their shots and sounds: Laestermaul\n"
+            b"(BSD-3-Clause), see COPYLAST.\n"))
+out.append(("COPYLAST", (root / "art" / "lastermaul" / "COPYING").read_bytes()))
 out.append(("COPYBLAS", (root / "art" / "blasphemer" / "COPYING").read_bytes()))
 out.append(("COPYING", (Path(src).parent / "FREEDOOM-COPYING.txt").read_bytes()))
 for n in ("PLAYPAL", "COLORMAP", "GENMIDI", "DMXGUS"):

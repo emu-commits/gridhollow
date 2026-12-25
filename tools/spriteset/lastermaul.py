@@ -1,0 +1,61 @@
+# What Gridhollow takes from Laestermaul (https://github.com/GeorgePieVG/lastermaul),
+# for convert.py. Checked against its buildcfg.txt: every piece here has a named author
+# there and none is marked PLACE HOLDER. (Its GOD1 only means that its own build shows a
+# stand-in where the picture is still being placed; the burning blade is drawn and credited.)
+# Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
+
+# As in blasphemer.py: ours, theirs, their frames in our order, (brightness, colourfulness).
+TAKE = [
+    # In the hand.
+    ("GBLD", "FAXE", "ABCDE", (1.0, 0.75)),         # jagged blade
+    ("GBRN", "FSRD", "ABCDEFGHI", (1.0, 0.75)),     # burning blade
+    ("GSKS", "MSTF", "ADGIJ", (1.0, 0.8)),          # black skull staff (H is one white flash: left out)
+    ("GEYE", "CSSF", "ABCJK", (1.0, 0.8)),          # bone and eye staff
+    # On the floor.
+    ("WBLD", "WFAX", "A", (1.3, 0.75)),
+    ("WEYE", "WCSS", "A", (1.1, 0.8)),
+    # Shots.
+    ("GFLM", "DRFX", "AB", (1.0, 0.9)),             # burning blade, witch
+    ("GORB", "MSP2", "ABEFGH", (1.0, 0.85)),        # skull staff
+    ("GDRN", "CSSF", "DEFGHI", (1.1, 0.85)),        # eye staff
+    ("GSPR", "CTFX", "ABCDEF", (1.0, 0.9)),         # orc
+    ("GCLV", "ETTB", "MNOPQRS", (1.0, 0.8)),        # ratman's cleaver
+    # Creatures.
+    ("GORC", "CENT", "ABCDEFGHIJKLMNOP", (1.12, 0.75)),
+    ("GRAT", "ETTN", "ABCDEFGHIJKLMN", (1.0, 0.8)),
+    ("GWRT", "WRTH", "ABEGHIJKLMNOPQR", (1.35, 0.9)),
+    ("GWCH", "SORC", "ABCDEFGH", (1.0, 0.75)),
+]
+LYING = [("WSKS", "MSTFA0", 24, 26)]
+# The burning blade on the floor is the jagged one with fire round it: ours, theirs, the
+# fire's two colours, treatment.
+GLOWING = [("WBRN", "WFAXA0", ((255, 120, 30), (200, 20, 10)), (1.3, 0.8))]
+
+# Creatures drawn from all sides whose other side says more: the orc's shield arm.
+OTHER_SIDE = {"CENT"}
+
+# Creatures to centre on what they stand on, whatever their list says.
+FEET = {"SORC"}
+
+# The witch comes bare; she gets dark rags: picture, box over the body.
+RAGS = {
+    "SORCA1": (27, 21, 44, 42), "SORCA2A8": (24, 23, 45, 43), "SORCA3A7": (25, 24, 38, 41),
+    "SORCA4A6": (32, 22, 46, 41), "SORCA5": (26, 22, 42, 41),
+    "SORCB1": (42, 22, 57, 42), "SORCB2B8": (33, 23, 50, 44), "SORCB3B7": (24, 23, 41, 46),
+    "SORCB4B6": (28, 22, 45, 43), "SORCB5": (41, 22, 58, 43), "SORCC0": (26, 22, 41, 41),
+}
+
+# Ours, theirs, longest it may run in seconds, loudness.
+SOUNDS = [
+    ("ORCSIT", "TAUR1", 1.0, 0.8), ("ORCPAI", "TAUR4", 0.6, 0.8), ("ORCDTH", "CNTDTH1", 1.1, 1.0),
+    ("RATSIT", "CENT2", 1.1, 1.5), ("RATATK", "ETHIT1", 0.5, 0.8), ("RATDTH", "CENT1", 0.7, 1.0),
+    ("WRTSIT", "RAITH5A", 0.8, 1.1), ("WRTATK", "RAITH1B", 0.8, 2.2), ("WRTDTH", "RATHDTH2", 1.0, 1.0),
+    ("WCHSIT", "SORBOSS1", 1.4, 1.0), ("WCHPAI", "SORBOSS3", 1.2, 1.0), ("WCHDTH", "SORDIE2", 1.5, 1.35),
+    ("BLDSWG", "SWORD2", 0.25, 1.0), ("BLDHIT", "AXE5", 0.5, 0.8), ("FLMSHT", "FIRED5", 0.8, 1.4),
+    ("ORBSHT", "MAGE4", 0.9, 1.0), ("ORBHIT", "IMPACT3", 0.7, 0.8), ("EYESHT", "SPELL1", 0.6, 1.0),
+    ("EYEHIT", "VAMP5", 0.7, 1.2),
+]
+OFFSETS = {}
+# The blades and the skull staff sit where this view wants them: high enough to see the
+# fire, low enough to see past the horns.
+RAISE = {"FSRDA": 26, "FSRDB": 26, "FSRDC": 26, "MSTF": -12}

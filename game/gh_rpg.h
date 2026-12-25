@@ -38,7 +38,7 @@ typedef struct
     int maxhp;
     int bag[NUM_IT];
     int fx[NUM_FX];
-    int mod[13];             // weapon quality, by weapontype_t (9 before save version 2)
+    int mod[17];             // weapon quality, by weapontype_t (13 in save version 2, 9 in 1)
     int kills, turns, potions;
     int over;                // 0 playing, 1 died, 2 won
     int hp_at_floor;         // set when a floor starts, for the first tic
@@ -76,6 +76,7 @@ const char *GH_NameOf(struct mobj_s *mo);
 const char *GH_ItemName(int it);
 const char *GH_ItemHelp(int it);
 const char *GH_WeaponName(int wp);
+int GH_ShotCost(int wp);                // ammo a shot needs; 0 if it can do without
 int GH_XpFor(int level);                // XP needed to go from level to level+1
 int GH_HitChance(struct mobj_s *target); // player's chance with the current weapon, percent
 

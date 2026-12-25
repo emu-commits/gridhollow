@@ -134,6 +134,11 @@ void A_GhWand();
 void A_GhBow();
 void A_GhScepter();
 void A_GhShatter();
+void A_GhBlade();
+void A_GhBrand();
+void A_GhOrb();
+void A_GhSeek();
+void A_GhEye();
 
 
 state_t	states[NUMSTATES] = {

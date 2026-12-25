@@ -24,7 +24,7 @@ this engine go outdoors. December 2026.
 ## What it still lacks
 - **People and wildlife.** The kit's are cartoon animals, so they were left out. Blasphemer's
   imp, serpent, fiend and horned demon stand out better on open sand than Freedoom's do, but
-  they are demons all the same.
+  they are demons all the same. Laestermaul's ratmen come closest to people who live here.
 - **Water.** One deep blue floor, no shore or foam.
 - **Far-off detail.** Rough textures shimmer and flicker at a distance, because the
   engine always draws them at full detail.

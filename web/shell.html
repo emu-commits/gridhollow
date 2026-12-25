@@ -330,9 +330,10 @@
       var l = sides.l, r = sides.r;
       pick(opts.menu() ? l : null, opts.menu() ? r : null);
       if (opts.menu()) return;
-      // Full running speed from half way out; sideways needs a clearer push.
-      var fwd = l && Math.abs(l.y) >= DEAD ? axis(-l.y * 2) * 50 : 0;
-      var side = l ? part(l.x, 0.2, 0.7) * 40 : 0;
+      // The further, the faster, from a walk to a sprint near the rim (GH_LIVE_PUSH
+      // in game/gh_live.h); sideways needs a clearer push.
+      var fwd = l ? part(-l.y, 0.1, 0.9) * 50 : 0;
+      var side = l ? part(l.x, 0.2, 0.9) * 40 : 0;
       var turn = r && Math.abs(r.x) >= DEAD ? -r.x * Math.abs(r.x) * 1600 : 0;
       opts.stick(Math.round(fwd), Math.round(side), Math.round(turn), l || r ? 1 : 0);
     }

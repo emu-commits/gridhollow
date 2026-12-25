@@ -280,8 +280,8 @@ int GH_LiveTic(void)
     }
     else
         s_keyturn = 0;
-    p->cmd.forwardmove = Limit(s_fwd + (s_key[K_FWD] - s_key[K_BACK]) * GH_LIVE_FWD, GH_LIVE_FWD);
-    p->cmd.sidemove = Limit(s_side + (s_key[K_RIGHT] - s_key[K_LEFT]) * GH_LIVE_SIDE, GH_LIVE_SIDE);
+    p->cmd.forwardmove = Limit(s_fwd + (s_key[K_FWD] - s_key[K_BACK]) * GH_LIVE_FWD, GH_LIVE_FWD) * GH_LIVE_PUSH / GH_LIVE_FWD;
+    p->cmd.sidemove = Limit(s_side + (s_key[K_RIGHT] - s_key[K_LEFT]) * GH_LIVE_SIDE, GH_LIVE_SIDE) * GH_LIVE_PUSH / GH_LIVE_FWD;
     p->cmd.angleturn = Limit(turn, GH_LIVE_TURN);
     if (attack)
         p->cmd.buttons |= BT_ATTACK;

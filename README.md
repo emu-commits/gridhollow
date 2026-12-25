@@ -2,7 +2,7 @@
 
 **Gridhollow** (code name) is an open-source roguelike RPG built on
 the original Doom engine, by way of [doomgeneric](https://github.com/ozkl/doomgeneric).
-You run and gun at Doom's own speed with two thumbs, the world freezes the moment
+You run and gun in real time with two thumbs, the world freezes the moment
 you lift them, and the whole thing runs in a phone browser from GitHub Pages. Every
 level can also be played in turns, one grid step at a time.
 
@@ -16,11 +16,13 @@ level can also be played in turns, one grid step at a time.
 
 ## The game so far
 - **Full speed** ([game/gh_live.c](game/gh_live.c)), the default for a new run.
-  Doom's own movement and monsters, on twin sticks. The world runs only while a
+  Doom's own movement and monsters, on twin sticks, with the player at a pace a
+  thumb can steer: a full push covers 233 units a second, about Skyrim's sprint for
+  his height, against 583 in Doom. The world runs only while a
   thumb is on a stick or a key is held; otherwise everything hangs where it is and
   the page stops drawing. Shots bend a little toward a monster in sight, healing
-  items use themselves when health runs low, and monsters hit half as hard as in
-  turns, because they hit more often. **Pace** in the New run menu switches to:
+  items use themselves when health runs low, and monsters hit less than half as
+  hard as in turns, because they hit more often. **Pace** in the New run menu switches to:
 - **Turns on a grid** ([game/gh_turn.c](game/gh_turn.c)). You stand on the centre
   of a 64x64-unit cell (one floor flat), face one of four directions and move one
   cell per action. A step, shot, use, item or wait runs the world for one short
@@ -82,7 +84,7 @@ ARM machine and builds the small-screen program. See
 
 ## Controls
 At full speed:
-- Left stick runs and sidesteps, right stick turns. Any touch on that half of the
+- Left stick walks to sprints, the further the faster, and sidesteps; right stick turns. Any touch on that half of the
   screen will do; the stick works from where the thumb lands.
 - Tap the right stick to fire. Tap, then hold, to keep firing while turning.
 - Lift both thumbs to pause. Use, Weapon (next one with ammo) and Fire sit above the

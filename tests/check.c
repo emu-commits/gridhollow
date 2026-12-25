@@ -3,6 +3,7 @@
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 //   check gridhollow.wad [group]      groups: rules save look levels monsters small floors open views
 #include <stdarg.h>
+#include <math.h>
 #include <stdio.h>
 #include "bot.c.inc"
 #include "gh_gen.h"
@@ -775,14 +776,26 @@ static void Live(void)
     for (n = 0; n < 4 && !moved; n++)
     {
         fx = BP()->mo->x; fy = BP()->mo->y;
-        GH_LiveStick(50, 0, 0, 1); Tics(12); GH_LiveStick(0, 0, 0, 0);
+        GH_LiveStick(50, 0, 0, 1); Tics(16);
+        GH_LiveStick(0, 0, 0, 0);
         moved = P_AproxDistance(BP()->mo->x - fx, BP()->mo->y - fy) >> FRACBITS;
         if (moved < 60) { moved = 0; GH_LiveStick(0, 0, 1600, 1); Tics(10); GH_LiveStick(0, 0, 0, 0); }
     }
-    Check(moved >= 60, "live: running covers %d units in a third of a second", moved);
+    Check(moved >= 60, "live: running covers %d units in half a second", moved);
     fx = BP()->mo->x; fy = BP()->mo->y;
     Tics(50);
     Check(BP()->mo->x == fx && BP()->mo->y == fy && GH_CanSleep(), "live: lifting stops the player on the spot");
+
+    // Top speed: about four times his height a second.
+    Start(MODE_GATEHOUSE | MODE_LIVE, 7);
+    KillAll();
+    GH_LiveStick(50, 0, 0, 1); Tics(12);
+    fx = BP()->mo->x; fy = BP()->mo->y;
+    Tics(5);
+    n = (int)(sqrt(pow(BP()->mo->x - fx, 2) + pow(BP()->mo->y - fy, 2)) / 5 * 35 / FRACUNIT);
+    GH_LiveStick(0, 0, 0, 0); Tics(1);
+    Check(n >= 200 && n <= 235, "live: a full push runs %d units a second", n);
+    ghn_settle(100);
 
     // One tap, one shot, with nobody touching anything else.
     n = BP()->ammo[am_clip];

@@ -326,7 +326,7 @@ static void BuildRows(void)
             break;
         case UI_MODE:
             Row(ROW_PACE, s_live ? "Pace: full speed" : "Pace: in turns",
-                s_live ? "Doom's own speed. Lift your thumbs and it all stops." : "The world waits for you. Nothing moves until you do.");
+                s_live ? "Real time. Lift your thumbs and it all stops." : "The world waits for you. Nothing moves until you do.");
             Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level. Start here.");
             Row(ROW_DESCENT, "The Descent", "Six new floors every run. Death is final.");
             Row(ROW_REACH, "Ochre Reach", "A test of open ground: a landing site on a far moon.");

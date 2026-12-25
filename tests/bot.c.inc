@@ -344,8 +344,8 @@ int LiveFloor(int maxtics)
             if (r == 1) continue;
             if (r < 0) return r;
             if (P_AproxDistance(p->mo->x - GH_CellCentreOf(gx, 0), p->mo->y - GH_CellCentreOf(gy, 1)) < 12 * FRACUNIT) b_skip[gy][gx] = 1;
-            // One it can't get to in half a minute is not worth it.
-            if (++b_tries[gy][gx] > 260) b_skip[gy][gx] = 1;
+            // One it can't get to in a minute is not worth it.
+            if (++b_tries[gy][gx] > 520) b_skip[gy][gx] = 1;
             x = gx; y = gy;
             while (b_dist[y][x] > 1 && k++ < 4096)
                 for (i = 0; i < 4; i++)
@@ -359,7 +359,7 @@ int LiveFloor(int maxtics)
             turn = BTurnTo(GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1), &off);
             if (off < 3000) fwd = 50; else if (off < 7000) fwd = 15;
             // Running past the same corner over and over: take it slowly.
-            if (b_tries[gy][gx] > 260 && fwd > 20) fwd = 20;
+            if (b_tries[gy][gx] > 520 && fwd > 20) fwd = 20;
             // Circling a barrel, say: back off and come at it from the side.
             if (BX() * 100 + BY() != cell) { cell = BX() * 100 + BY(); here = 0; }
             if (++here > 40 && (here >> 3 & 3) == 0) { fwd = -50; side = 40 * dodge; }

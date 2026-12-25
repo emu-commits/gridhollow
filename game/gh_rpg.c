@@ -254,9 +254,10 @@ static int MonsterHits(mobj_t *mo, int bonus)
 static int DepthDamage(int d)
 {
     int extra = GH_MODE() == MODE_DESCENT ? gh_run.depth - 1 : 0;
-    // Full speed lets monsters attack far more often than once a turn, and the
+    // Full speed lets monsters attack far more often than once a turn, and a slower
+    // player than Doom's is easier to catch, so two fifths. No scaling by floor: the
     // deeper floors are harder enough for what lives there.
-    return GH_Live() ? (d + 1) / 2 : d + d * extra * 20 / 100;
+    return GH_Live() ? (d * 2 + 3) / 5 : d + d * extra * 20 / 100;
 }
 
 static void SayHit(mobj_t *t, int dmg, int crit)
@@ -640,7 +641,11 @@ static void LiveMonsterAttack(mobj_t *mo, const gh_monster_t *m)
         return;
     if (m->missile >= 0)
     {
-        P_SpawnMissile(mo, t, m->missile);
+        mobj_t *ball = P_SpawnMissile(mo, t, m->missile);
+        // Slower than Doom's, since the player is: there has to be time to step aside.
+        ball->momx = ball->momx / 8 * GH_LIVE_BALL;
+        ball->momy = ball->momy / 8 * GH_LIVE_BALL;
+        ball->momz = ball->momz / 8 * GH_LIVE_BALL;
         return;
     }
     S_StartSound(mo, mo->type == MT_SHOTGUY ? sfx_shotgn : sfx_pistol);

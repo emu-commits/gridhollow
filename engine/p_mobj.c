@@ -31,6 +31,7 @@
 
 #include "s_sound.h"
 
+#include "gh_live.h" // Gridhollow
 #include "doomstat.h"
 
 
@@ -229,8 +230,10 @@ void P_XYMovement (mobj_t* mo)
     }
     else
     {
-	mo->momx = FixedMul (mo->momx, FRICTION);
-	mo->momy = FixedMul (mo->momy, FRICTION);
+	fixed_t	friction = player && GH_Live() ? GH_LIVE_GRIP : FRICTION; // Gridhollow
+
+	mo->momx = FixedMul (mo->momx, friction);
+	mo->momy = FixedMul (mo->momy, friction);
     }
 }
 

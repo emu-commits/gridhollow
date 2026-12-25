@@ -12,11 +12,19 @@
 
 struct mobj_s;
 
-// Furthest each stick axis goes, in the engine's own units: Doom's running
-// speeds, and a turn of about 300 degrees a second.
+// Furthest each stick axis goes, and a turn of about 300 degrees a second.
 #define GH_LIVE_FWD   50
 #define GH_LIVE_SIDE  40
 #define GH_LIVE_TURN  1600
+
+// How fast that is. Doom's marine covers 583 units, ten times his own height, a
+// second, and slides to a halt; too fast to steer with a thumb. Skyrim's hero runs
+// about 3 heights and sprints 4. A full push here is 233 units, a sprint; two
+// thirds of one is a run. More grip than Doom's 0xe800, so he starts and stops
+// in half the time. Speed = PUSH * 2048 / (0x10000 - GRIP) units a tic.
+#define GH_LIVE_PUSH  40
+#define GH_LIVE_GRIP  0xd000
+#define GH_LIVE_BALL  5          // monsters' shots fly at this many eighths of Doom's speed
 
 int GH_Live(void);               // this run is at full speed
 

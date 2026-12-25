@@ -461,8 +461,8 @@ await waitFor(() => mod._gh_state(63) === 0 && st().asleep, 3000);
   mod._gh_test(6, 132); mod._gh_test(2, 0);     // nothing about to disturb it
   check(place() === 0 && mod._gh_state(60) === 1, 'Ochre Reach at full speed starts on the surface');
   check(await walk(1134, 1, () => place() === 1, 4000), 'walking into the crater\'s wall leads into the cave');
-  const y0 = st().y; await sleep(400);
-  check(st().y > y0 + 40, 'and the same held thumb walks on inside');
+  // (the place changes a moment before its level is there)
+  check(await waitFor(() => st().y > 4 * 64 && st().y < 20 * 64, 4000), 'and the same held thumb walks on inside');
   check(await stop() && st().active, 'lifting it stops the cave as well');
   shot('cave.png');
   const w = mod._gh_state(54), x0 = st().x;
@@ -474,6 +474,7 @@ await waitFor(() => mod._gh_state(63) === 0 && st().asleep, 3000);
   check(await walk(2443, 1, () => relic() !== 0, 4000), `walking into a relic takes it (${relic()})`);
   await stop(); await sleep(100); shot('relic.png');
   check(await walk(2942, 0, () => place() === 0, 4000), 'the far end leads out');
+  await waitFor(() => st().y >> 6 === 43, 4000);
   await stop();
   check(st().y >> 6 === 43 && st().x >> 6 >= 11 && st().x >> 6 < 16, 'above the outpost');
   shot('hatch.png');

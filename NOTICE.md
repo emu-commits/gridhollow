@@ -1,6 +1,6 @@
 # Credits and licenses
 
-Ochre Reach (code name Gridhollow) is free software under the GNU General Public License, version 2
+Ochre Wake (code name Gridhollow) is free software under the GNU General Public License, version 2
 (see `LICENSE`).
 
 ## Engine
@@ -61,6 +61,6 @@ Ochre Reach (code name Gridhollow) is free software under the GNU General Public
   - Sounds: AntonR (ratman, orc's death, blade's hit, burning blade, the orb's burst), Burgish
     (orc), the LibreQuake project (wraith, witch, blade's swing), Freedoom (the orb),
     Blasphemer (eye staff); the cave's slab and the relics' sounds: AntonR, and PUZSLV (Blasphemer)
-- Levels, rules, screens and the 5x7 font are Ochre Reach's own.
-- Ochre Reach does not use or distribute any of id Software's commercial game
+- Levels, rules, screens and the 5x7 font are Ochre Wake's own.
+- Ochre Wake does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

@@ -1,6 +1,6 @@
-# Ochre Reach
+# Ochre Wake
 
-**Ochre Reach** is an open-source action RPG built on the original Doom engine, by way of
+**Ochre Wake** is an open-source action RPG built on the original Doom engine, by way of
 [doomgeneric](https://github.com/ozkl/doomgeneric). It began under the code name Gridhollow, which
 the repository, the web address and the source files keep.
 You run and gun in real time with two thumbs, the world freezes the moment
@@ -72,7 +72,7 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   floor. Monsters and finds change with depth, and each floor has its own look.
   Death is final: the save goes with you. Add `?seed=123` to the page address to
   play the same floors again.
-- **Ochre Reach** ([game/gh_outdoor.c](game/gh_outdoor.c)), the first moon, which gives the game its name, and
+- **Ochre Reach** ([game/gh_outdoor.c](game/gh_outdoor.c)), the first moon and
   where a new game starts: a landing site on a desert moon, with an outpost to the north, a crater,
   a lookout, a canyon with a cave and a pond. Rovers, domes, rocks and dry plants
   stand about, and machines that walk on two legs. All the new weapons and creatures
@@ -169,5 +169,5 @@ GPL-2.0, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Game data is
 time, plus sprites made from the [Ultimate Space Kit](https://quaternius.com/packs/ultimatespacekit.html)
 by Quaternius (CC0) and weapons, creatures and sounds from
 [Blasphemer](https://github.com/Blasphemer/blasphemer) and
-[Lästermaul](https://github.com/GeorgePieVG/lastermaul) (both BSD-3-Clause). Ochre Reach uses no id Software game data and is not affiliated with id
+[Lästermaul](https://github.com/GeorgePieVG/lastermaul) (both BSD-3-Clause). Ochre Wake uses no id Software game data and is not affiliated with id
 Software.

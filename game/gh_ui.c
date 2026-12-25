@@ -18,6 +18,7 @@
 #include "gh_ui.h"
 #include "gh_level.h"
 #include "gh_live.h"
+#include "gh_relic.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
 #include "gh_scene.h"
@@ -248,8 +249,26 @@ static void DrawHud(void)
             Fill(x, y + 3, 4, 5, col[i]);
             x += 6;
         }
-    snprintf(buf, sizeof(buf), "F%d", gh_run.depth);
-    Text(SCREENWIDTH - 2 - TextWidth(buf, 1), y + 2, buf, C_GREY, 1);
+    if (GH_MODE() != MODE_REACH)
+    {
+        snprintf(buf, sizeof(buf), "F%d", gh_run.depth);
+        Text(SCREENWIDTH - 2 - TextWidth(buf, 1), y + 2, buf, C_GREY, 1);
+    }
+    // What is worn: a stone of its element's colour for each relic, right to left.
+    for (i = 0, x = SCREENWIDTH - 9; i < NUM_RL; i++)
+        if (gh_run.relic[i])
+        {
+            static const byte dark[4] = { 0, 217, 199, 184 }, light[4] = { 0, 161, 193, 174 };
+            int k, half, r = gh_run.rank[i];
+            for (k = 0; k < 7; k++)
+            {
+                half = k < 4 ? k : 6 - k;
+                Fill(x + 3 - half, y + 2 + k, 2 * half + 1, 1, dark[gh_run.relic[i]]);
+                if (half > 0 && k > 0 && k < 4 + r)
+                    Fill(x + 3 - half + 1, y + 2 + k, half, 1, light[gh_run.relic[i]]);
+            }
+            x -= 9;
+        }
 
     // Full speed, standing still: two bars, and at the very start what to do.
     if (GH_Live() && !automapactive && p->health > 0 && !GH_LiveRunning())
@@ -263,11 +282,33 @@ static void DrawHud(void)
             Centre(y - 14, "Touch a stick to move. Lift to pause.", C_WHITE, 1);
     }
 
-    if (GH_LevelUpLine() && !automapactive)
+    // The heavy shot of the still eye getting ready.
+    if (GH_RelicCharge() > 0 && !automapactive)
     {
-        snprintf(buf, sizeof(buf), "Level %d", gh_run.level);
-        Centre(16, buf, C_GOLD, 2);
-        Centre(36, GH_LevelUpLine(), C_WHITE, 1);
+        int full = GH_RelicCharge() >= 100, w = GH_RelicCharge() * 44 / 100;
+        Fill(SCREENWIDTH / 2 - 23, y - 8, 46, 5, 0);
+        Fill(SCREENWIDTH / 2 - 22, y - 7, w, 3, full ? 192 : 197);
+    }
+
+    if (!automapactive)
+    {
+        int row, el;
+        if (GH_LevelUpLine())
+        {
+            snprintf(buf, sizeof(buf), "Level %d", gh_run.level);
+            Centre(16, buf, C_GOLD, 2);
+            Centre(36, GH_LevelUpLine(), C_WHITE, 1);
+        }
+        else if (GH_RelicAhead(&row, &el))
+        {
+            Centre(16, GH_RelicName(row, el), C_GOLD, 2);
+            Centre(36, GH_RelicHelp(row, el), C_WHITE, 1);
+        }
+        else if (GH_NoticeTitle())
+        {
+            Centre(16, GH_NoticeTitle(), C_GOLD, 2);
+            Centre(36, GH_NoticeLine(), C_WHITE, 1);
+        }
     }
 
     for (i = 0; i < 3 && s_ui == UI_NONE; i++)

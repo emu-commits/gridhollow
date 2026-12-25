@@ -31,6 +31,8 @@
 #include "gh_live.h"
 #include "gh_look.h"
 #include "gh_monster.h"
+#include "gh_place.h"
+#include "gh_relic.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
 #include "gh_scene.h"
@@ -145,7 +147,8 @@ static void ResetTurns(void)
     s_pending = ACT_NONE;
     s_turn = TURN_IDLE;
     s_rot_tic = 0;
-    GH_LiveReset();
+    if (!GH_Arriving())         // a thumb held on the way through a gate goes on walking
+        GH_LiveReset();
 }
 
 // Other names for the same keys, so every action has one within reach on a
@@ -459,6 +462,11 @@ static int StartAction(mobj_t *mo, int act, int repeat)
     s_toy = CellCentre(mo->y + dy, s_offy);
     if (!PathClear(mo, s_tox, s_toy))
     {
+        if (GH_RelicBump(dx, dy))
+        {
+            BeginTurn(TURN_WAIT, GH_STEP_TICS);
+            return 1;
+        }
         // Blocked: no time passes. Grunt once per press, not on every repeat.
         if (!repeat || !s_bumped[act])
         {
@@ -680,6 +688,8 @@ int GH_TurnTic(void)
             GH_SaveApply();     // calls GH_Resume, which sets s_mo again
             mo = p->mo;
         }
+        else if (GH_Arriving())
+            GH_Arrive();        // so does this
         else
         {
             GH_FloorStarted();
@@ -758,6 +768,7 @@ int GH_TurnTic(void)
         // Monsters wait for the player's shot to go off, up to a point.
         GH_MonstersTic(!gh_shot_done && s_turn_tic < 14);
         TurnStep(mo, p);
+        GH_RelicTic();
         return 1;
     }
     FadeFlash(p);
@@ -934,6 +945,7 @@ int GH_DebugState(int what)
         case 16: return mo ? (Player()->viewz - mo->z) >> FRACBITS : 0; // eye height
         case 60: case 61: case 62: return GH_LiveDebug(what);
         case 63: return GH_SceneActive() ? 1 + GH_SceneAt() : 0;
+        case 64: case 65: case 66: return GH_RelicDebug(what - 64);     // worn for moving, how ready, place
         default: return GH_MonsterDebug(what);
     }
 }
@@ -969,6 +981,8 @@ int GH_DebugOp(int op, int arg)
         case 18: return GH_DoorClosed(x, y);
         case 21: gh_run.depth = arg - 1; GH_NextFloor(); return 1; // straight to a floor
         case 19: GH_SaveNow(); return GH_SaveExists();
+        case 22: gh_run.relic[RL_MOVE] = arg % 10; gh_run.rank[RL_MOVE] = arg / 10; return 1;
+        case 23: GH_Travel(arg); return 1;
         case 20: // give weapon arg with ammo
             p->weaponowned[arg] = true;
             for (x = 0; x < NUMAMMO; x++)

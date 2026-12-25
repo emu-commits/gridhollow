@@ -21,6 +21,9 @@ What a set gives, and how each piece is treated, is in a recipe, `SET.py`:
 - `LYING`: pictures of a weapon on the floor made from the one in the hand.
 - `SOUNDS`, `OFFSETS` (where the set's own list is damaged), and `RAISE` (weapons in the
   hand that sit too low in our view, or too high).
+- `SIZE` (finds too small to see from afar, drawn larger) and `TOPS` (only the upper rows of a
+  picture, as its own sprite: a brazier's fire). A treatment can have a third part, a colour
+  for the greys as (red, green, blue) shares: the relics are made that way.
 - `lastermaul.py` also uses `OTHER_SIDE` (show the orc's shield side from both sides), `FEET`
   (centre on what it stands on), `RAGS` (cloth over bare skin), `GLOWING` (a floor picture
   with fire round it), and sounds given as (ours, theirs, longest, loudness), which come out
@@ -44,7 +47,7 @@ What a set gives, and how each piece is treated, is in a recipe, `SET.py`:
    what it does while idle in `GH_IdleFrame`, a key in `GH_FilterKey` (`game/gh_turn.c`), a
    fallback in `P_CheckAmmo` (`engine/p_pspr.c`), a line in `WEAPONS` (`web/shell.html`), and
    the test player's choice in `BWeapon` (`tests/bot.c.inc`). More weapons or ammo change the
-   save: raise `SAVE_VERSION` and read the older one (`Old()` in `game/gh_save.c`).
+   save: raise `SAVE_VERSION` and read the older one (`Before()` in `game/gh_save.c`).
 6. Give the credits in `NOTICE.md`, put the licence in `art/SET/COPYING` and into the data
    file (`COPYBLAS` and `COPYLAST` in
    `tools/build_wad.py`).

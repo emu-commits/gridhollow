@@ -39,6 +39,7 @@ Gridhollow is free software under the GNU General Public License, version 2
     Stilgar: crossbow, bolts and crystal on the floor
   - Leileilol: horned demon, and Nightfang: serpent (both first made for Freedoom).
     Rei: winged imp. Protox: its spark
+  - Warfare and Stilgar: brazier in the cave. SuperSomariDX: cinder lamp
   - Sounds: Jute Gyte (crossbow, horned demon, serpent's ember), Artisticdude (fiend),
     SuperSomariDX (staff, scepter, imp, serpent)
 - `art/landing/` holds the ship of the landing scene. It is our own: the lander from
@@ -54,9 +55,10 @@ Gridhollow is free software under the GNU General Public License, version 2
     shot, wraith, the comets of fire (all first made for Demon Eclipse)
   - Burgish: orc, its spear and spark; ratman and the cleaver
   - HorrorMovieRei: witch (first made for Blasphemer), the skull staff's orb (Freedoom)
+  - ETTiNGRiNDER: still eye and horned skull (relics, recoloured). Warfare: dripstone (Blasphemer)
   - Sounds: AntonR (ratman, orc's death, blade's hit, burning blade, the orb's burst), Burgish
     (orc), the LibreQuake project (wraith, witch, blade's swing), Freedoom (the orb),
-    Blasphemer (eye staff)
+    Blasphemer (eye staff); the cave's slab and the relics' sounds: AntonR, and PUZSLV (Blasphemer)
 - Levels, rules, screens and the 5x7 font are Gridhollow's own.
 - Gridhollow does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

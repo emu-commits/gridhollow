@@ -438,6 +438,48 @@ check(await waitFor(() => st().active && st().asleep, 10000) && mod._gh_state(60
 }
 last = indoor;
 
+// The crater cave, at full speed: walk in with one held thumb, take a relic at its
+// end, come out above the outpost, and continue a run saved down there.
+slots[0] = null;
+mod = await boot();
+await waitFor(() => ui() === UI.title && st().asleep, 8000);
+mod._gh_tap(160, 88);
+await waitFor(() => ui() === UI.mode && st().asleep, 2000);
+mod._gh_tap(160, 113);
+await waitFor(() => mod._gh_state(63) > 10, 5000);
+await tap(13);
+await waitFor(() => mod._gh_state(63) === 0 && st().asleep, 3000);
+{
+  const place = () => mod._gh_state(66), relic = () => mod._gh_state(64);
+  const walk = async (cell, facing, until, ms) => {
+    mod._gh_test(14, cell); mod._gh_test(15, facing);
+    mod._gh_stick(50, 0, 0, 1);
+    const done = await waitFor(until, ms);
+    return done;
+  };
+  const stop = async () => { mod._gh_stick(0, 0, 0, 0); return waitFor(() => st().asleep, 3000); };
+  mod._gh_test(6, 132); mod._gh_test(2, 0);     // nothing about to disturb it
+  check(place() === 0 && mod._gh_state(60) === 1, 'Ochre Reach at full speed starts on the surface');
+  check(await walk(1134, 1, () => place() === 1, 4000), 'walking into the crater\'s wall leads into the cave');
+  const y0 = st().y; await sleep(400);
+  check(st().y > y0 + 40, 'and the same held thumb walks on inside');
+  check(await stop() && st().active, 'lifting it stops the cave as well');
+  shot('cave.png');
+  const w = mod._gh_state(54), x0 = st().x;
+  mod = await boot();
+  await waitFor(() => ui() === UI.title && st().asleep, 8000);
+  await tap(13);
+  check(await waitFor(() => st().active && st().asleep, 8000) && place() === 1 && mod._gh_state(54) === w && st().x === x0, 'Continue brings a run in the cave back exactly');
+  mod._gh_test(6, 132); mod._gh_test(2, 0);
+  check(await walk(2443, 1, () => relic() !== 0, 4000), `walking into a relic takes it (${relic()})`);
+  await stop(); await sleep(100); shot('relic.png');
+  check(await walk(2942, 0, () => place() === 0, 4000), 'the far end leads out');
+  await stop();
+  check(st().y >> 6 === 43 && st().x >> 6 >= 11 && st().x >> 6 < 16, 'above the outpost');
+  shot('hatch.png');
+}
+last = indoor;
+
 if (!last) { console.error('FAIL: no frame drawn'); process.exit(1); }
 let lit = 0; for (let i = 0; i < last.data.length; i += 4) if (last.data[i] | last.data[i + 1] | last.data[i + 2]) lit++;
 writeFileSync(absPng, png(last));

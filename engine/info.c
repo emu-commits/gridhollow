@@ -138,6 +138,7 @@ void A_GhBlade();
 void A_GhBrand();
 void A_GhOrb();
 void A_GhSeek();
+void A_GhTrail();
 void A_GhEye();
 
 

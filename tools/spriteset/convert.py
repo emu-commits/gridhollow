@@ -95,19 +95,23 @@ def picture(name):
         skin &= yy < y1 - y0 - (xx * 5 % 7) // 3                    # a torn hem
         dark = (c @ [0.30, 0.59, 0.11])[..., None] * (0.52, 0.30, 0.27) * (0.85 + 0.3 * ((xx + yy // 3) % 4 == 0))[..., None]
         box[..., :3] = np.where(skin[..., None], dark, c)
+    if name in getattr(recipe, "SIZE", {}):     # small finds, drawn larger
+        k = recipe.SIZE[name]
+        rgba = np.array(Image.fromarray(rgba).resize((round(w * k), round(h * k)), Image.LANCZOS))
+        off = (round(off[0] * k), round(off[1] * k))
     off = (off[0], off[1] + recipe.RAISE.get(name[:5], recipe.RAISE.get(name[:4], 0)))
     return rgba, off
 
 
 def write(name, rgba, off, treat):
-    bright, vivid = treat
+    bright, vivid, *cast = treat            # cast: a colour for the greys, as (red, green, blue) shares
     seen = rgba[..., 3] > 127
     ys, xs = np.nonzero(seen)
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     rgba, seen = rgba[y0:y1, x0:x1], seen[y0:y1, x0:x1]
     c = rgba[..., :3].astype(float)
     grey = c @ [0.30, 0.59, 0.11]
-    c = grey[..., None] + (c - grey[..., None]) * vivid
+    c = grey[..., None] * (cast[0] if cast else (1, 1, 1)) + (c - grey[..., None]) * vivid
     c = 255 * (np.clip(c, 0, 255) / 255) ** (1 / bright)    # lifts the middle, keeps black and white
     l = lab(c.reshape(-1, 3))
     near = ((l[:, None] - PALLAB[None]) ** 2 * (1, 1.6, 1.6)).sum(-1).argmin(1)
@@ -135,6 +139,11 @@ for ours, theirs, frames, treat in recipe.TAKE:
                 write(ours + to + r, rgba[:, ::-1], (rgba.shape[1] - off[0], off[1]), treat)
             else:
                 write(ours + to + r, *picture(name), treat)
+for ours, theirs, frames, rows, treat in getattr(recipe, "TOPS", []):
+    # Only the upper rows of a picture, set down on the ground: the fire without its bowl.
+    for i, f in enumerate(frames):
+        rgba, off = picture(theirs + f + "0")
+        write(ours + "ABCDEFGH"[i] + "0", rgba[:rows], (off[0], rows + 1), treat)
 for ours, theirs, turn, wide in recipe.LYING:
     rgba, _ = picture(theirs)
     im = Image.fromarray(rgba).rotate(turn, Image.BICUBIC, expand=True)

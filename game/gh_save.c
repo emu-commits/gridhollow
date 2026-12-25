@@ -11,6 +11,9 @@
 // every sector's heights and light, every line's special and map flag, and
 // every thing. The level's geometry is not stored; it is rebuilt from the run's
 // seed and checked against a fingerprint. Doom's own savegame code isn't used.
+//
+// Places the player has left (gh_place.c) are written the same way, without him, into a
+// block of memory each. A saved run takes those blocks along at its end.
 
 #include <stddef.h>
 #include <stdio.h>
@@ -20,6 +23,7 @@
 #include "gh_save.h"
 #include "gh_level.h"
 #include "gh_monster.h"
+#include "gh_place.h"
 #include "gh_rpg.h"
 #include "gh_turn.h"
 
@@ -35,8 +39,9 @@
 #include "s_sound.h"
 
 #define SAVE_MAGIC 0x31534847   // "GHS1"
-#define SAVE_VERSION 3          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
-#define MAX_SAVE (512 * 1024)
+#define SAVE_VERSION 4          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
+                                // 4: relics, and places kept while the player is elsewhere
+#define MAX_SAVE (1024 * 1024)
 
 extern int prndindex;
 extern int sfxVolume, usegamma;
@@ -82,20 +87,31 @@ typedef struct { int magic, version, runsize; unsigned int hash; char summary[48
 // knew thirteen weapons, and nobody who calls for help.
 #define OLD_AMMO 4
 static int Weapons(int version) { return version == 1 ? 9 : version == 2 ? 13 : NUMWEAPONS; }
-static int Old(void) { return s_loading ? s_version < SAVE_VERSION : 0; }
-static int First(void) { return s_loading && s_version == 1; }
+static int Before(int version) { return s_loading && s_version < version; }
+static int First(void) { return Before(2); }
+
+// What a run and a creature's record held in a version: new fields always go at the end.
+static int RunSize(int version)
+{
+    return (version < 4 ? (int)offsetof(gh_run_t, place) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
+}
+static int RecordSize(int version)
+{
+    return version < 2 ? offsetof(gh_mobj_t, burn) : version < 3 ? offsetof(gh_mobj_t, called)
+         : version < 4 ? offsetof(gh_mobj_t, heavy) : sizeof(gh_mobj_t);
+}
 
 static void IoRun(void)
 {
     int upto = offsetof(gh_run_t, mod) + Weapons(s_version) * sizeof(int), from = offsetof(gh_run_t, mod) + NUMWEAPONS * sizeof(int);
-    if (!Old())
+    if (!Before(SAVE_VERSION))
     {
         Io(&gh_run, sizeof(gh_run));
         return;
     }
     memset(&gh_run, 0, sizeof(gh_run));
     Io(&gh_run, upto);
-    Io((char *)&gh_run + from, sizeof(gh_run) - from);
+    Io((char *)&gh_run + from, RunSize(s_version) - upto);
 }
 
 static int ReadHead(head_t *h)
@@ -111,7 +127,7 @@ static int ReadHead(head_t *h)
     Io(h, sizeof(*h));
     s_version = h->version;
     return !s_bad && h->magic == SAVE_MAGIC && h->version >= 1 && h->version <= SAVE_VERSION
-        && h->runsize == (int)sizeof(gh_run_t) - (int)sizeof(int) * (NUMWEAPONS - Weapons(h->version));
+        && h->runsize == RunSize(h->version);
 }
 
 int GH_SaveExists(void)
@@ -131,10 +147,14 @@ const char *GH_SaveSummary(void) { return s_summary; }
 // ---------------------------------------------------------------------------
 // The live world
 
+static int s_leaving;           // writing down a place the player is leaving
+
 static int Keep(mobj_t *mo)
 {
-    // Gun smoke and blood spatter are gone by the next look; skip them.
-    return mo->type != MT_PUFF && mo->type != MT_BLOOD;
+    // Gun smoke and blood spatter are gone by the next look; skip them. A place that is
+    // left behind also does without the player and whatever was in the air.
+    return mo->type != MT_PUFF && mo->type != MT_BLOOD
+        && !(s_leaving && (mo->player || (mo->flags & MF_MISSILE)));
 }
 
 #define FOR_EACH_MOBJ(mo) \
@@ -183,9 +203,9 @@ static void IoThing(mobj_t *mo, int *target, int *tracer)
     }
     IoInt(target);
     IoInt(tracer);
-    if (Old())
-        mo->gh.burn = mo->gh.called = 0;
-    Io(&mo->gh, First() ? offsetof(gh_mobj_t, burn) : Old() ? offsetof(gh_mobj_t, called) : sizeof(mo->gh));
+    if (s_loading)
+        memset(&mo->gh, 0, sizeof(mo->gh));
+    Io(&mo->gh, RecordSize(s_loading ? s_version : SAVE_VERSION));
 }
 
 static void IoPlayer(player_t *p)
@@ -196,9 +216,9 @@ static void IoPlayer(player_t *p)
     for (i = 0; i < NUMCARDS; i++) IO(p->cards[i]);
     IO(p->backpack);
     IO(p->readyweapon); IO(p->pendingweapon);
-    if (Old() && (int)p->pendingweapon == Weapons(s_version) + 1)
+    if (Before(3) && (int)p->pendingweapon == Weapons(s_version) + 1)
         p->pendingweapon = wp_nochange;
-    for (i = 0; i < (Old() ? Weapons(s_version) : NUMWEAPONS); i++) IO(p->weaponowned[i]);
+    for (i = 0; i < (s_loading ? Weapons(s_version) : NUMWEAPONS); i++) IO(p->weaponowned[i]);
     for (i = 0; i < (First() ? OLD_AMMO : NUMAMMO); i++) { IO(p->ammo[i]); IO(p->maxammo[i]); }
     if (First() && p->backpack)
         for (i = OLD_AMMO; i < NUMAMMO; i++) p->maxammo[i] = maxammo[i] * 2;
@@ -243,32 +263,12 @@ static void IoSectorsAndLines(void)
     }
 }
 
-static void WriteAll(void)
+// Every thing, and which of them is the player's body (-1: it isn't among them).
+static void WriteThings(void)
 {
     thinker_t *th;
     mobj_t *mo;
-    int n = 0, i, facing = GH_GetFacing(), pi = -1;
-    unsigned int rng = GH_RandState();
-    head_t h;
-
-    memset(&h, 0, sizeof(h));
-    h.magic = SAVE_MAGIC;
-    h.version = SAVE_VERSION;
-    h.runsize = sizeof(gh_run_t);
-    h.hash = GH_LumpsHash();
-    snprintf(h.summary, sizeof(h.summary), "%sfloor %d, level %d",
-             GH_MODE() == MODE_GATEHOUSE ? "Gatehouse, " : GH_MODE() == MODE_REACH ? "Ochre Reach, " : "Descent, ", gh_run.depth, gh_run.level);
-    s_loading = 0;
-    s_bad = 0;
-    s_pos = 0;
-    Io(&h, sizeof(h));
-    IoRun();
-    Io(&rng, 4);
-    IoInt(&prndindex);
-    IoInt(&leveltime);
-    IoInt(&facing);
-    IoPlayer(&players[consoleplayer]);
-    IoSectorsAndLines();
+    int n = 0, pi = -1;
     FOR_EACH_MOBJ(mo)
     {
         if (mo->player)
@@ -284,6 +284,171 @@ static void WriteAll(void)
         Io(&mo->spawnpoint, sizeof(mo->spawnpoint));
         IoThing(mo, &a, &b);
     }
+}
+
+// Clear the level, put these things into it, and return the player's body (NULL if it
+// isn't among them; then the one that stands there now is left alone).
+static mobj_t *ReadThings(int stay)
+{
+    thinker_t *th, *next;
+    int n, i, pi;
+    int *targets, *tracers;
+    mobj_t *body;
+
+    for (th = thinkercap.next; th != &thinkercap; th = next)
+    {
+        next = th->next;
+        if (th->function.acp1 == (actionf_p1)P_MobjThinker && !(stay && ((mobj_t *)th)->player))
+            P_RemoveMobj((mobj_t *)th);
+    }
+    IoInt(&n);
+    IoInt(&pi);
+    if (n < 0 || n > 5000)
+        I_Error("ReadThings: damaged save");
+    s_things = calloc(n + 1, sizeof(*s_things));
+    targets = calloc(n + 1, sizeof(int));
+    tracers = calloc(n + 1, sizeof(int));
+    s_nthings = n;
+    for (i = 0; i < n; i++)
+    {
+        int type;
+        mapthing_t sp;
+        mobj_t *mo;
+        IoInt(&type);
+        Io(&sp, sizeof(sp));
+        if (type < 0 || type >= NUMMOBJTYPES)
+            I_Error("ReadThings: damaged save");
+        mo = P_SpawnMobj(gh_map.startx * 64 * FRACUNIT, gh_map.starty * 64 * FRACUNIT, ONFLOORZ, type);
+        P_UnsetThingPosition(mo);
+        IoThing(mo, &targets[i], &tracers[i]);
+        mo->spawnpoint = sp;
+        P_SetThingPosition(mo);
+        s_things[i] = mo;
+    }
+    for (i = 0; i < n; i++)
+    {
+        s_things[i]->target = targets[i] >= 0 && targets[i] < n ? s_things[targets[i]] : NULL;
+        s_things[i]->tracer = tracers[i] >= 0 && tracers[i] < n ? s_things[tracers[i]] : NULL;
+    }
+    body = pi >= 0 && pi < n ? s_things[pi] : NULL;
+    free(s_things);
+    free(targets);
+    free(tracers);
+    s_things = NULL;
+    return body;
+}
+
+// ---------------------------------------------------------------------------
+// Places left behind
+
+static struct { unsigned char *p; int n; } s_kept[NUM_PLACES];
+
+void GH_DropWorlds(void)
+{
+    int i;
+    for (i = 0; i < NUM_PLACES; i++)
+    {
+        free(s_kept[i].p);
+        s_kept[i].p = NULL;
+        s_kept[i].n = 0;
+    }
+}
+
+void GH_KeepWorld(int place)
+{
+    unsigned int hash = GH_LumpsHash();
+    if (s_buf == NULL)
+        s_buf = malloc(MAX_SAVE);
+    s_loading = s_bad = s_pos = 0;
+    s_leaving = 1;
+    Io(&hash, 4);
+    IoInt(&leveltime);
+    IO(players[consoleplayer].powers[pw_allmap]);
+    IoSectorsAndLines();
+    WriteThings();
+    s_leaving = 0;
+    free(s_kept[place].p);
+    s_kept[place].n = s_bad ? 0 : s_pos;
+    s_kept[place].p = malloc(s_kept[place].n + 1);
+    memcpy(s_kept[place].p, s_buf, s_kept[place].n);
+}
+
+int GH_RestoreWorld(int place)
+{
+    unsigned int hash = 0;
+    unsigned char *mine = s_buf;
+    if (!s_kept[place].n)
+        return 0;
+    s_buf = s_kept[place].p;
+    s_len = s_kept[place].n;
+    s_pos = s_bad = 0;
+    s_loading = 1;
+    s_version = SAVE_VERSION;
+    Io(&hash, 4);
+    if (hash == GH_LumpsHash())
+    {
+        IoInt(&leveltime);
+        IO(players[consoleplayer].powers[pw_allmap]);
+        IoSectorsAndLines();
+        P_AnimateFlats(leveltime > 0 ? leveltime - 1 : 0);
+        ReadThings(1);
+    }
+    s_buf = mine;
+    s_loading = 0;
+    return 1;
+}
+
+static void IoKept(void)
+{
+    int i, n;
+    if (s_loading)
+        GH_DropWorlds();
+    if (Before(4))
+        return;
+    for (i = 0; i < NUM_PLACES; i++)
+    {
+        n = i == gh_run.place ? 0 : s_kept[i].n;    // the one he is in is written live
+        IoInt(&n);
+        if (n < 0 || n > MAX_SAVE)
+            I_Error("IoKept: damaged save");
+        if (s_loading && n > 0)
+        {
+            s_kept[i].p = malloc(n);
+            s_kept[i].n = n;
+        }
+        if (n > 0)
+            Io(s_kept[i].p, n);
+    }
+}
+
+static void WriteAll(void)
+{
+    int n, i, facing = GH_GetFacing();
+    unsigned int rng = GH_RandState();
+    head_t h;
+
+    memset(&h, 0, sizeof(h));
+    h.magic = SAVE_MAGIC;
+    h.version = SAVE_VERSION;
+    h.runsize = sizeof(gh_run_t);
+    h.hash = GH_LumpsHash();
+    if (GH_MODE() == MODE_REACH)
+        snprintf(h.summary, sizeof(h.summary), "%s, level %d", GH_PlaceName() ? GH_PlaceName() : "Ochre Reach", gh_run.level);
+    else
+        snprintf(h.summary, sizeof(h.summary), "%sfloor %d, level %d",
+                 GH_MODE() == MODE_GATEHOUSE ? "Gatehouse, " : "Descent, ", gh_run.depth, gh_run.level);
+    s_loading = 0;
+    s_bad = 0;
+    s_pos = 0;
+    Io(&h, sizeof(h));
+    IoRun();
+    Io(&rng, 4);
+    IoInt(&prndindex);
+    IoInt(&leveltime);
+    IoInt(&facing);
+    IoPlayer(&players[consoleplayer]);
+    IoSectorsAndLines();
+    WriteThings();
     n = GH_LogCount();
     if (n > 20) n = 20;
     IoInt(&n);
@@ -297,6 +462,7 @@ static void WriteAll(void)
         Io(line, sizeof(line));
         IoInt(&turn);
     }
+    IoKept();
 }
 
 void GH_SaveNow(void)
@@ -360,11 +526,10 @@ int GH_SaveLoad(void)
 void GH_SaveApply(void)
 {
     head_t h;
-    thinker_t *th, *next;
     player_t *p = &players[consoleplayer];
-    int n, i, facing, prnd, pi;
+    mobj_t *body;
+    int n, i, facing, prnd;
     unsigned int rng;
-    int *targets, *tracers;
 
     if (!s_pending)
         return;
@@ -384,6 +549,10 @@ void GH_SaveApply(void)
             for (i = 0; i < NUMCARDS; i++) p->cards[i] = 0;
             p->mo->health = p->health;
         }
+        GH_ForgetPlaces();
+        gh_run.opened = 0;
+        gh_run.lastx = gh_run.markx = p->mo->x;
+        gh_run.lasty = gh_run.marky = p->mo->y;
         GH_SpendPoints();
         GH_Log("The game changed since you saved. This floor starts over.");
         return;
@@ -397,50 +566,12 @@ void GH_SaveApply(void)
     IoSectorsAndLines();
     P_AnimateFlats(leveltime > 0 ? leveltime - 1 : 0); // water as it was, before the clock runs
 
-    for (th = thinkercap.next; th != &thinkercap; th = next)
-    {
-        next = th->next;
-        if (th->function.acp1 == (actionf_p1)P_MobjThinker)
-            P_RemoveMobj((mobj_t *)th);
-    }
-    IoInt(&n);
-    IoInt(&pi);
-    if (n < 1 || n > 5000)
+    body = ReadThings(0);
+    if (body == NULL)
         I_Error("GH_SaveApply: damaged save");
-    s_things = calloc(n, sizeof(*s_things));
-    targets = calloc(n, sizeof(int));
-    tracers = calloc(n, sizeof(int));
-    s_nthings = n;
-    for (i = 0; i < n; i++)
-    {
-        int type;
-        mapthing_t sp;
-        mobj_t *mo;
-        IoInt(&type);
-        Io(&sp, sizeof(sp));
-        if (type < 0 || type >= NUMMOBJTYPES)
-            I_Error("GH_SaveApply: damaged save");
-        mo = P_SpawnMobj(gh_map.startx * 64 * FRACUNIT, gh_map.starty * 64 * FRACUNIT, ONFLOORZ, type);
-        P_UnsetThingPosition(mo);
-        IoThing(mo, &targets[i], &tracers[i]);
-        mo->spawnpoint = sp;
-        P_SetThingPosition(mo);
-        s_things[i] = mo;
-    }
-    for (i = 0; i < n; i++)
-    {
-        s_things[i]->target = targets[i] >= 0 && targets[i] < n ? s_things[targets[i]] : NULL;
-        s_things[i]->tracer = tracers[i] >= 0 && tracers[i] < n ? s_things[tracers[i]] : NULL;
-    }
-    if (pi < 0 || pi >= n)
-        I_Error("GH_SaveApply: damaged save");
-    p->mo = s_things[pi];
+    p->mo = body;
     p->mo->player = p;
     p->attacker = NULL;
-    free(s_things);
-    free(targets);
-    free(tracers);
-    s_things = NULL;
     IoInt(&n);
     for (i = 0; i < n && i < 48; i++)
     {
@@ -451,6 +582,8 @@ void GH_SaveApply(void)
         line[79] = 0;
         GH_LogRestore(line, turn);
     }
+    IoKept();
+    GH_PlaceReady();
     GH_SeedRand(rng);
     prndindex = prnd;
     GH_SpendPoints();

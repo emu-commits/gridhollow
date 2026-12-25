@@ -370,6 +370,7 @@ typedef struct vissprite_s
     int			mobjflags;
 
     int			scene;	// Gridhollow: a scene's own picture (GH_SceneDraw), or 0
+    byte*		tint;	// Gridhollow: colours to draw it in (gh_relic.c), or NULL
     
 } vissprite_t;
 

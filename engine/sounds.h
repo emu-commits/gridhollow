@@ -259,6 +259,12 @@ typedef enum
     sfx_orbhit,
     sfx_eyesht,
     sfx_eyehit,
+    sfx_relic,
+    sfx_seal,
+    sfx_ram,
+    sfx_heavy,
+    sfx_freeze,
+    sfx_ready,
     NUMSFX
 } sfxenum_t;
 

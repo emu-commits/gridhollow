@@ -24,6 +24,8 @@
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_monster.h"
+#include "gh_place.h"
+#include "gh_relic.h"
 #include "gh_turn.h"
 
 #include "doomdef.h"
@@ -387,10 +389,14 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
     else if (source && source->player && !p)
         damage = Shielded(t, source, damage);
 
-    if (p)
+    if (!p)
+        damage = GH_RelicHit(t, inflictor, source, damage);
+    else
     {
         int saved = 0;
         if (gh_run.fx[FX_WARD] > 0)
+            damage = (damage + 1) / 2;
+        if (GH_RelicGuards())
             damage = (damage + 1) / 2;
         damage -= gh_run.tough / 3;
         if (damage < 1)
@@ -417,6 +423,34 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
     }
     return damage;
 }
+
+void GH_Scorch(mobj_t *t, int damage, int burn)
+{
+    if (t->gh.burn < burn)
+        t->gh.burn = burn;
+    s_burning = 1;
+    P_DamageMobj(t, NULL, Pl()->mo, damage);
+    s_burning = 0;
+}
+
+// A few words over the view, for three turns or seconds: a place, a find.
+static char s_note[2][64];
+static int s_note_turn = -100;
+
+void GH_Notice(const char *title, const char *line)
+{
+    snprintf(s_note[0], sizeof(s_note[0]), "%s", title);
+    snprintf(s_note[1], sizeof(s_note[1]), "%s", line);
+    s_note_turn = gh_run.turns;
+}
+
+const char *GH_NoticeTitle(void)
+{
+    int ago = gh_run.turns - s_note_turn;
+    return ago >= 0 && ago <= (s_note[1][0] ? 3 : 1) ? s_note[0] : NULL;
+}
+
+const char *GH_NoticeLine(void) { return s_note[1]; }
 
 // Every level raises one trait by itself, in turn: aim, toughness, might.
 static char s_up_line[24];
@@ -620,6 +654,7 @@ static void UseAmmo(player_t *p, int n)
 static void GHA_Punch(player_t *p, pspdef_t *psp)
 {
     (void)psp;
+    GH_RelicShot();
     Strike(p, wp_fist, MELEERANGE);
 }
 
@@ -628,12 +663,14 @@ static void GHA_Saw(player_t *p, pspdef_t *psp)
     // The grinder's animation bites twice; only the first one counts.
     if (psp->state != &states[S_SAW1])
         return;
+    GH_RelicShot();
     Strike(p, wp_chainsaw, MELEERANGE + 1);
 }
 
 static void GHA_FirePistol(player_t *p, pspdef_t *psp)
 {
     (void)psp;
+    GH_RelicShot();
     S_StartSound(p->mo, sfx_pistol);
     UseAmmo(p, 1);
     Flash(p, 0);
@@ -643,6 +680,7 @@ static void GHA_FirePistol(player_t *p, pspdef_t *psp)
 static void GHA_FireShotgun(player_t *p, pspdef_t *psp)
 {
     (void)psp;
+    GH_RelicShot();
     S_StartSound(p->mo, sfx_shotgn);
     UseAmmo(p, 1);
     Flash(p, 0);
@@ -653,6 +691,7 @@ static void GHA_FireCGun(player_t *p, pspdef_t *psp)
 {
     if (!p->ammo[am_clip])
         return;
+    GH_RelicShot();
     S_StartSound(p->mo, sfx_pistol);
     UseAmmo(p, 1);
     Flash(p, psp->state - &states[S_CHAIN1]);
@@ -665,12 +704,14 @@ static void Launch(mobj_t *mo, mobjtype_t type)
     if (GH_Live())
         mo->angle = GH_LiveAim(mo, 16 * 64 * FRACUNIT);
     P_SpawnPlayerMissile(mo, type);
+    GH_RelicMissile((mobj_t *)thinkercap.prev, 1);      // the one just made
     mo->angle = an;
 }
 
 static void GHA_FireMissile(player_t *p, pspdef_t *psp)
 {
     (void)psp;
+    GH_RelicShot();
     UseAmmo(p, 1);
     Launch(p->mo, MT_ROCKET);
     GH_Noise(20);
@@ -680,6 +721,7 @@ static void GHA_FireMissile(player_t *p, pspdef_t *psp)
 static void GHA_FirePlasma(player_t *p, pspdef_t *psp)
 {
     (void)psp;
+    GH_RelicShot();
     UseAmmo(p, 1);
     P_SetPsprite(p, ps_flash, weaponinfo[p->readyweapon].flashstate + (GH_Rand() & 1));
     Launch(p->mo, MT_PLASMA);
@@ -744,6 +786,7 @@ static int Sweep(player_t *p, int wp, int reach)
 void A_GhStaff(player_t *p, pspdef_t *psp)
 {
     (void)psp;
+    GH_RelicShot();
     if (Sweep(p, wp_staff, STAFF_REACH))
         S_StartSound(p->mo, sfx_stfhit);
 }
@@ -751,6 +794,7 @@ void A_GhStaff(player_t *p, pspdef_t *psp)
 void A_GhBlade(player_t *p, pspdef_t *psp)
 {
     (void)psp;
+    GH_RelicShot();
     S_StartSound(p->mo, Sweep(p, wp_blade, BLADE_REACH) ? sfx_bldhit : sfx_bldswg);
 }
 
@@ -762,6 +806,7 @@ static void Loose(mobj_t *mo, mobjtype_t type, angle_t an)
     if (th->info->seesound)
         S_StartSound(th, th->info->seesound);
     th->target = mo;
+    GH_RelicMissile(th, type == MT_BOLT);
     th->angle = an;
     th->momx = FixedMul(th->info->speed, finecosine[an >> ANGLETOFINESHIFT]);
     th->momy = FixedMul(th->info->speed, finesine[an >> ANGLETOFINESHIFT]);
@@ -774,6 +819,7 @@ void A_GhBrand(player_t *p, pspdef_t *psp)
     mobj_t *mo = p->mo;
     int hits, k;
     (void)psp;
+    GH_RelicShot();
     hits = Sweep(p, wp_brand, BLADE_REACH);
     if (p->ammo[am_crystal] >= 3)
     {
@@ -789,6 +835,7 @@ void A_GhBrand(player_t *p, pspdef_t *psp)
 
 static void Shoot(player_t *p, int ammo, int noise)
 {
+    GH_RelicShot();
     UseAmmo(p, ammo);
     P_SetMobjState(p->mo, S_PLAY_ATK2);
     GH_Noise(noise);
@@ -1105,6 +1152,7 @@ void GH_InitRules(void)
     if (done)
         return;
     done = 1;
+    GH_RelicInit();
     for (i = 0; i < NUMSTATES; i++)
         for (j = 0; j < (int)(sizeof(swap) / sizeof(swap[0])); j++)
             if ((void *)states[i].action.acv == swap[j].from)
@@ -1201,7 +1249,7 @@ int GH_TouchItem(mobj_t *special, player_t *p)
                 return -1;
             GH_Log("You pick up a crystal.");
             return 1;
-        default: return 0;
+        default: return GH_RelicTouch(special);
     }
     if (it >= 0)
     {
@@ -1327,7 +1375,8 @@ int GH_UseItem(int it)
 void GH_NewRun(int mode, unsigned int seed)
 {
     memset(&gh_run, 0, sizeof(gh_run));
-    s_up_turn = -100;
+    s_up_turn = s_note_turn = -100;
+    GH_ForgetPlaces();
     gh_run.active = 1;
     gh_run.mode = mode;
     gh_run.depth = 1;
@@ -1356,7 +1405,7 @@ void GH_FloorStarted(void)
                ? "Ochre Reach. The outpost to the north is locked up."
                : "You climb down into the hollow.");
         if (GH_MODE() == MODE_REACH)
-            GH_Log("The blue key went down in the crater, to the north-west.");
+            GH_Log("Its key went into the cave in the crater's wall.");
     }
     else
     {
@@ -1385,8 +1434,11 @@ void GH_CheckExit(void)
 {
     mobj_t *mo = Pl()->mo;
     int cx = GH_CellOf(mo->x, 0), cy = GH_CellOf(mo->y, 1);
-    if (cx >= 0 && cy >= 0 && cx < gh_map.w && cy < gh_map.h && gh_map.c[cy][cx].feat == FEAT_EXIT)
+    int feat = cx >= 0 && cy >= 0 && cx < gh_map.w && cy < gh_map.h ? gh_map.c[cy][cx].feat : FEAT_NONE;
+    if (feat == FEAT_EXIT)
         GH_NextFloor();
+    else if (feat == FEAT_GATE && GH_GateHere(cx, cy) >= 0)
+        GH_Travel(GH_GateHere(cx, cy));
 }
 
 void GH_EndTurn(void)
@@ -1424,6 +1476,6 @@ void GH_EndTurn(void)
     p->powers[pw_invisibility] = gh_run.fx[FX_BLUR] > 0 ? 100000 : 0;
     if (p->health <= 0)
         return;
-    if (feat == FEAT_EXIT && !GH_Live())    // full speed looks every tic
-        GH_NextFloor();
+    if (!GH_Live())         // full speed looks every tic
+        GH_CheckExit();
 }

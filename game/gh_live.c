@@ -24,6 +24,8 @@
 #include "gh_live.h"
 #include "gh_level.h"
 #include "gh_monster.h"
+#include "gh_place.h"
+#include "gh_relic.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
 #include "gh_scene.h"
@@ -327,6 +329,8 @@ int GH_LiveTic(void)
         GH_UiOpen(UI_WON);
         return 0;
     }
+    if (gameaction == ga_nothing)
+        GH_RelicTic();
     return gameaction == ga_nothing;
 }
 

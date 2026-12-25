@@ -43,6 +43,13 @@ typedef struct
     int over;                // 0 playing, 1 died, 2 won
     int hp_at_floor;         // set when a floor starts, for the first tic
     char killer[24];
+    // From save version 4 on. New fields go at the end (RunSize in gh_save.c).
+    int place;               // PLACE_*: on the surface or in which cave (gh_place.h)
+    int opened;              // a bit for each place whose far way out has been used
+    int relic[4], rank[4];   // worn: EL_* by RL_*, and how often it was found again (gh_relic.h)
+    int still;               // tics the player has stood still
+    int lastx, lasty;        // where he was a tic ago
+    int markx, marky;        // where he last left a fire
 } gh_run_t;
 
 extern gh_run_t gh_run;
@@ -87,6 +94,10 @@ void GH_EndTurn(void);                  // a turn that took time is over
 void GH_CheckExit(void);                // go down if the player stands on the red pad
 void GH_SpendPoints(void);              // after loading: picks an older save left waiting
 const char *GH_LevelUpLine(void);       // the trait just raised ("Aim 4"), or NULL
+void GH_Notice(const char *title, const char *line); // large, over the view, for a moment
+const char *GH_NoticeTitle(void);       // NULL when there is none
+const char *GH_NoticeLine(void);
+void GH_Scorch(struct mobj_s *t, int damage, int burn); // harm that comes from no side; burn: turns it burns on
 int GH_UseItem(int it);                 // 1 if used (takes a turn)
 void GH_GiveXp(int n);
 void GH_NextFloor(void);

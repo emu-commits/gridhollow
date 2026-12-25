@@ -30,6 +30,7 @@
 #include "gh_gen.h"
 #include "gh_level.h"
 #include "gh_outdoor.h"
+#include "gh_place.h"
 
 #define N 56
 #define SKYTOP 640
@@ -108,6 +109,12 @@ static const char *const s_cave[] = {       // top row y CAVE_Y1
     "...  ...",
 };
 
+// The way into the mesa's cave (gh_cave.c): a cut in the crater's north wall, and a dark
+// mouth at its end, in a crag that leans against the mesa.
+enum { MOUTH_X = 11, MOUTH_Y0 = 30, MOUTH_Y1 = 33, MOUTH_END = 36, MOUTH_DOWN = -7, MOUTH_ROOF = 19 };
+// The hatch on the mesa, where the cave comes out.
+enum { HATCH_X = 9, HATCH_Y = 43 };
+
 static void Lie(void)
 {
     int x, y, i, pass;
@@ -167,6 +174,19 @@ static void Lie(void)
             At(x, y)->land = LAND_BUILT;
             s_kind[y][x] = K_KEEP;
             s_h[y][x] = 3 + i * 3;
+        }
+
+    for (y = MOUTH_Y0; y <= MOUTH_END + 1; y++)
+        for (x = MOUTH_X - 2; x <= MOUTH_X + 3; x++)
+        {
+            int way = x == MOUTH_X || x == MOUTH_X + 1;
+            if (way && y <= MOUTH_Y1)
+                s_h[y][x] = MOUTH_DOWN;
+            else if (y >= MOUTH_Y1)
+            {
+                s_kind[y][x] = K_CRAG;
+                At(x, y)->land = 0;
+            }
         }
 
     // Level ground where people built.
@@ -462,10 +482,10 @@ static void Outpost(void)
         "                 o ",
         "                 o ",
         "                   ",
-        "22                 ",
-        "21                 ",
         "                   ",
-        "1                  ",
+        "                   ",
+        "21                 ",
+        "22                 ",
     };
     int x, y;
 
@@ -537,6 +557,28 @@ static void Cave(void)
         }
 }
 
+static void Mouth(void)
+{
+    int x, y;
+    for (y = MOUTH_Y1 + 1; y <= MOUTH_END; y++)
+        for (x = MOUTH_X; x <= MOUTH_X + 1; x++)
+        {
+            int in = y - MOUTH_Y1;
+            Roofed(x, y, MOUTH_DOWN * 8, MOUTH_DOWN * 8 + 104 - in * 8, FL_RROCK16, FL_RROCK03, TX_STONE6, 176 - in * 32);
+            At(x, y)->riser = TX_GHROUGH;
+            if (y == MOUTH_END)
+                At(x, y)->feat = FEAT_GATE;
+        }
+    gh_map.gates[0] = (gh_gate_t){ MOUTH_X, MOUTH_END, PLACE_CRATER_CAVE, 0, MOUTH_X, MOUTH_Y1, 270, 0 };
+    gh_map.gates[1] = (gh_gate_t){ HATCH_X, HATCH_Y, PLACE_CRATER_CAVE, 1, HATCH_X + 2, HATCH_Y, 0, 1 };
+    gh_map.gates[2] = gh_map.gates[0];          // the mouth is two cells wide
+    gh_map.gates[2].x++;
+    gh_map.ngates = 3;
+    At(HATCH_X, HATCH_Y)->feat = FEAT_GATE;
+    At(HATCH_X, HATCH_Y)->ff = FL_AQF068;
+    At(HATCH_X, HATCH_Y)->riser = TX_AQPIPE10;
+}
+
 // Whatever stands around a place with a ceiling is as high as its roof and
 // touches the sky there; so does the sky over the ground outside its way in.
 static void Roofs(void)
@@ -563,7 +605,7 @@ static void Roofs(void)
                 top = 128;
             else
             {
-                top = CAVE_ROOF * 8;
+                top = (x < 20 ? MOUTH_ROOF : CAVE_ROOF) * 8;
                 if (s_kind[y][x] == K_CRAG)
                     c->floor = top;
             }
@@ -651,15 +693,15 @@ static void Things(void)
 {
     static const short list[][4] = {        // x, y, editor number, angle
         // The way to the outpost.
-        { 27, 24, 2007, 0 }, { 33, 29, GH_IMP, 180 }, { 24, 33, GH_RATMAN, 0 }, { 25, 34, GH_RATMAN, 0 }, { 31, 37, GH_ORC, 270 }, { 28, 40, GH_SERPENT, 270 },
+        { 27, 24, 2007, 0 }, { 33, 29, GH_IMP, 180 },
         { 36, 25, 9130, 180 }, { 22, 24, 2014, 0 },
         { 30, 19, GH_STAFF, 0 }, { 30, 22, GH_WAND, 0 }, { 27, 21, GH_BLADE, 0 }, { 29, 31, GH_CRYSTAL, 0 },
-        // Crater: the key by the wreck.
-        { 13, 28, 5, 0 }, { 11, 25, GH_SERPENT, 90 }, { 16, 29, 9130, 0 }, { 10, 29, GH_WRAITH, 0 }, { 15, 24, GH_IMP, 0 },
+        // Crater. The way into the cave is in its north wall.
+        { 11, 25, GH_SERPENT, 90 }, { 16, 29, 9130, 0 }, { 10, 29, GH_WRAITH, 0 }, { 15, 24, GH_IMP, 0 },
         { 14, 25, 2035, 0 }, { 12, 24, 2008, 0 }, { 11, 27, 2012, 0 }, { 20, 27, 2001, 0 },
         { 16, 26, GH_BOW, 0 }, { 13, 30, GH_BOLTS, 0 },
-        // Mesa.
-        { 9, 43, 9, 0 }, { 8, 45, GH_SKULLSTAFF, 0 }, { 9, 41, GH_CRYSTAL, 0 }, { 11, 45, GH_CRYSTAL, 0 }, { 10, 40, 2045, 0 },
+        // Mesa: nobody, and something to go on with.
+        { 9, 41, GH_CRYSTAL, 0 }, { 11, 45, GH_CRYSTAL, 0 }, { 10, 40, 2045, 0 },
         // Canyon and cave.
         { 40, 29, 2007, 0 }, { 45, 33, GH_FIEND, 270 }, { 47, 27, GH_WRAITH, 90 }, { 47, 17, GH_ORC, 90 }, { 44, 17, GH_FIEND, 0 },
         { 45, 16, 2019, 0 }, { 46, 15, 38, 0 }, { 49, 19, 2012, 0 }, { 44, 28, 2008, 0 },
@@ -667,10 +709,13 @@ static void Things(void)
         // Oasis: the witch, and the burning blade behind her.
         { 12, 15, GH_WITCH, 0 }, { 7, 13, GH_BRAND, 0 }, { 17, 14, GH_CRYSTAL, 0 }, { 7, 11, 2013, 0 }, { 15, 9, 2024, 0 }, { 8, 14, 43, 0 }, { 14, 15, 47, 0 },
         { 7, 9, 47, 0 }, { 16, 12, 54, 0 }, { 15, 6, 47, 0 },
-        // Outpost.
+        // Outpost: the guards in its yard, seen from the mesa, then what is inside.
+        { 24, 41, GH_RATMAN, 180 }, { 26, 42, GH_RATMAN, 180 }, { 25, 39, GH_RATMAN, 180 }, { 28, 40, GH_RATMAN, 180 }, { 27, 37, GH_RATMAN, 180 },
+        { 27, 41, GH_FIEND, 180 }, { 29, 38, GH_FIEND, 180 }, { 33, 41, GH_FIEND, 180 }, { 29, 42, GH_ORC, 180 }, { 31, 39, GH_ORC, 180 },
+        { 30, 36, GH_SERPENT, 180 }, { 32, 42, GH_SERPENT, 180 }, { 34, 40, GH_DEMON, 180 },
         { 26, 38, 2008, 0 }, { 25, 41, 2011, 0 }, { 36, 44, 2014, 0 }, { 36, 46, 2007, 0 }, { 39, 44, GH_ORC, 180 },
         { 41, 42, 9130, 180 }, { 27, 46, GH_RATMAN, 270 }, { 28, 47, GH_RATMAN, 270 }, { 33, 46, GH_DEMON, 270 }, { 34, 44, 2014, 0 }, { 26, 44, 2014, 0 },
-        { 25, 39, GH_BOLTS, 0 }, { 34, 45, GH_CRYSTAL, 0 },
+        { 26, 39, GH_BOLTS, 0 }, { 34, 45, GH_CRYSTAL, 0 },
     };
     unsigned i;
     GH_MapAddThing(28, 14, 1, 90);
@@ -711,7 +756,8 @@ static void Litter(void)
                 int n = Rnd(x, y, 21 + pass, 1000), clear = 1;
                 int green = Inside(x, y, 4, 5, 19, 18), pit = Dist(x, y, 13, 27) < 75, canyon = s_canyon[y][x];
                 if (s_kind[y][x] != K_GROUND || c->land != LAND_GROUND || s_prop[y][x] || c->cf != FL_F_SKY1
-                 || c->ff == FL_FWATER1 || Inside(x, y, 27, 16, 32, 42))
+                 || c->ff == FL_FWATER1 || Inside(x, y, 27, 16, 32, 42)
+                 || Inside(x, y, MOUTH_X - 1, MOUTH_Y0 - 3, MOUTH_X + 2, MOUTH_Y1))
                     continue;
                 if (pass)       // small things, stepped over
                 {
@@ -749,6 +795,7 @@ void GH_OutdoorLevel(void)
     LandingPad();
     Outpost();
     Cave();
+    Mouth();
     Stamp(wreck, 3, 14, 28);
     Oasis();
     Boulders();

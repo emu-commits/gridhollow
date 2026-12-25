@@ -5,7 +5,7 @@
 //
 // Letters A to Z and spaces, up to about eleven, or it runs off the title. The
 // repository, the web address and the browser's store of saved games keep the first
-// name, "gridhollow": changing those would lose saved games and break links.
+// name, "gridhollow": a new store loses saved games, a new address breaks links.
 #ifndef GH_NAME_H
 #define GH_NAME_H
 #define GH_NAME "Sevenhollow"

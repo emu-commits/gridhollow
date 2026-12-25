@@ -466,7 +466,7 @@ static void DrawTitle(void)
     DrawRows(70, 180, y + 56, GH_ScreenRows() - 26);
     if (s_nrows && s_rows[s_sel].note[0])
         Centre(GH_ScreenRows() - 22, s_rows[s_sel].note, C_WHITE, 1);
-    Centre(GH_ScreenRows() - 10, "Doom engine. Art by Freedoom and Blasphemer", C_DARK, 1);
+    Centre(GH_ScreenRows() - 10, "Doom engine. Art: Freedoom, Blasphemer, Lastermaul", C_DARK, 1);
 }
 
 static void DrawHelp(void)

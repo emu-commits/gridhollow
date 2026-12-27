@@ -41,6 +41,7 @@
 #include "gh_rpg.h"
 #include "gh_turn.h" // Gridhollow
 #include "gh_live.h" // Gridhollow
+#include "gh_arms.h" // Gridhollow
 
 
 #define BONUSADD	6
@@ -754,6 +755,9 @@ P_KillMobj
     {
         return;
     }
+
+    if (GH_ArmsKill (target)) // Gridhollow: on the moons they leave what he can use
+	return;
 
     // Drop stuff.
     // This determines the kind of object spawned

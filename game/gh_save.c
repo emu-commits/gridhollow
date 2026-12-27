@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "gh_save.h"
+#include "gh_arms.h"
 #include "gh_level.h"
 #include "gh_monster.h"
 #include "gh_place.h"
@@ -40,8 +41,9 @@
 #include "s_sound.h"
 
 #define SAVE_MAGIC 0x31534847   // "GHS1"
-#define SAVE_VERSION 5          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
+#define SAVE_VERSION 6          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
                                 // 4: relics, and places kept while the player is elsewhere; 5: more than one moon, the ship
+                                // 6: all twelve relics, two weapons, skills by use
 #define MAX_SAVE (1024 * 1024)
 #define SLOT_SHIP 2             // a copy of the run as it was aboard the ship
 
@@ -95,12 +97,13 @@ static int First(void) { return Before(2); }
 // What a run and a creature's record held in a version: new fields always go at the end.
 static int RunSize(int version)
 {
-    return (version < 4 ? (int)offsetof(gh_run_t, place) : version < 5 ? (int)offsetof(gh_run_t, moon) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
+    return (version < 4 ? (int)offsetof(gh_run_t, place) : version < 5 ? (int)offsetof(gh_run_t, moon)
+          : version < 6 ? (int)offsetof(gh_run_t, sip) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
 }
 static int RecordSize(int version)
 {
     return version < 2 ? offsetof(gh_mobj_t, burn) : version < 3 ? offsetof(gh_mobj_t, called)
-         : version < 4 ? offsetof(gh_mobj_t, heavy) : sizeof(gh_mobj_t);
+         : version < 4 ? offsetof(gh_mobj_t, heavy) : version < 6 ? offsetof(gh_mobj_t, heat) : sizeof(gh_mobj_t);
 }
 
 static void IoRun(void)
@@ -122,6 +125,8 @@ static void IoRun(void)
             if (gh_run.relic[i])
                 gh_run.rack[i * 3 + gh_run.relic[i] - 1] = 1 + gh_run.rank[i];
     }
+    if (Before(6))
+        gh_run.lore = gh_run.might > 3 ? gh_run.might : 3;      // what went into might was wasted on most
 }
 
 static int ReadHead(head_t *h)
@@ -351,7 +356,7 @@ static mobj_t *ReadThings(int stay)
 // ---------------------------------------------------------------------------
 // Places left behind
 
-static struct { unsigned char *p; int n; } s_kept[NUM_PLACES];
+static struct { unsigned char *p; int n, version; } s_kept[NUM_PLACES];   // version: of the save it was written for
 
 void GH_DropWorlds(void)
 {
@@ -379,6 +384,7 @@ void GH_KeepWorld(int place)
     s_leaving = 0;
     free(s_kept[place].p);
     s_kept[place].n = s_bad ? 0 : s_pos;
+    s_kept[place].version = SAVE_VERSION;
     s_kept[place].p = malloc(s_kept[place].n + 1);
     memcpy(s_kept[place].p, s_buf, s_kept[place].n);
 }
@@ -393,7 +399,7 @@ int GH_RestoreWorld(int place)
     s_len = s_kept[place].n;
     s_pos = s_bad = 0;
     s_loading = 1;
-    s_version = SAVE_VERSION;
+    s_version = s_kept[place].version;
     Io(&hash, 4);
     if (hash == GH_LumpsHash())
     {
@@ -405,6 +411,7 @@ int GH_RestoreWorld(int place)
     }
     s_buf = mine;
     s_loading = 0;
+    s_version = SAVE_VERSION;
     return 1;
 }
 
@@ -425,7 +432,10 @@ static void IoKept(void)
         {
             s_kept[i].p = malloc(n);
             s_kept[i].n = n;
+            s_kept[i].version = s_version;
         }
+        if (n > 0 && !Before(6))
+            IoInt(&s_kept[i].version);
         if (n > 0)
             Io(s_kept[i].p, n);
     }
@@ -504,10 +514,10 @@ int GH_SaveWake(void)
     if (s_buf == NULL)
         s_buf = malloc(MAX_SAVE);
     s_len = GH_PlatRead(SLOT_SHIP, s_buf, MAX_SAVE);
-    if (s_len < (int)(sizeof(h) + sizeof(gh_run_t)))
+    if (s_len < (int)(sizeof(h) + RunSize(5)))
         return 0;
     memcpy(&h, s_buf, sizeof(h));
-    if (h.magic != SAVE_MAGIC || h.version != SAVE_VERSION || h.runsize != RunSize(SAVE_VERSION))
+    if (h.magic != SAVE_MAGIC || h.version < 5 || h.version > SAVE_VERSION || h.runsize != RunSize(h.version))
         return 0;
     run = (int *)(s_buf + sizeof(h) + offsetof(gh_run_t, falls));
     memcpy(run, &falls, sizeof(falls));
@@ -560,6 +570,13 @@ int GH_SaveLoad(void)
     return 1;
 }
 
+// From when he carried every weapon he found.
+static void Fewer(player_t *p)
+{
+    if (Before(6) && GH_MODE() == MODE_REACH)
+        GH_ArmsTrim(p);
+}
+
 void GH_SaveApply(void)
 {
     head_t h;
@@ -584,6 +601,7 @@ void GH_SaveApply(void)
             IoPlayer(p);
             P_SetupPsprites(p);
             for (i = 0; i < NUMCARDS; i++) p->cards[i] = 0;
+            Fewer(p);
             p->mo->health = p->health;
         }
         GH_ForgetPlaces();
@@ -620,6 +638,7 @@ void GH_SaveApply(void)
         GH_LogRestore(line, turn);
     }
     IoKept();
+    Fewer(p);
     GH_PlaceReady();
     GH_SeedRand(rng);
     prndindex = prnd;

@@ -1,6 +1,6 @@
 // Let the bot play whole runs and report how they went.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   play gridhollow.wad mode(0|1|2, +16 at full speed) firstseed runs [verbose] [relic 1-3, +10: straight to the cave] [moons]
+//   play gridhollow.wad mode(0|1|2, +16 at full speed) firstseed runs [verbose] [relic 1-3, +10: straight to the cave, +20: and down every moon's] [moons]
 //   moons: how many to light in Ochre Wake before it counts as won (1: until the ship leaves the first)
 #include <stdio.h>
 #include "bot.c.inc"
@@ -12,7 +12,7 @@ int main(int argc, char **argv)
     long turns = 0;
     bot_verbose = argc > 5 ? atoi(argv[5]) : 0;
     moons = argc > 7 ? atoi(argv[7]) : 1;
-    if (argc > 6) { bot_relic = atoi(argv[6]) % 10; bot_direct = atoi(argv[6]) >= 10; }
+    if (argc > 6) { bot_relic = atoi(argv[6]) % 10; bot_direct = atoi(argv[6]) >= 10; bot_caves = atoi(argv[6]) >= 20; bot_direct = bot_direct && !bot_caves; }
     ghn_start(argv[1]);
     nodrawers = true; // rules only, about ten times faster
     ghn_settle(100);
@@ -30,9 +30,24 @@ int main(int argc, char **argv)
                 if (bot_verbose) printf("seed %d aboard after %d: landed %d on %d\n", seed + i, gh_run.moon, r, gh_run.look);
                 continue;
             }
+            // PLAY_WEAR=8: only the rows in this mask are worn (1 strike, 2 kill, 4 hit, 8 move).
+            if (getenv("PLAY_WEAR"))
+            {
+                int k;
+                for (k = 0; k < NUM_RL; k++) if (!(atoi(getenv("PLAY_WEAR")) >> k & 1)) GH_RelicWear(k, EL_NONE);
+            }
             r = GH_Live() ? LiveFloor(35 * 60 * 25) : BotFloor(4000);
-            if (bot_verbose) printf("seed %d floor %d: result %d, level %d, hp %d/%d, %d kills, %d turns\n", seed + i,
-                gh_run.depth, r, gh_run.level, BP()->health, gh_run.maxhp, gh_run.kills, gh_run.turns);
+            if (bot_verbose)
+            {
+                int k;
+                printf("seed %d moon %d floor %d: result %d, level %d, hp %d/%d, %d kills, %d turns; might %d aim %d lore %d tough %d; relics", seed + i,
+                    gh_run.moon, gh_run.depth, r, gh_run.level, BP()->health, gh_run.maxhp, gh_run.kills, gh_run.turns, gh_run.might, gh_run.aim, gh_run.lore, gh_run.tough);
+                for (k = 0; k < NUM_RL; k++) if (gh_run.relic[k]) printf(" %s%s", GH_RelicName(k, gh_run.relic[k]), gh_run.rank[k] ? "+" : "");
+                printf("; weapons");
+                for (k = 1; k < NUMWEAPONS; k++) if (BP()->weaponowned[k]) printf(" %s", GH_WeaponName(k));
+                printf("; ammo %d %d %d %d %d %d; hurt %d\n", BP()->ammo[0], BP()->ammo[1], BP()->ammo[2], BP()->ammo[3], BP()->ammo[4], BP()->ammo[5], b_hurt);
+                b_hurt = 0;
+            }
         }
         if (bot_verbose)
         {

@@ -688,6 +688,13 @@ void GH_MonstersLiveTic(int tic)
             if (tic == 0)
                 mo->gh.frozen--;        // a second is a turn
         }
+        else if (mo->gh.slow > 0 && mo->health > 0)
+        {
+            if (mo->tics > 0 && leveltime & 1)
+                mo->tics++;             // half speed
+            if (tic == 0 && --mo->gh.slow == 0)
+                mo->gh.cold = 0;
+        }
 }
 
 void GH_MonstersNewLevel(void)
@@ -725,7 +732,9 @@ void GH_MonstersBeginTurn(void)
             else
                 continue; // reeling from a hit
         }
-        g->energy += GH_MonsterInfo(mo->type)->speed;
+        if (g->slow > 0 && --g->slow == 0)
+            g->cold = 0;
+        g->energy += GH_MonsterInfo(mo->type)->speed / (g->slow > 0 ? 2 : 1);
         if (g->energy > GH_ACT_COST * GH_MAX_ACTS)
             g->energy = GH_ACT_COST * GH_MAX_ACTS;
         while (g->energy >= GH_ACT_COST && g->acts < GH_MAX_ACTS)
@@ -932,6 +941,8 @@ int GH_CallUp(mobj_t *mo, int type)
 // op 4: spawn monster kind arg diagonally next to the player.
 // op 5: spawn monster kind arg % 10 exactly arg / 10 steps away.
 // op 6: the same, but straight ahead.
+// op 28: spawn monster kind arg / 1000 (as above, orcs and the like from 11) arg / 10 % 100
+//        steps ahead and arg % 10 - 5 to the right.
 int GH_MonsterTestOp(int op, int arg)
 {
     static const mobjtype_t kinds2[5] = { MT_GORC, MT_GORC, MT_GRAT, MT_GWRT, MT_GWCH };
@@ -957,6 +968,13 @@ int GH_MonsterTestOp(int op, int arg)
                      && SpawnAwake(x, y, type))
                         return want;
         return 0;
+    }
+    if (op == 28)
+    {
+        int d = GH_GetFacing(), r = (d + 3) & 3, k = arg / 1000, ahead = arg / 10 % 100, side = arg % 10 - 5;
+        x = px + dirx[d] * ahead + dirx[r] * side;
+        y = py + diry[d] * ahead + diry[r] * side;
+        return OnMap(x, y) && !CellTaken(NULL, x, y) && SpawnAwake(x, y, k > 10 ? kinds2[(k - 10) % 5] : kinds[k % 9]) != NULL;
     }
     if (op == 6)
     {

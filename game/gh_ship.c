@@ -130,16 +130,21 @@ static void Furnish(void)
     static const struct { signed char wp; short type; } arms[] = {
         { wp_eye, MT_WEYE }, { wp_skull, MT_WSKS }, { wp_scepter, MT_WBLS }, { wp_crossbow, MT_WBOW }, { wp_missile, MT_MISC27 },
         { wp_plasma, MT_MISC28 }, { wp_brand, MT_WBRN }, { wp_blade, MT_WBLD }, { wp_wand, MT_WGWN }, { wp_chaingun, MT_CHAINGUN },
-        { wp_shotgun, MT_SHOTGUN }, { wp_staff, MT_WSTF }, { wp_chainsaw, MT_MISC26 },
+        { wp_shotgun, MT_SHOTGUN }, { wp_staff, MT_WSTF }, { wp_chainsaw, MT_MISC26 }, { wp_pistol, MT_GUN },
     };
-    static const short relics[3] = { MT_RELICF, MT_RELICI, MT_RELICB };
-    int i, n = 0;
+    static const short relics[12] = {
+        MT_RELICSF, MT_RELICSI, MT_RELICSB, MT_RELICKF, MT_RELICKI, MT_RELICKB, MT_RELICHF, MT_RELICHI, MT_RELICHB, MT_RELICF, MT_RELICI, MT_RELICB,
+    };
+    int i, k, n = 0;
     for (i = 0; i < (int)(sizeof(arms) / sizeof(arms[0])) && n < 3; i++)
         if (Pl()->weaponowned[arms[i].wp])
             Stand(BENCH + 0.55f, SIDE0 + 0.45f + 1.05f * n++, arms[i].type);
-    for (i = 0; i < 3; i++)
-        if (gh_run.rack[RL_MOVE * 3 + i])
-            Stand(SHELF + 0.5f, SIDE1 + 0.5f - i, relics[i]);
+    // On the shelf the four he came with, or what he has.
+    for (i = n = 0; i < NUM_RL; i++)
+        n += gh_run.relic[i] != 0;
+    for (i = 0, k = 0; i < NUM_RL; i++)
+        if (gh_run.relic[i])
+            Stand(SHELF + 0.5f, SIDE1 + 0.62f - (n > 1 ? 2.25f * k++ / (n - 1) : 1.1f), relics[i * 3 + gh_run.relic[i] - 1]);
 }
 
 // ---------------------------------------------------------------------------
@@ -281,7 +286,7 @@ static void Load(int part)
         case P_CALL: text = s->call; break;
         case P_NOTE:
             text = Owns() ? "One more thing. I looked at the scan of what you brought up. It's older than the moon it was under. "
-                            "Wear it if it helps. Your suit takes one at a time."
+                            "Wear it if it helps. Your suit will carry four, if no two do the same work."
                           : "One more thing. There was a cave down there, and you went past it. Fair enough. But there's one under "
                             "every moon, and what's in them helps.";
             break;
@@ -370,7 +375,12 @@ int GH_RefitDone(void) { return gh_run.stop >> REFIT_AT & 255; }
 
 int GH_RefitOffer(int n)
 {
-    int left[NUM_PK], c = 0, i, before = GH_RefitDone() ? 1 << (GH_RefitDone() - 1) : 0;
+    // Two of the three suit what he is best at, while there are any left that do.
+    static const signed char suits[NUM_PK] = {
+        [PK_FUSE] = SK_LORE, [PK_POCKETS] = SK_AIM, [PK_HEART] = SK_TOUGH, [PK_MAGNET] = SK_AIM, [PK_HEAVY] = SK_MIGHT,
+        [PK_FIRST] = SK_AIM, [PK_PLATE] = SK_TOUGH, [PK_KIT] = SK_MIGHT,
+    };
+    int left[NUM_PK], c = 0, k = 0, best = GH_BestSkill(), i, before = GH_RefitDone() ? 1 << (GH_RefitDone() - 1) : 0;
     unsigned int r = gh_run.seed * 1597334677u ^ (unsigned)gh_run.moon * 3812015801u;
     for (i = 0; i < NUM_PK; i++)
         if (!((gh_run.perks & ~before) >> i & 1))
@@ -383,6 +393,13 @@ int GH_RefitOffer(int n)
         left[i] = left[j];
         left[j] = t;
     }
+    for (i = 0; i < c && k < 2; i++)
+        if (before ? before == 1 << left[i] : suits[left[i]] == best)
+        {
+            int t = left[i];
+            left[i] = left[k];
+            left[k++] = t;
+        }
     return n < c && n < 3 ? left[n] : -1;
 }
 
@@ -476,14 +493,18 @@ static void Glide(void)
 
 static void Lend(void)
 {
-    static const signed char arms[] = { wp_shotgun, wp_chaingun, wp_crossbow, wp_blade };
+    static const signed char arms[] = { wp_crossbow, wp_blade };
     int i;
     s_lent = 0;
     while (gh_run.level < 8)
         GH_GiveXp(GH_XpFor(gh_run.level) - gh_run.xp);
     GH_SpendPoints();
+    Pl()->weaponowned[wp_pistol] = false;
     for (i = 0; i < (int)sizeof(arms); i++)
         Pl()->weaponowned[(int)arms[i]] = true;
+    gh_run.aim = 5;                             // about what the first moon teaches
+    gh_run.lore = gh_run.might = gh_run.tough = 4;
+    gh_run.maxhp += 8;
     for (i = 0; i < NUMAMMO; i++)
         Pl()->ammo[i] = Pl()->maxammo[i] / 3;
     Pl()->armorpoints = 60;
@@ -548,6 +569,7 @@ void GH_ShipLand(int which)
     int look = GH_MoonOffer(which);
     if (look < 0)
         return;
+    gh_run.offer = GH_RelicOffer(which);
     Keep();
     GH_LandOn(look);
 }

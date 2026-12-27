@@ -1350,6 +1350,349 @@ static void Cave(void)
     Relics(0);
 }
 
+// ---------------------------------------------------------------------------
+// What he makes of himself: relics for striking, killing and being hit, two weapons at a
+// time, and skills that rise by use.
+
+static mobj_t *Close(int cells, int side, int type, int health)
+{
+    mobj_t *mo = Dummy(cells, type, health);
+    P_UnsetThingPosition(mo);
+    mo->y += side * 64 * FRACUNIT;      // he looks east in these
+    P_SetThingPosition(mo);
+    mo->floorz = mo->subsector->sector->floorheight;
+    mo->z = mo->floorz;
+    return mo;
+}
+
+static void Wait(int turns)     // standing there
+{
+    if (GH_Live()) { GH_LiveStick(0, 0, 0, 1); Tics(35 * turns); GH_LiveStick(0, 0, 0, 0); Tics(1); }
+    else while (turns-- > 0) PressN("z");
+}
+
+static int Strike(mobj_t *mo)   // a blow that lands
+{
+    int k, was = mo->health;
+    for (k = 0; k < 60 && mo->health == was; k++) P_DamageMobj(mo, BP()->mo, BP()->mo, 5);
+    return was - mo->health;
+}
+
+static void Struck(mobj_t *by) { int k, was = BP()->health; for (k = 0; k < 60 && BP()->health == was; k++) P_DamageMobj(BP()->mo, by, by, 9); }
+
+static mobj_t *s_what;
+static int Weapon(mobj_t *mo)
+{
+    if (!(mo->flags & MF_SPECIAL) || BWeaponOf(mo) < 0) return 0;
+    s_what = mo;
+    return 1;
+}
+static int Supply(mobj_t *mo) { return (mo->flags & MF_SPECIAL) && (mo->flags & MF_DROPPED) && BWeaponOf(mo) < 0; }
+
+static void Bare(int live, int seed)    // a clear hall, plenty of health, nothing worn
+{
+    int k;
+    Start(MODE_REACH | live, seed);
+    Leave(0);
+    KillAll();
+    for (k = 0; k < NUM_RL; k++) GH_DebugOp(22, (k + 1) * 100);
+    gh_run.maxhp = 2000; BP()->health = BP()->mo->health = 1900;
+    Go(14, 30); GH_DebugOp(15, 0);
+}
+
+static void MoreRelics(int live)
+{
+    const char *how = live ? "full speed" : "in turns";
+    mobj_t *a, *b;
+    int k, n, was, plain, angry;
+
+    Bare(live, 21);
+    a = Close(2, 0, MT_KNIG, 900);
+    Strike(a);
+    Check(!a->gh.burn && !a->gh.slow && !a->gh.frozen && !gh_run.sip, "relics (%s): bare, a blow is only a blow", how);
+    GH_DebugOp(22, 101);
+    Strike(a);
+    was = a->health;
+    k = a->gh.burn;
+    Wait(2);
+    Check(k > 0 && a->health < was, "relics (%s): the furnace mask sets alight, for %d more in two seconds", how, was - a->health);
+    P_RemoveMobj(a);
+    GH_DebugOp(22, 102);
+    a = Close(2, 0, MT_KNIG, 900);
+    Strike(a);
+    n = a->gh.slow > 0 && !a->gh.frozen;
+    for (k = 0; k < 60 && !a->gh.frozen; k++) Strike(a);
+    Check(n && a->gh.frozen > 0 && k > 1, "relics (%s): the winter star slows, and freezes after %d blows", how, k + 1);
+    P_RemoveMobj(a);
+    GH_DebugOp(22, 103);
+    a = Close(2, 0, MT_KNIG, 9000);
+    was = BP()->health;
+    for (n = k = 0; k < 40; k++) n += Strike(a);
+    Check(BP()->health > was && BP()->health - was <= n / 10, "relics (%s): the red chalice gives back %d of %d", how, BP()->health - was, n);
+    P_RemoveMobj(a);
+    GH_DebugOp(22, 100);
+
+    // Killing: what burns or is frozen takes others along; otherwise it only spreads.
+    for (k = 0; k < 2; k++)
+    {
+        GH_DebugOp(22, 201 + k);
+        a = Close(2, 0, MT_GRAT, 1); b = Close(3, 1, MT_KNIG, 900);
+        Strike(a);
+        Check(k ? b->gh.slow > 0 && b->health == 900 : b->gh.burn > 0, "relics (%s): a kill with the %s spreads", how, GH_RelicName(RL_KILL, 1 + k));
+        b->gh.burn = b->gh.slow = b->gh.cold = b->gh.heat = 0;
+        b->health = 900;
+        a = Close(2, 0, MT_GRAT, 1);
+        if (k) a->gh.frozen = 3; else a->gh.burn = 3;
+        Strike(a);
+        Wait(1);
+        Check(b->health < 895, "relics (%s): and what was %s then goes up, for %d to the next", how, k ? "frozen" : "burning", 900 - b->health);
+        P_RemoveMobj(b);
+    }
+    GH_DebugOp(22, 203);
+    n = Things(Supply);
+    for (k = 0; k < 6; k++) Strike(Close(2, 0, MT_GRAT, 1));
+    Check(Things(Supply) == n + 6, "relics (%s): six kills with the grave bag leave %d supplies", how, Things(Supply) - n);
+    GH_DebugOp(22, 200);
+
+    // Being hit.
+    GH_DebugOp(22, 301);
+    a = Close(2, 0, MT_KNIG, 900); b = Close(1, -1, MT_KNIG, 900);
+    Struck(a);
+    Check(a->gh.burn > 0 && !b->gh.burn, "relics (%s): the coal shield burns the one who hit him", how);
+    a->gh.burn = a->gh.heat = 0;
+    GH_DebugOp(22, 302);
+    Struck(a);
+    n = a->gh.frozen > 0 && b->gh.frozen > 0;
+    a->gh.frozen = b->gh.frozen = 0;
+    Struck(a);
+    Check(n && !a->gh.frozen, "relics (%s): the hoar plate freezes both, and then needs time", how);
+    GH_DebugOp(22, 303);
+    for (plain = k = 0; k < 40; k++) plain += Strike(b);
+    b->health = 900;
+    Struck(a);
+    for (angry = k = 0; k < 40; k++) angry += Strike(b);
+    Check(angry * 10 > plain * 13, "relics (%s): the book of grudges makes %d of %d", how, angry, plain);
+}
+
+// Which three lie in a cave: a new row until he has all four, then his own to find again.
+static void Offers(void)
+{
+    int seed, k, one = 1, apart = 1, again = 1;
+    Start(MODE_REACH | MODE_LIVE, 5);
+    for (seed = 1; seed <= 200; seed++)
+    {
+        int a, b;
+        gh_run.seed = seed;
+        memset(gh_run.rack, 0, sizeof(gh_run.rack));
+        memset(gh_run.relic, 0, sizeof(gh_run.relic));
+        for (k = 0; k < NUM_RL; k++)
+        {
+            gh_run.moon = k;
+            a = GH_RelicOffer(0); b = GH_RelicOffer(1);
+            one &= ((a & 15) - 1) / 3 == ((a >> 8) - 1) / 3 && !gh_run.relic[((a & 15) - 1) / 3];
+            apart &= k == NUM_RL - 1 || ((a & 15) - 1) / 3 != ((b & 15) - 1) / 3;
+            GH_DebugOp(22, (((a & 15) - 1) / 3 + 1) * 100 + 1 + seed % 3);
+        }
+        gh_run.moon = 5;
+        a = GH_RelicOffer(0);
+        {
+            int r[3] = { ((a & 15) - 1) / 3, ((a >> 4 & 15) - 1) / 3, ((a >> 8) - 1) / 3 }, e = ((a & 15) - 1) % 3 + 1;
+            again &= r[0] != r[1] && r[1] != r[2] && r[0] != r[2] && gh_run.relic[r[0]] == e;
+        }
+    }
+    Check(one, "relics: three for one moment he has nothing for yet");
+    Check(apart, "relics: the two moons on the chart offer different ones");
+    Check(again, "relics: with all four, his own to find again beside a new one");
+}
+
+static void Carry(int live)
+{
+    const char *how = live ? "full speed" : "in turns";
+    mobj_t *mo;
+    int k, ammo, near = -1, held;
+
+    Bare(live, 21);
+    Check(GH_ArmsCarried() == 1 && !GH_ArmsFull(), "arms (%s): he sets out with one weapon", how);
+    s_what = P_SpawnMobj(GH_CellCentreOf(BX(), 0), GH_CellCentreOf(BY(), 1), ONFLOORZ, MT_SHOTGUN);
+    P_TouchSpecialThing(s_what, BP()->mo);
+    ghn_settle(300); Tics(live ? 60 : 0);
+    Check(BP()->weaponowned[wp_shotgun] && GH_ArmsFull(), "arms (%s): a second one he takes as he goes", how);
+    GH_SelectWeapon(wp_shotgun); ghn_settle(300); Tics(live ? 60 : 0);
+
+    // The third stays, until he stops on it; not while he fires.
+    k = Things(Weapon);
+    mo = P_SpawnMobj(BP()->mo->x, BP()->mo->y, ONFLOORZ, MT_WBOW);
+    P_TouchSpecialThing(mo, BP()->mo);
+    Check(Things(Weapon) == k + 1 && !BP()->weaponowned[wp_crossbow] && GH_ArmsAhead(&near) && near == wp_crossbow, "arms (%s): a third stays where it is, and he is told", how);
+    held = 1;
+    BP()->ammo[am_shell] = 40;
+    if (live)
+        for (k = 0; k < 4; k++) { GH_LiveStick(0, 0, 0, 1); GH_LiveTap(); Tics(12); held &= !BP()->weaponowned[wp_crossbow]; }
+    else
+        for (k = 0; k < 3; k++) { PressN("f"); held &= !BP()->weaponowned[wp_crossbow]; }
+    Check(held, "arms (%s): firing on top of it doesn't trade", how);
+    if (live) { GH_LiveStick(0, 0, 0, 0); Tics(200); } else PressN("z");
+    ghn_settle(300);
+    Check(BP()->weaponowned[wp_crossbow] && !BP()->weaponowned[wp_shotgun] && GH_ArmsCarried() == 2, "arms (%s): stopping on it does, for the one in his hand", how);
+    ammo = BP()->ammo[am_shell];
+    Wait(3);
+    Check(!BP()->weaponowned[wp_shotgun], "arms (%s): and it isn't traded straight back", how);
+    // Away and back: his own again, but with no new shells.
+    Go(18, 30); Wait(1);
+    Go(14, 30); Wait(2);
+    Check(BP()->weaponowned[wp_shotgun] && GH_ArmsCarried() == 2 && BP()->ammo[am_shell] == ammo, "arms (%s): he can have it back, without ammunition from nowhere", how);
+    if (live)
+    {
+        // Lifting the thumbs in a fight is a pause.
+        Go(20, 30); GH_DebugOp(15, 0); Wait(1);
+        P_SpawnMobj(BP()->mo->x, BP()->mo->y, ONFLOORZ, MT_WGWN);
+        mo = Dummy(4, MT_KNIG, 900);
+        mo->target = BP()->mo;
+        GH_LiveStick(0, 0, 0, 0); Tics(200);
+        held = BP()->weaponowned[wp_wand];
+        P_RemoveMobj(mo);
+        Tics(200);
+        Check(!held && BP()->weaponowned[wp_wand], "arms: with something after him in sight, lifting his thumbs only pauses");
+    }
+}
+
+static int s_kind;
+static int Kind(mobj_t *mo) { return mo->type == s_kind; }
+static int Kinds(int type) { s_kind = type; return Things(Kind); }
+
+// Ammunition: more of what fits on a new moon, and what the fallen leave when he runs dry.
+static void Loads(void)
+{
+    static const struct { int wp, blade; } has[] = { { wp_crossbow, 0 }, { wp_blade, 1 }, { wp_brand, 1 } };
+    int seed, i, k, fit = 0, all = 0, other = 0, n;
+    for (seed = 1; seed <= 12; seed++)
+    {
+        Start(MODE_REACH | MODE_LIVE, seed);
+        GH_DebugOp(20, wp_crossbow); GH_DebugOp(20, wp_wand);
+        BP()->weaponowned[wp_pistol] = false;
+        GH_DebugOp(25, 200 + seed % 6 + 1);
+        ghn_settle(400);
+        fit += Kinds(MT_AMC1) + Kinds(MT_AMB1);
+        all += Kinds(MT_CLIP) + Kinds(MT_MISC17) + Kinds(MT_MISC22) + Kinds(MT_MISC23) + Kinds(MT_AMC1) + Kinds(MT_AMB1);
+    }
+    Check(fit * 10 >= all * 7 && fit < all, "arms: of %d loads on twelve moons %d fit what he carries", all, fit);
+    for (i = 0; i < 3; i++)
+    {
+        Bare(MODE_LIVE, 21);
+        for (k = 0; k < NUMWEAPONS; k++) BP()->weaponowned[k] = k == wp_fist || k == has[i].wp || k == wp_shotgun;
+        BP()->readyweapon = has[i].wp;
+        memset(BP()->ammo, 0, sizeof(BP()->ammo));
+        n = Kinds(MT_AMC1) + Kinds(MT_MISC22);
+        other = Things(Supply);
+        for (k = 0; k < 40; k++) Strike(Close(2, 0, MT_GRAT, 1));
+        n = Kinds(MT_AMC1) + Kinds(MT_MISC22) - n;
+        other = Things(Supply) - other;
+        Check(has[i].blade ? other < 16 : n >= 22 && n == other, "arms: dry, with the %s, forty kills leave %d supplies", GH_WeaponName(has[i].wp), other);
+    }
+}
+
+static void Skills(int live)
+{
+    const char *how = live ? "full speed" : "in turns";
+    static const struct { int wp, sk; } with[] = { { wp_blade, SK_MIGHT }, { wp_crossbow, SK_AIM }, { wp_scepter, SK_LORE } };
+    int i, k, was[NUM_SK], low, high, hp;
+    mobj_t *mo;
+    for (i = 0; i < 3; i++)
+    {
+        Bare(live, 21);
+        BP()->weaponowned[wp_pistol] = false;
+        Hold(with[i].wp);
+        for (k = 0; k < NUM_SK; k++) was[k] = GH_Skill(k);
+        for (k = 0; k < 12; k++) { mo = Close(1, 0, MT_KNIG, 90); while (mo->health > 0) Strike(mo); }
+        for (k = 0, low = 1; k < NUM_SK; k++) low &= (GH_Skill(k) > was[k]) == (k == with[i].sk);
+        Check(low, "skills (%s): the %s teaches %s and nothing else (%d)", how, GH_WeaponName(with[i].wp), GH_SkillName(with[i].sk), GH_Skill(with[i].sk));
+    }
+    // What a point is worth, with a strong weapon: an orb of the skull staff.
+    mo = Close(1, 0, MT_KNIG, 30000);
+    {
+        mobj_t *orb = P_SpawnMobj(mo->x, mo->y, mo->z + 32 * FRACUNIT, MT_ORB);
+        orb->target = BP()->mo;
+        for (low = k = 0; k < 400; k++) { gh_run.lore = 3; i = mo->health; P_DamageMobj(mo, orb, BP()->mo, 1); low += i - mo->health; mo->health = 30000; }
+        for (high = k = 0; k < 400; k++) { gh_run.lore = 13; i = mo->health; P_DamageMobj(mo, orb, BP()->mo, 1); high += i - mo->health; mo->health = 30000; }
+        P_RemoveMobj(orb);
+    }
+    Check(high * 100 > low * 125 && high * 100 < low * (live ? 185 : 230), "skills (%s): ten points of it make %d of %d", how, high, low);
+    k = gh_run.tough; hp = gh_run.maxhp;
+    for (i = 0; i < 30; i++) { BP()->health = BP()->mo->health = 1900; Struck(mo); }
+    Check(gh_run.tough > k && gh_run.maxhp > hp, "skills (%s): taking hits makes him tougher (%d)", how, gh_run.tough);
+    P_RemoveMobj(mo);
+    // The levels no longer raise them here, and still do on the test levels.
+    Start(MODE_REACH | live, 4);
+    GH_DebugOp(10, 500);
+    low = gh_run.might == 3 && gh_run.aim == 3 && gh_run.lore == 3 && gh_run.level > 3;
+    Start(MODE_GATEHOUSE | live, 4);
+    GH_DebugOp(10, 500);
+    Check(low && gh_run.might > 3 && gh_run.aim > 3 && gh_run.lore == 3, "skills (%s): a level alone raises none, except on the test levels", how);
+}
+
+// A run with all of it, saved in a cave and continued.
+static void BuildSaved(void)
+{
+    gh_run_t was;
+    unsigned int before;
+    int k;
+    Bare(0, 33);
+    GH_DebugOp(22, 112); GH_DebugOp(22, 203); GH_DebugOp(22, 321); GH_DebugOp(22, 2);
+    GH_DebugOp(20, wp_shotgun); GH_DebugOp(20, wp_scepter);
+    BP()->weaponowned[wp_pistol] = false;
+    gh_run.lore = 9; gh_run.use[SK_LORE] = 77; gh_run.sip = 40;
+    P_SpawnMobj(BP()->mo->x + 200 * FRACUNIT, BP()->mo->y, ONFLOORZ, MT_WBOW)->gh.was = 2;
+    PressN("z");
+    was = gh_run;
+    before = GH_WorldHash();
+    Reload();
+    for (k = 0; k < NUM_RL && gh_run.relic[k] == was.relic[k] && gh_run.rank[k] == was.rank[k]; k++) {}
+    Check(before == GH_WorldHash() && k == NUM_RL && gh_run.lore == 9 && gh_run.use[SK_LORE] == was.use[SK_LORE] && gh_run.sip == was.sip
+          && BP()->weaponowned[wp_shotgun] && BP()->weaponowned[wp_scepter] && !BP()->weaponowned[wp_pistol] && GH_ArmsCarried() == 2,
+          "save: relics, skills and both weapons come back as they were");
+}
+
+// Runs that earlier versions saved: tests/saves.
+static void OldSave(const char *name, int place, int level, int relic)
+{
+    static unsigned char buf[512 * 1024];
+    char path[256];
+    FILE *f;
+    int n = 0, on;
+    snprintf(path, sizeof(path), "tests/saves/%s", name);
+    f = fopen(path, "rb");
+    if (f) { n = fread(buf, 1, sizeof(buf), f); fclose(f); }
+    Start(MODE_GATEHOUSE, 1);
+    GH_UiOpen(UI_TITLE);
+    GH_PlatWrite(0, buf, n);
+    Check(n > 0 && GH_SaveExists(), "save: %s is there, and known for one of his", name);
+    Reload();
+    Check(gh_run.place == place && gh_run.level == level && gh_run.relic[RL_MOVE] == relic && gh_run.lore >= 3 && GH_ArmsCarried() <= 2 && BP()->health > 0,
+          "save: %s goes on where it was, with two weapons and his relic", name);
+    if (place == PLACE_SHIP)
+        return;
+    if (place) { Leave(0); }
+    on = gh_run.place == 0 && Shootable() > 0;
+    PressN("wwzz");
+    GH_SaveNow();
+    n = Shootable();
+    Reload();
+    Check(on && gh_run.place == 0 && Shootable() == n, "save: %s: up on the surface all are where he left them (%d), and it saves again", name, n);
+}
+
+static void Builds(void)
+{
+    MoreRelics(MODE_LIVE); MoreRelics(0);
+    Offers();
+    Carry(MODE_LIVE); Carry(0);
+    Loads();
+    Skills(MODE_LIVE); Skills(0);
+    BuildSaved();
+    OldSave("v4-surface.sav", 0, 1, EL_FIRE);
+    OldSave("v5-cave.sav", 1, 1, EL_FIRE);
+    OldSave("v5-ship.sav", PLACE_SHIP, 6, EL_FROST);
+}
+
 // Where can free movement go that steps from cell to cell can't? Nowhere it
 // shouldn't: no wall, no rock top, and no spot without a way on.
 static void LiveWalk(void)
@@ -1888,6 +2231,7 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "look")) Look();
     if (!*g || !strcmp(g, "arms")) Arms();
     if (!*g || !strcmp(g, "cave")) Cave();
+    if (!*g || !strcmp(g, "builds")) Builds();
     if (!*g || !strcmp(g, "live")) Live();
     if (!*g || !strcmp(g, "scene")) { Scene(MODE_LIVE); Scene(0); gh_small = 1; GH_SetSmall(1); Scene(MODE_LIVE); GH_SetSmall(0); }
     if (!*g || !strcmp(g, "livewalk")) LiveWalk();

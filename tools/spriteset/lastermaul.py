@@ -30,8 +30,11 @@ TAKE = [
     ("GDRB", "ICM2", "A", (0.9, 0.35)),
     ("GRLI", "AGG2", "A", (0.95, 1.0, (0.74, 0.92, 1.12))),
     ("GRLB", "ASK2", "A", (1.15, 0.6, (1.05, 0.42, 0.34))),
+    # Relics for killing: black candle, glass skull.
+    ("GRKF", "TST5", "A", (1.0, 0.9)),
+    ("GRKI", "ASKU", "A", (0.95, 0.1, (0.66, 0.92, 1.24))),
 ]
-SIZE = {"AGG2A0": 2.0, "ASK2A0": 1.25}
+SIZE = {"AGG2A0": 2.0, "ASK2A0": 1.25, "TST5A0": 1.8, "ASKUA0": 1.45}
 LYING = [("WSKS", "MSTFA0", 24, 26)]
 # The burning blade on the floor is the jagged one with fire round it: ours, theirs, the
 # fire's two colours, treatment.
@@ -62,8 +65,9 @@ SOUNDS = [
     ("EYEHIT", "VAMP5", 0.7, 1.2),
     ("RELIC", "PUZSLV", 2.0, 1.0), ("SEAL", "ROCKS", 1.4, 1.0), ("RAM", "FALLHIT", 0.5, 1.2),
     ("HEAVY", "ICEBRK1A", 0.7, 1.0), ("FREEZE", "ICEDTH1", 0.7, 0.9), ("READY", "FROSTY2", 0.5, 0.8),
+    ("SHATTR", "SHARDS1B", 0.6, 1.0),
 ]
-OFFSETS = {"AGG2A0": (6, 27), "ASK2A0": (14, 48)}
+OFFSETS = {"AGG2A0": (6, 27), "ASK2A0": (14, 48), "ASKUA0": (9, 33)}
 # The blades and the skull staff sit where this view wants them: high enough to see the
 # fire, low enough to see past the horns.
 RAISE = {"FSRDA": 26, "FSRDB": 26, "FSRDC": 26, "MSTF": -12}

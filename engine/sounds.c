@@ -271,5 +271,6 @@ sfxinfo_t S_sfx[] =
   SOUND("ready",  60),
   SOUND("ghlift", 10), // Gridhollow: the ship leaves
   SOUND("ghcall", 60), // Gridhollow: a call over the radio
+  SOUND("shattr", 60), // Gridhollow
 };
 

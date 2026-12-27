@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "gh_ui.h"
+#include "gh_arms.h"
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_moon.h"
@@ -230,7 +231,10 @@ static void DrawHud(void)
             x = Text(x, y + 2, l, gh_run.fx[i] <= 3 ? C_GREY : C_BLUE, 1);
         }
     }
-    x = 286;
+    // Keys, to the left of the relics.
+    for (i = 0, x = SCREENWIDTH - 2; i < NUM_RL; i++)
+        x -= gh_run.relic[i] ? 9 : 0;
+    x = x > 304 ? 286 : x - 18;
     for (i = 0; i < 3; i++)
         if (p->cards[i])
         {
@@ -282,11 +286,26 @@ static void DrawHud(void)
 
     if (!automapactive)
     {
-        int row, el;
-        if (GH_LevelUpLine())
+        int row, el, wp;
+        if (GH_ArmsAhead(&wp))
         {
-            snprintf(buf, sizeof(buf), "Level %d", gh_run.level);
-            Centre(16, buf, C_GOLD, 2);
+            char name[40];
+            snprintf(name, sizeof(name), "%s", GH_WeaponName(wp));
+            if (name[0] >= 'a')
+                name[0] -= 32;
+            Centre(16, name, C_GOLD, 2);
+            Centre(36, GH_WeaponHelp(wp), C_WHITE, 1);
+            snprintf(buf, sizeof(buf), GH_Live() ? "Stop on it to trade your %s." : "Wait on it to trade your %s.", GH_WeaponName(GH_ArmsOut()));
+            Centre(48, buf, C_GREY, 1);
+            if (GH_ArmsHold() > 0)
+            {
+                Fill(SCREENWIDTH / 2 - 23, 60, 46, 5, 0);
+                Fill(SCREENWIDTH / 2 - 22, 61, GH_ArmsHold() * 44 / 100, 3, 162);
+            }
+        }
+        else if (GH_LevelUpTitle())
+        {
+            Centre(16, GH_LevelUpTitle(), C_GOLD, 2);
             Centre(36, GH_LevelUpLine(), C_WHITE, 1);
         }
         else if (GH_RelicAhead(&row, &el))
@@ -335,7 +354,7 @@ static void DrawScene(void)
 // ---------------------------------------------------------------------------
 // Screens
 
-#define MAX_ROWS 14
+#define MAX_ROWS 16
 // gauge: 0 for none, else one more than the lit marks out of five.
 typedef struct { char text[56], note[72]; int id, gauge; } row_t;
 static row_t s_rows[MAX_ROWS];
@@ -364,7 +383,7 @@ enum
 static void BuildRows(void)
 {
     char buf[64], note[72];
-    int i;
+    int i, k, n;
 
     s_nrows = 0;
     switch (s_ui)
@@ -399,10 +418,14 @@ static void BuildRows(void)
             if (GH_RefitDone())
                 snprintf(note, sizeof(note), "Fitted: %s.", GH_PerkName(GH_RefitDone() - 1));
             Row(ROW_REFIT, "Refit", GH_RefitDone() ? note : "One new thing at every stop.")->gauge = GH_RefitDone() ? 0 : 2;
+            for (i = n = 0; i < NUM_RL; i++)
+                n += gh_run.relic[i] != 0;
             for (i = 0; i < NUM_RL && !gh_run.relic[i]; i++) {}
-            if (i < NUM_RL)
+            if (n == 1)
                 snprintf(note, sizeof(note), "You wear the %s.", GH_RelicName(i, gh_run.relic[i]));
-            Row(ROW_RACK, "Relics", i < NUM_RL ? note : "You wear none.");
+            else
+                snprintf(note, sizeof(note), "You wear %d of four.", n);
+            Row(ROW_RACK, "Relics", n ? note : "You wear none.");
             Row(ROW_CHART, "Chart", GH_MoonOffer(1) >= 0 ? "Two moons are in reach." : "One moon is left.");
             break;
         case UI_RADIO:
@@ -422,7 +445,7 @@ static void BuildRows(void)
             for (i = 0; i < 12; i++)
                 if (gh_run.rack[i])
                 {
-                    snprintf(buf, sizeof(buf), "%s%s", GH_RelicName(i / 3, i % 3 + 1), gh_run.relic[i / 3] == i % 3 + 1 ? ", worn" : "");
+                    snprintf(buf, sizeof(buf), "%s: %s%s", GH_RelicWhen(i / 3), GH_RelicName(i / 3, i % 3 + 1), gh_run.relic[i / 3] == i % 3 + 1 ? ", worn" : "");
                     Row(ROW_RELIC + i, buf, GH_RelicHelp(i / 3, i % 3 + 1));
                 }
             Row(ROW_BACK, "Close", s_nrows ? "" : "The shelf is empty. There is one under every moon.");
@@ -456,7 +479,11 @@ static void BuildRows(void)
                     snprintf(note, sizeof(note), "%s", GH_ItemHelp(i));
                     Row(ROW_ITEM + i, buf, note);
                 }
-            Row(ROW_BACK, "Close", !s_nrows ? "Your bag is empty." : GH_Live() ? "" : "Using an item takes one turn.");
+            k = s_nrows;
+            for (i = 0; i < NUM_RL; i++)        // to read what they do; the shelf aboard changes them
+                if (gh_run.relic[i])
+                    Row(ROW_RELIC + i * 3 + gh_run.relic[i] - 1, GH_RelicName(i, gh_run.relic[i]), GH_RelicHelp(i, gh_run.relic[i]));
+            Row(ROW_BACK, "Close", !k ? "Your bag is empty." : GH_Live() ? "" : "Using an item takes one turn.");
             break;
         case UI_CONFIRM:
             Row(ROW_BACK, "Keep my saved game", GH_SaveSummary());
@@ -628,8 +655,8 @@ static void DrawShip(void)
             DrawRows(14, 150, top + 13, foot);
             break;
         case UI_RACK:
-            ShipPanel("Relics: wear one", top);
-            DrawRows(14, 190, top + 13, foot);
+            ShipPanel("Relics: one for each moment", top);
+            DrawRows(14, 250, top + 13, foot);
             break;
         case UI_CHART:
             GH_ShipLook(s_rows[s_sel].id == ROW_MOON0 ? 0 : s_rows[s_sel].id == ROW_MOON1 ? 1 : -1);
@@ -648,9 +675,10 @@ static void DrawShip(void)
             Text(18, top + 22, buf, C_BONE, 1);
             snprintf(buf, sizeof(buf), "The survey lost %s there.", gh_moons[look].known);
             Text(18, top + 32, buf, C_BONE, 1);
+            Text(18, top + 42, GH_RelicOfferLine(GH_RelicOffer(s_land)), C_BONE, 1);
             Marks(SCREENWIDTH - 58, top + 1, GH_MoonDanger(look, gh_run.moon));
             Text(SCREENWIDTH - 96, top, "Danger", C_GREY, 1);
-            DrawRows(14, 150, top + 44, foot);
+            DrawRows(14, 150, top + 54, foot);
             break;
         default: break;
     }
@@ -686,9 +714,9 @@ static void DrawHelp(void)
         "W A S D move   Q E turn   F attack   Space use",
         "1-7 weapon   I bag   Tab map   Esc menu",
         "*The way on",
+        "You carry two weapons. Stop on a third to trade.",
         "A glowing red pad takes you off a moon.",
-        "Die on the first, and you start over. Die on a",
-        "later one, and you wake aboard the ship.",
+        "Die on the first: start over. Later: wake aboard.",
     };
     Panel("How to play");
     DrawText(18, gh_small ? 31 : 38, text, sizeof(text) / sizeof(text[0]));
@@ -758,7 +786,7 @@ static void DrawEnd(int won)
     else
         snprintf(buf, sizeof(buf), "Level %d   %d kills   %d turns", gh_run.level, gh_run.kills, gh_run.turns);
     Centre(y + 14, buf, C_WHITE, 1);
-    snprintf(buf, sizeof(buf), "Might %d   Aim %d   Toughness %d", gh_run.might, gh_run.aim, gh_run.tough);
+    snprintf(buf, sizeof(buf), "Might %d   Aim %d   Lore %d   Toughness %d", gh_run.might, gh_run.aim, gh_run.lore, gh_run.tough);
     Centre(y + 28, buf, C_GREY, 1);
     if (GH_MODE() == MODE_DESCENT)
     {
@@ -834,8 +862,8 @@ void GH_Drawer(void)
             break;
         case UI_BAG:
             Panel("Bag");
-            snprintf(buf, sizeof(buf), "HP %d/%d  Level %d  Might %d  Aim %d  Toughness %d",
-                     players[consoleplayer].health, gh_run.maxhp, gh_run.level, gh_run.might, gh_run.aim, gh_run.tough);
+            snprintf(buf, sizeof(buf), "HP %d/%d  Level %d  Might %d  Aim %d  Lore %d  Tough %d",
+                     players[consoleplayer].health, gh_run.maxhp, gh_run.level, gh_run.might, gh_run.aim, gh_run.lore, gh_run.tough);
             Centre(gh_small ? 28 : 33, buf, C_GREY, 1);
             DrawRows(60, 200, gh_small ? 40 : 46, GH_ScreenRows() - 14);
             break;
@@ -992,6 +1020,8 @@ static void Choose(int id)
             else if (id >= ROW_RELIC && id < ROW_RELIC + 12)
             {
                 int row = (id - ROW_RELIC) / 3, el = (id - ROW_RELIC) % 3 + 1;
+                if (s_ui != UI_RACK)
+                    break;
                 GH_RelicWear(row, gh_run.relic[row] == el ? EL_NONE : el);
                 GH_SaveNow();
             }

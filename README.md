@@ -18,6 +18,8 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
 
 ![The crater cave: the sump, the hall, the three relics, and the cinder lamp at work among the outpost's guards](docs/screenshots/crater-cave.png)
 
+![The twelve relics: three each for when you strike, when you kill, when you are hit and as you move](docs/screenshots/relics.png)
+
 ![Six floors of the Descent](docs/screenshots/descent.png)
 
 ![Ochre Reach: the open ground, the outpost with its hauler and dish, the crater, a rover and a walking machine, the round hab and the pond](docs/screenshots/ochre-reach.png)
@@ -53,10 +55,15 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   around, then goes back to sleep. One creature per cell, and nobody attacks
   diagonally. Fireballs only fly during turns, about a cell each, so they can be
   dodged.
-- **RPG rules** ([game/gh_rpg.c](game/gh_rpg.c)). Might, aim and toughness;
-  attacks roll to hit and roll damage dice; kills give XP and every level raises
-  one trait by itself, in turn: aim, toughness, might. Healing, spheres and skulls go in a bag and take a turn to use. A
-  second copy of a weapon upgrades the first.
+- **RPG rules** ([game/gh_rpg.c](game/gh_rpg.c)). Four skills rise by what
+  you do, with no menu: Might by cutting, Aim by shooting, Lore by wands, staffs and what
+  you set alight, Toughness by being hit. Each point makes that kind of harm 4% greater, or
+  health higher. Kills give XP, and a level makes you sturdier. Attacks roll damage dice.
+  Healing, spheres and skulls go in a bag. A second copy of a weapon upgrades the first.
+  (On the test levels every level raises one skill by itself, in turn.)
+- **Two weapons at a time** ([game/gh_arms.c](game/gh_arms.c)). A third stays where it lies
+  until you stop on it, and trades places with the one in your hand. What you kill now and then
+  leaves ammunition that fits, and nearly always when you are down to your last shots.
 - **Blades and wands beside the guns.** The bladed staff needs no ammo, reaches twice as far
   as a fist and hits everything in front of you. The fire wand sets what it hits alight.
   The crossbow looses a heavy bolt and two light ones, quietly. The crystal scepter's shot
@@ -99,13 +106,15 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   relics. Walk into one to take it: the other two crumble and the way out opens, up a hatch
   on the mesa above the outpost's guards. The surface stays as you left it, and the hatch
   stays open.
-- **Relics** ([game/gh_relic.c](game/gh_relic.c)) change how a fight is fought. The cinder
-  lamp leaves fire in your steps, so you lead them through it. The still eye readies a heavy
-  shot while you stand still, which freezes what it hits. With the horned skull you run into
-  them, and they break.
+- **Relics** ([game/gh_relic.c](game/gh_relic.c)) change how a fight is fought. There are
+  twelve, three for each of four moments: when you strike, when you kill, when you are hit and
+  as you move. You wear one for each. What burns, freezes or bleeds from one feeds another: the
+  furnace mask sets them alight, and with the black candle whatever dies burning explodes. A
+  moon's cave offers three for a moment you have nothing for yet, and once you have all four,
+  your own to find again beside a new one. Their harm grows with the weapon in your hand.
 - **The ship** ([game/gh_ship.c](game/gh_ship.c)) is a quick stop, with nothing to walk back
   for: hear what Marrow Station has to say and answer it, have one new thing fitted to your kit
-  (one of three, eight in all), choose a relic from the shelf, then pick one of two moons on
+  (one of three, eight in all), choose relics from the shelf, then pick one of two moons on
   the chart. You are healed, and the run is saved after every choice.
 - **Six more moons** ([game/gh_moon.c](game/gh_moon.c)): Palefield, Cinder Fall, Saltmere, Verdigris,
   Shipfall and Nightglass. Each has its own ground, sky, creatures and a weapon the survey lost

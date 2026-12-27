@@ -16,6 +16,7 @@
 // - A cave's far way out comes up through a hatch that is shut from above until he has
 //   used it once (gh_run.opened, a bit for each place it leads to).
 
+#include "gh_arms.h"
 #include "gh_place.h"
 #include "gh_level.h"
 #include "gh_live.h"
@@ -114,7 +115,8 @@ void GH_Arrive(void)
     mobj_t *mo = players[consoleplayer].mo;
     int cx = g->ax, cy = g->ay, r, x, y, from;
 
-    GH_RestoreWorld(gh_run.place);
+    if (!GH_RestoreWorld(gh_run.place))
+        GH_ArmsStock();
     if (g->hatch && !Opened(g->place))
     {
         gh_run.opened |= 1 << g->place;

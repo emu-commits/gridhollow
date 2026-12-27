@@ -62,12 +62,29 @@ typedef struct
     int spent;               // the second heart has beaten on this moon
     int hurt;                // when he was last hit
     int camp;                // camps found
+    // From save version 6 on (the first eight stood empty in version 5).
+    int lore;                // beside might, aim and tough
+    int use[4];              // towards the next rise of each skill, by SK_*
+    int offer;               // the relics in this moon's cave (GH_RelicOffer); 0: those of the crater cave
+    int cool;                // the turn from which the hoar plate works again
+    int wrath;               // the turn until which the book of grudges lasts
+    int sip;                 // hundredths of a health point the chalice still owes
     int spare[8];
 } gh_run_t;
 
 extern gh_run_t gh_run;
 
 // What the ship's workbench can do to his kit, once each. Saved: new ones go at the end.
+// Skills. On the moons each rises by use: Might with blades, Aim with guns and bows, Lore
+// with wands, staffs and relics, Toughness with harm lived through. (On the test levels every
+// character level raises one of the first three in turn, as it always did.)
+enum { SK_MIGHT, SK_AIM, SK_LORE, SK_TOUGH, NUM_SK };
+int GH_Skill(int sk);
+const char *GH_SkillName(int sk);
+int GH_Skilled(int sk);                 // percent: what a skill makes of the harm it governs
+int GH_BestSkill(void);
+int GH_WeaponSkill(int wp);
+
 enum { PK_FUSE, PK_POCKETS, PK_HEART, PK_MAGNET, PK_HEAVY, PK_FIRST, PK_PLATE, PK_KIT, NUM_PK };
 const char *GH_PerkName(int pk);
 const char *GH_PerkHelp(int pk);
@@ -104,7 +121,11 @@ const char *GH_NameOf(struct mobj_s *mo);
 const char *GH_ItemName(int it);
 const char *GH_ItemHelp(int it);
 const char *GH_WeaponName(int wp);
+const char *GH_WeaponHelp(int wp);
+int GH_HandHarm(int tics);              // what the weapon in his hand does in that time, before skill; never less than a pistol
+int GH_WeaponHarm(int wp, int tics);
 int GH_ShotCost(int wp);                // ammo a shot needs; 0 if it can do without
+int GH_MoonTough(void);                  // percent: how much more the creatures here take than on the first moon
 int GH_XpFor(int level);                // XP needed to go from level to level+1
 int GH_HitChance(struct mobj_s *target); // player's chance with the current weapon, percent
 
@@ -114,11 +135,14 @@ void GH_FloorStarted(void);             // the player stands on a new floor
 void GH_EndTurn(void);                  // a turn that took time is over
 void GH_CheckExit(void);                // go down if the player stands on the red pad
 void GH_SpendPoints(void);              // after loading: picks an older save left waiting
-const char *GH_LevelUpLine(void);       // the trait just raised ("Aim 4"), or NULL
+const char *GH_LevelUpTitle(void);      // what has just gone up ("Level 4", "Aim 6"), or NULL
+const char *GH_LevelUpLine(void);       // and a line about it
 void GH_Notice(const char *title, const char *line); // large, over the view, for a moment
 const char *GH_NoticeTitle(void);       // NULL when there is none
 const char *GH_NoticeLine(void);
 void GH_Scorch(struct mobj_s *t, int damage, int burn); // harm that comes from no side; burn: turns it burns on
+void GH_Ignite(struct mobj_s *t, int burn, int heat);   // sets it alight; heat: how much worse than a wand's fire
+int GH_Mend(int n);                     // gives him back up to n health; how much it was
 int GH_UseItem(int it);                 // 1 if used (takes a turn)
 void GH_GiveXp(int n);
 void GH_NextFloor(void);

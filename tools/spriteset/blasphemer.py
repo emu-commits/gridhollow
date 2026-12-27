@@ -33,7 +33,17 @@ TAKE = [
     # The crater cave: the bowl of fire, and the lamp that is a relic.
     ("GBRZ", "KFR1", "ACEG", (1.0, 0.85)),
     ("GRLF", "TRCH", "ABC", (1.05, 0.9)),
+    # Relics for striking: furnace mask, winter star, red chalice.
+    ("GRSF", "FBMB", "A", (1.05, 0.85)),
+    ("GRSI", "ATLP", "A", (1.1, 0.9)),
+    ("GRSB", "SPHL", "A", (0.95, 0.75)),
+    # For killing: the grave bag. For being hit: coal shield, hoar plate, book of grudges.
+    ("GRKB", "BAGH", "A", (1.15, 0.7, (1.12, 0.88, 0.80))),
+    ("GRHF", "INVU", "A", (0.95, 0.9, (1.08, 0.96, 0.88))),
+    ("GRHI", "SHLD", "A", (0.9, 1.0, (0.66, 0.92, 1.24))),
+    ("GRHB", "PWBK", "A", (1.05, 0.9)),
 ]
+SIZE = {"FBMBA0": 1.25, "ATLPA0": 1.3, "SPHLA0": 1.45, "BAGHA0": 1.35, "INVUA0": 1.3, "PWBKA0": 1.25, "SHLDA0": 1.1}
 # The bowl's fire by itself is what the lamp leaves on the ground: ours, theirs, frames,
 # rows of it, treatment.
 TOPS = [("GFIR", "KFR1", "ACEG", 36, (1.0, 0.9))]

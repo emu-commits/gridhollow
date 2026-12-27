@@ -271,7 +271,7 @@ static void Build(const stuff_t *m, const room_t *rooms, int nrooms)
                     c->floor += 16;
                     c->ff = FL_AQF057;
                     c->light = 255;
-                    GH_MapAddThing(x, y, GH_RELICS + 3 * RL_MOVE + (ch - '1'), 270);
+                    GH_MapAddThing(x, y, GH_RELICS + GH_RelicOffered(ch - '1'), 270);
                     break;
                 case 'S': c->door = DOOR_SEALED; break;
                 case 'X': c->feat = FEAT_GATE; c->ff = FL_STEP2; c->light = 240; break;

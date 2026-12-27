@@ -7,6 +7,7 @@
 //     hold=K,N   hold key K down for N tics (see something halfway); N 0 lets go
 //     .KEY       press it and run one tic only (to stop inside a scene)
 //     cam=X,Y,HEIGHT,DEGREES  look from anywhere (units)
+//     by=EDNUM,D look north at the first thing of that number, from D units
 //     +N         run N tics            tap=X,Y      tap a screen row
 //     look=YAW,ROWS  drag the picture (65536 to a circle, left is +; rows, up is +)
 //     go=N,ARG   the same as op=, but nothing is waited for
@@ -15,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "doomgeneric.h"
+#include "doomdef.h"
+#include "p_local.h"
 #include "gh_look.h"
 #include "gh_native.h"
 #include "gh_rpg.h"
@@ -68,6 +71,20 @@ int main(int argc, char **argv)
             D_Display();
         }
         else if (sscanf(c, "st=%d", &a) == 1) printf("st %d = %d\n", a, GH_DebugState(a));
+        else if (sscanf(c, "by=%d,%d", &a, &b) == 2)
+        {
+            thinker_t *th;
+            for (th = thinkercap.next; th != &thinkercap; th = th->next)
+            {
+                mobj_t *mo = (mobj_t *)th;
+                if (th->function.acp1 != (actionf_p1)P_MobjThinker || mo->info->doomednum != a) continue;
+                gh_cam.on = 1, gh_cam.x = mo->x, gh_cam.y = mo->y - b * 65536, gh_cam.z = mo->floorz + 41 * 65536;
+                gh_cam.angle = 0x40000000u;
+                D_Display();
+                break;
+            }
+        }
+        else if (sscanf(c, "ui=%d", &a) == 1) { GH_UiOpen(a); ghn_settle(300); }    // UI_* by number, gh_ui.h
         else if (sscanf(c, "tap=%d,%d", &a, &b) == 2) { GH_UiTap(a, b); ghn_settle(300); }
         else if (!strncmp(c, "hold=", 5) && c[6] == ',')
         {

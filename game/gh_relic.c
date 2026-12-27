@@ -10,19 +10,26 @@
 // How it works
 // - Three relics stand at the end of a cave. The player walks into one; the others
 //   crumble and the way out opens. What it does is written up when he stands before it.
-// - The three that are made so far all answer to how the player moves, and each wants
-//   something else of him:
-//     fire   every stretch he covers is left burning for a few seconds (MT_FIRE2)
-//     frost  standing still readies a heavy shot, which freezes what it hits
-//     blood  at a run he goes through things: they are thrown back and hurt, and what
-//            hits him meanwhile does half the harm
+// - One is worn for each of four moments, so there are twelve: fire, frost or blood
+//   for when he strikes, when he kills, when he is hit, and for how he moves.
+//     strike  sets alight / slows, then freezes / gives back part of the harm as health
+//     kill    what burns bursts, what doesn't lights the rest / what is frozen flies
+//             apart, what isn't chills the rest / supplies, always
+//     hurt    who did it burns / all close by freeze / he hits harder for a while
+//     move    leaves a trail of fire / standing still readies a heavy shot / rams
+// - They feed each other through three things a creature can be: burning, chilled (half
+//   speed) and frozen. Any of them can come from any relic, or from the wand.
+// - What a relic does grows with the weapon in the hand (GH_HandHarm) and with Lore, so
+//   it is worth as much beside a crossbow as beside a pistol. See Harm.
 // - Everything is worked out from where the player was a tic ago, so both paces share it.
 // - Finding a relic again makes it stronger, up to three times (gh_run.rank).
 
 #include "gh_relic.h"
+#include "gh_arms.h"
 #include "gh_gen.h"
 #include "gh_live.h"
 #include "gh_monster.h"
+#include "gh_moon.h"
 #include "gh_place.h"
 #include "gh_rpg.h"
 #include "gh_turn.h"
@@ -59,6 +66,21 @@
 #define RAM_AGAIN    24             // tics until the same creature can be rammed again
 
 static const struct { const char *name, *help; } s_relics[NUM_RL][3] = {
+    [RL_STRIKE] = {
+        { "Furnace mask", "Your attacks set them alight." },
+        { "Winter star", "Your attacks slow them, then freeze them." },
+        { "Red chalice", "Part of every wound you give comes back as health." },
+    },
+    [RL_KILL] = {
+        { "Black candle", "What dies burning explodes. Every kill spreads fire." },
+        { "Glass skull", "What dies frozen shatters. Every kill spreads cold." },
+        { "Grave bag", "Everything you kill leaves you supplies." },
+    },
+    [RL_HURT] = {
+        { "Coal shield", "Whoever hits you burns for it." },
+        { "Hoar plate", "A hit on you freezes all who stand close." },
+        { "Book of grudges", "For a while after a hit, you hit harder." },
+    },
     [RL_MOVE] = {
         { "Cinder lamp", "Fire follows your steps. Lead them through it." },
         { "Still eye", "Stand still, and your next shot hits hard and freezes." },
@@ -68,11 +90,33 @@ static const struct { const char *name, *help; } s_relics[NUM_RL][3] = {
 
 const char *GH_RelicName(int row, int el) { return s_relics[row][el - 1].name; }
 const char *GH_RelicHelp(int row, int el) { return s_relics[row][el - 1].help; }
+const char *GH_RelicWhen(int row)
+{
+    static const char *const when[NUM_RL] = { "When you strike", "When you kill", "When you are hit", "As you move" };
+    return when[row];
+}
 
 static int s_harm;              // for the tests: what relics alone have done
 
 static player_t *Pl(void) { return &players[consoleplayer]; }
 static int Worn(int row, int el) { return gh_run.relic[row] == el ? 1 + gh_run.rank[row] : 0; }
+
+// How strong a relic is, in percent: found again it grows by half, twice over.
+static int Strong(int row) { return (2 + gh_run.rank[row]) * 50; }
+
+// The harm of a relic: something of its own, and a share of what the weapon in his hand
+// would do in so many tics.
+static int Harm(int row, int own, int tics, int percent)
+{
+    int n = (own * 100 + GH_HandHarm(tics) * percent) * Strong(row) / 100 * GH_Skilled(SK_LORE) / 100;
+    return 1 + n * (75 + GH_Rnd(51)) / 10000;
+}
+
+void GH_RelicTook(mobj_t *t, int damage) { s_harm += damage < t->health ? damage : t->health; }
+
+static int Big(mobj_t *t) { return t->info->spawnhealth >= 150; }
+
+void A_GhSeek(mobj_t *mo);      // gh_rpg.c
 
 #define FOR_EACH(mo) \
     for (th = thinkercap.next; th != &thinkercap; th = th->next) \
@@ -80,6 +124,56 @@ static int Worn(int row, int el) { return gh_run.relic[row] == el ? 1 + gh_run.r
 
 // ---------------------------------------------------------------------------
 // The choice
+
+// The first cave has the relics for moving. After it, the two moons on the chart each
+// offer a row he has nothing in yet; when he has something in all four, relics of his to
+// find again beside one that is new.
+int GH_RelicOffer(int which)
+{
+    int rows[NUM_RL], n = 0, i, at[3], order[NUM_RL] = { RL_STRIKE, RL_KILL, RL_HURT, RL_MOVE };
+    unsigned int r = gh_run.seed * 2654435769u ^ (unsigned)(gh_run.moon * 2 + which + 1) * 40503u;
+    for (i = 0; i < NUM_RL; i++)
+        if (!gh_run.rack[order[i] * 3] && !gh_run.rack[order[i] * 3 + 1] && !gh_run.rack[order[i] * 3 + 2])
+            rows[n++] = order[i];
+    if (n > 0)
+    {
+        int row = rows[which < n ? which : 0];
+        return (row * 3 + 1) | (row * 3 + 2) << 4 | (row * 3 + 3) << 8;
+    }
+    for (i = NUM_RL - 1; i > 0; i--)
+    {
+        int j, t = order[i];
+        r = r * 1664525u + 1013904223u;
+        j = (r >> 12) % (unsigned)(i + 1);
+        order[i] = order[j];
+        order[j] = t;
+    }
+    for (i = 0; i < 3; i++)
+    {
+        int row = order[i], el = gh_run.relic[row];
+        r = r * 1664525u + 1013904223u;
+        if (!el || i == 2 || gh_run.rack[row * 3 + el - 1] >= 3)
+            el = 1 + (el + (r >> 12) % 2) % 3;      // one of the other two of its row
+        at[i] = row * 3 + el;
+    }
+    return at[0] | at[1] << 4 | at[2] << 8;
+}
+
+int GH_RelicOffered(int plinth)
+{
+    int at = gh_run.offer >> plinth * 4 & 15;
+    return at ? at - 1 : RL_MOVE * 3 + plinth;
+}
+
+const char *GH_RelicOfferLine(int offer)
+{
+    static const char *const line[NUM_RL] = {
+        "Its cave has relics for when you strike.", "Its cave has relics for when you kill.",
+        "Its cave has relics for when you are hit.", "Its cave has relics for how you move.",
+    };
+    int a = (offer & 15) - 1, b = (offer >> 4 & 15) - 1;
+    return a < 0 || b < 0 ? line[RL_MOVE] : a / 3 == b / 3 ? line[a / 3] : "Its cave can make a relic of yours stronger.";
+}
 
 static int WhichRelic(mobj_t *mo, int *row, int *el)
 {
@@ -152,7 +246,7 @@ int GH_RelicAhead(int *row, int *el)
 }
 
 // ---------------------------------------------------------------------------
-// Fire: a trail
+// Burning, chilled, frozen
 
 static int Touches(mobj_t *a, mobj_t *b, int reach)
 {
@@ -165,6 +259,138 @@ static int Foe(mobj_t *mo)
 {
     return mo->health > 0 && (mo->flags & MF_SHOOTABLE) && GH_MonsterInfo(mo->type) != NULL;
 }
+
+// n: harm just done to it, or as good as. Enough of that for its size, and it freezes.
+static void Chill(mobj_t *t, int n)
+{
+    if (t->gh.frozen > 0)
+        return;
+    t->gh.slow = 3;
+    t->gh.cold += n;
+    if (t->gh.cold * 100 < t->info->spawnhealth * (Big(t) ? 60 : 35))
+        return;
+    t->gh.cold = 0;
+    t->gh.frozen = Big(t) ? 1 : 2;
+    S_StartSound(t, sfx_freeze);
+}
+
+static mobj_t *Burst(mobj_t *t, int type, int harm)
+{
+    mobj_t *mo = P_SpawnMobj(t->x, t->y, t->z + 16 * FRACUNIT, type);
+    mo->gh.heavy = harm;
+    return mo;
+}
+
+// ---------------------------------------------------------------------------
+// When he strikes
+
+void GH_RelicStrike(mobj_t *t, int damage)
+{
+    int done = damage < t->health ? damage : t->health;
+    if (!Foe(t) || done <= 0)
+        return;
+    if (Worn(RL_STRIKE, EL_FIRE))
+        GH_Ignite(t, 4, Harm(RL_STRIKE, 1, TICRATE, 30));
+    else if (Worn(RL_STRIKE, EL_FROST))
+        Chill(t, done * Strong(RL_STRIKE) / 100);
+    else if (Worn(RL_STRIKE, EL_BLOOD))
+    {
+        gh_run.sip += done * 5 * Strong(RL_STRIKE) / 100;
+        if (gh_run.sip >= 100)
+        {
+            GH_Mend(gh_run.sip / 100);
+            gh_run.sip %= 100;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// When he kills
+
+#define BURST_REACH  112        // from the middle of what bursts to the edge of what it hurts
+
+void GH_RelicKill(mobj_t *t)
+{
+    thinker_t *th;
+    mobj_t *mo;
+    int body = t->info->spawnhealth / 4 * Strong(RL_KILL) / 100;       // the bigger, the worse
+    if (Worn(RL_KILL, EL_BLOOD))
+        GH_ArmsSupply(t, 100);
+    else if (Worn(RL_KILL, EL_FIRE) && t->gh.burn > 0)
+        Burst(t, MT_BURST, body + Harm(RL_KILL, 4, TICRATE, 35));
+    else if (Worn(RL_KILL, EL_FROST) && t->gh.frozen > 0)
+        Burst(t, MT_SHATTER, body + Harm(RL_KILL, 4, TICRATE, 45));
+    else if (gh_run.relic[RL_KILL])
+        FOR_EACH(mo)
+            if (mo != t && Foe(mo) && Touches(t, mo, BURST_REACH) && P_CheckSight(t, mo))
+            {
+                if (Worn(RL_KILL, EL_FIRE))
+                    GH_Ignite(mo, 4, Harm(RL_KILL, 1, TICRATE, 18));
+                else
+                    Chill(mo, mo->info->spawnhealth / 5);
+            }
+}
+
+// The moment it goes off: everything near is hurt, and lit or chilled in its turn.
+void A_GhBurst(mobj_t *burst)
+{
+    thinker_t *th;
+    mobj_t *mo;
+    int ice = burst->type == MT_SHATTER;
+    if (burst->gh.heavy <= 0)
+        return;
+    S_StartSound(burst, ice ? sfx_shattr : sfx_firxpl);
+    GH_Noise(8);
+    FOR_EACH(mo)
+        if (Foe(mo) && Touches(burst, mo, BURST_REACH) && P_CheckSight(burst, mo))
+        {
+            GH_RelicTook(mo, burst->gh.heavy);
+            if (ice)
+                Chill(mo, mo->info->spawnhealth / 3);
+            else
+                GH_Ignite(mo, 3, Harm(RL_KILL, 1, TICRATE, 18));
+            GH_Scorch(mo, burst->gh.heavy, 0);
+        }
+}
+
+// ---------------------------------------------------------------------------
+// When he is hit
+
+#define HOAR_REACH   144
+
+void GH_RelicHurt(mobj_t *by, int damage)
+{
+    thinker_t *th;
+    mobj_t *mo;
+    int n = 0;
+    if (damage <= 0 || !gh_run.relic[RL_HURT])
+        return;
+    if (Worn(RL_HURT, EL_FIRE) && by && Foe(by))
+        GH_Ignite(by, 4, Harm(RL_HURT, 3, TICRATE, 55));
+    else if (Worn(RL_HURT, EL_BLOOD))
+        gh_run.wrath = gh_run.turns + 4 + gh_run.rank[RL_HURT];
+    else if (Worn(RL_HURT, EL_FROST) && gh_run.turns >= gh_run.cool)
+    {
+        FOR_EACH(mo)
+            if (Foe(mo) && Touches(Pl()->mo, mo, HOAR_REACH) && P_CheckSight(Pl()->mo, mo))
+            {
+                mo->gh.frozen = Big(mo) ? 2 : 3;
+                mo->gh.cold = 0;
+                Burst(mo, MT_SHATTER, 0);
+                n++;
+            }
+        if (n)
+        {
+            gh_run.cool = gh_run.turns + 9 - 2 * gh_run.rank[RL_HURT];
+            S_StartSound(Pl()->mo, sfx_freeze);
+        }
+    }
+}
+
+static int Angry(void) { return Worn(RL_HURT, EL_BLOOD) && gh_run.turns < gh_run.wrath; }
+
+// ---------------------------------------------------------------------------
+// Moving, fire: a trail
 
 // Every fourth tic of a fire on the ground.
 void A_GhTrail(mobj_t *fire)
@@ -180,14 +406,15 @@ void A_GhTrail(mobj_t *fire)
     FOR_EACH(mo)
         if (Foe(mo) && leveltime >= mo->gh.again && Touches(fire, mo, TRAIL_REACH))
         {
-            int dmg = GH_Dice(1, 6) + 1 + 2 * gh_run.rank[RL_MOVE] + gh_run.level / 3;
+            int dmg = Harm(RL_MOVE, 3, TRAIL_BITE, 80);
             mo->gh.again = leveltime + (GH_Live() ? TRAIL_BITE : 5);
-            s_harm += dmg < mo->health ? dmg : mo->health;
-            GH_Scorch(mo, dmg, 3);
+            GH_RelicTook(mo, dmg);
+            GH_Ignite(mo, 3, Harm(RL_MOVE, 0, TICRATE, 15));
+            GH_Scorch(mo, dmg, 0);
         }
 }
 
-// What the lamp has set alight carries the fire along, for all to see.
+// What a relic has set alight carries the fire along, for all to see.
 static void Flames(void)
 {
     thinker_t *th;
@@ -221,10 +448,9 @@ static void Trail(mobj_t *pmo)
 }
 
 // ---------------------------------------------------------------------------
-// Frost: the heavy shot
+// Moving, frost: the heavy shot
 
 static int s_heavy;             // the attack going off: 0 a plain one, 2 heavy, 1 heavy and has struck
-unsigned char *gh_frost;
 
 int GH_RelicCharge(void)
 {
@@ -248,19 +474,46 @@ void GH_RelicMissile(mobj_t *shot, int first)
 int GH_RelicHit(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
 {
     int *heavy = inflictor == source ? &s_heavy : inflictor ? &inflictor->gh.heavy : NULL;
-    if (heavy == NULL || !*heavy || !source || !source->player || !Foe(t))
+    if (!source || !source->player || !Foe(t))
+        return damage;
+    if (Angry())
+    {
+        int more = damage * 60 * Strong(RL_HURT) / 10000;
+        GH_RelicTook(t, more);
+        damage += more;
+    }
+    if (Worn(RL_STRIKE, EL_FROST) && t->gh.frozen > 0)
+    {
+        int more = damage * Strong(RL_STRIKE) / 200;    // ice breaks
+        GH_RelicTook(t, more);
+        damage += more;
+    }
+    if (heavy == NULL || !*heavy)
         return damage;
     if (*heavy == 2)
     {
-        int more = GH_Dice(8, 8) * (2 + gh_run.rank[RL_MOVE]) / 2;
+        int more = Harm(RL_MOVE, 18, FROST_FULL + 8, 190), over;
         thinker_t *th;
         mobj_t *mo;
-        s_harm += damage + more < t->health ? more : t->health > damage ? t->health - damage : 0;
+        over = damage + more - t->health;
+        s_harm += over < 0 ? more : t->health > damage ? t->health - damage : 0;
         damage += more;
         *heavy = 1;
+        // The cold goes on to those beside it, and what was too much for the first of them
+        // with it.
         FOR_EACH(mo)
-            if (mo != t && Foe(mo) && Touches(t, mo, FROST_REACH) && mo->gh.frozen < FROST_HOLD - 1)
-                mo->gh.frozen = FROST_HOLD - 1;
+            if (mo != t && Foe(mo) && Touches(t, mo, FROST_REACH))
+            {
+                if (mo->gh.frozen < FROST_HOLD - 1)
+                    mo->gh.frozen = FROST_HOLD - 1;
+                if (over > 0)
+                {
+                    int now = over < mo->health ? over : mo->health;
+                    over -= now;
+                    s_harm += now;
+                    GH_Scorch(mo, now, 0);
+                }
+            }
         S_StartSound(t, sfx_freeze);
     }
     if (t->gh.frozen < FROST_HOLD)
@@ -269,7 +522,7 @@ int GH_RelicHit(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
 }
 
 // ---------------------------------------------------------------------------
-// Blood: ramming
+// Moving, blood: ramming
 
 static void Ram(mobj_t *pmo, mobj_t *t, angle_t way, int damage)
 {
@@ -280,7 +533,7 @@ static void Ram(mobj_t *pmo, mobj_t *t, angle_t way, int damage)
     GH_Noise(6);
     if (GH_Live())
         Pl()->deltaviewheight = -2 * FRACUNIT;     // felt, not only seen
-    s_harm += damage < t->health ? damage : t->health;
+    GH_RelicTook(t, damage);
     GH_Scorch(t, damage, 0);                    // a shield is no help
     if (t->health <= 0)
         return;
@@ -296,7 +549,7 @@ static void Ram(mobj_t *pmo, mobj_t *t, angle_t way, int damage)
 
 static int RamDamage(void)
 {
-    return (GH_Dice(4, 6) + 2 * gh_run.might) * (2 + gh_run.rank[RL_MOVE]) / 2;
+    return Harm(RL_MOVE, 12, RAM_AGAIN, 110);
 }
 
 static void Charge(mobj_t *pmo, fixed_t dx, fixed_t dy)
@@ -349,12 +602,21 @@ void GH_RelicTic(void)
 
     gh_run.lastx = pmo->x;
     gh_run.lasty = pmo->y;
-    if (!gh_run.relic[RL_MOVE] || pmo->health <= 0)
+    if (pmo->health <= 0)
+        return;
+    if (Worn(RL_STRIKE, EL_FIRE) || Worn(RL_KILL, EL_FIRE) || Worn(RL_HURT, EL_FIRE) || Worn(RL_MOVE, EL_FIRE))
+        Flames();
+    if (!gh_run.relic[RL_MOVE])
         return;
     if (Worn(RL_MOVE, EL_FIRE))
-    {
         Trail(pmo);
-        Flames();
+    if (Worn(RL_MOVE, EL_FROST))
+    {
+        thinker_t *th;
+        mobj_t *mo;
+        FOR_EACH(mo)            // the eye keeps on what it has seen: a heavy shot in the air follows
+            if (mo->gh.heavy == 2 && (mo->flags & MF_MISSILE))
+                A_GhSeek(mo);
     }
     if (Worn(RL_MOVE, EL_BLOOD) && GH_Live())
         Charge(pmo, dx, dy);
@@ -371,24 +633,50 @@ int GH_RelicDebug(int what)
     return what == 0 ? gh_run.relic[RL_MOVE] : what == 1 ? GH_RelicCharge() : what == 2 ? gh_run.place : s_harm;
 }
 
-// The palette as ice shows it: by brightness, pulled towards a pale blue.
+// ---------------------------------------------------------------------------
+// How it looks
+
+static unsigned char s_ice[256], s_chilled[256], s_angry[256];
+
+unsigned char *GH_RelicTint(mobj_t *mo)
+{
+    return mo->gh.frozen > 0 || mo->type == MT_SHATTER ? s_ice : mo->gh.slow > 0 && mo->health > 0 ? s_chilled : NULL;
+}
+
+unsigned char *GH_RelicGun(void)
+{
+    return GH_RelicCharge() >= 100 ? s_ice : Angry() ? s_angry : NULL;
+}
+
+static int Nearest(const byte *pal, int r, int g, int b)
+{
+    int k, best = 0, near = 1 << 30;
+    for (k = 0; k < 256; k++)
+    {
+        int x = pal[k * 3] - r, y = pal[k * 3 + 1] - g, z = pal[k * 3 + 2] - b, d = 3 * x * x + 4 * y * y + 2 * z * z;
+        if (d < near) { near = d; best = k; }
+    }
+    return best;
+}
+
+// The palette as ice shows it: by brightness, pulled towards a pale blue. Half of that for
+// what is only chilled; and towards a dark red for the weapon of an angry man.
 void GH_RelicInit(void)
 {
     const byte *pal = W_CacheLumpName("PLAYPAL", PU_STATIC);
-    int i, k;
-    if (gh_frost)
+    static int done;
+    int i;
+    if (done)
         return;
-    gh_frost = malloc(256);
+    done = 1;
     for (i = 0; i < 256; i++)
     {
-        int l = (pal[i * 3] * 5 + pal[i * 3 + 1] * 8 + pal[i * 3 + 2] * 3) / 16, best = 0, near = 1 << 30;
+        int r0 = pal[i * 3], g0 = pal[i * 3 + 1], b0 = pal[i * 3 + 2];
+        int l = (r0 * 5 + g0 * 8 + b0 * 3) / 16;
         int r = l * 5 / 8 + 14, g = l * 7 / 8 + 26, b = l + 56;
         if (b > 255) b = 255;
-        for (k = 0; k < 256; k++)
-        {
-            int x = pal[k * 3] - r, y = pal[k * 3 + 1] - g, z = pal[k * 3 + 2] - b, d = 3 * x * x + 4 * y * y + 2 * z * z;
-            if (d < near) { near = d; best = k; }
-        }
-        gh_frost[i] = best;
+        s_ice[i] = Nearest(pal, r, g, b);
+        s_chilled[i] = Nearest(pal, (r + r0) / 2, (g + g0) / 2, (b + b0) / 2);
+        s_angry[i] = Nearest(pal, (l * 5 / 4 + 40 + r0) / 2 > 255 ? 255 : (l * 5 / 4 + 40 + r0) / 2, (l / 3 + g0) / 2, (l / 3 + b0) / 2);
     }
 }

@@ -27,7 +27,12 @@ typedef struct
     int burn;            // turns (seconds at full speed) it still burns from the wand
     int called;          // helpers it has called up (the witch)
     int heavy;           // on a shot: the still eye's, see gh_relic.c
-    int again;           // level time before which a relic can't hurt it again; new fields go last
+    int again;           // level time before which a relic can't hurt it again
+    // From save version 6 on. New fields go last.
+    int heat;            // while it burns: how much worse than a wand's fire, a second
+    int slow;            // seconds left at half speed
+    int cold;            // harm taken from cold blows since it last froze
+    int was;             // a weapon on the ground that he laid down: 1 he still stands by it, 2 he has walked off
 } gh_mobj_t;
 
 #endif

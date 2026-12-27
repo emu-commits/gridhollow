@@ -26,6 +26,7 @@
 //   down), monsters may notice the player, and the run is saved.
 // - Screens (gh_ui.c) pause everything while they are open.
 
+#include "gh_arms.h"
 #include "gh_turn.h"
 #include "gh_level.h"
 #include "gh_live.h"
@@ -84,6 +85,7 @@ static int s_pending = ACT_NONE;     // one tapped action buffered during a turn
 static int s_bumped[NUM_ACTS];       // already said "oof" for this hold
 
 static int s_turn = TURN_IDLE;
+static int s_waited;            // the turn is spent on nothing but standing there
 static int s_turn_tic, s_turn_len;
 static fixed_t s_fromx, s_fromy, s_tox, s_toy;
 
@@ -397,6 +399,7 @@ static int WeaponReady(player_t *p)
 static void BeginTurn(int kind, int len)
 {
     s_turn = kind;
+    s_waited = 0;
     s_turn_tic = 0;
     s_turn_len = len;
     s_extra = 0;
@@ -437,6 +440,7 @@ static int StartAction(mobj_t *mo, int act, int repeat)
 
         case ACT_WAIT:
             BeginTurn(TURN_WAIT, GH_STEP_TICS);
+            s_waited = 1;
             return 1;
         case ACT_FIRE:
             BeginTurn(TURN_FIRE, 105);
@@ -700,6 +704,8 @@ int GH_TurnTic(void)
         else
         {
             GH_FloorStarted();
+            if (gh_run.place == PLACE_SURFACE)
+                GH_ArmsStock();
             GH_LiveNewFloor();
             GH_SceneFloorStarted();
         }
@@ -859,6 +865,8 @@ int GH_Blink(void)
     return 0;
 }
 
+int GH_TurnWaited(void) { return s_waited; }
+
 int GH_SelectWeapon(int wp)
 {
     player_t *p = Player();
@@ -945,7 +953,7 @@ int GH_DebugState(int what)
         case 46: return gh_run.maxhp;
         case 47: return gh_run.kills;
         case 48: return gh_run.over;
-        case 49: return gh_run.might * 10000 + gh_run.aim * 100 + gh_run.tough;
+        case 49: return (gh_run.lore - 3) * 1000000 + gh_run.might * 10000 + gh_run.aim * 100 + gh_run.tough;
         case 50: return GH_CellOf(mo->x, 0);
         case 51: return GH_CellOf(mo->y, 1);
         case 52: return gh_map.w * 100 + gh_map.h;
@@ -995,10 +1003,15 @@ int GH_DebugOp(int op, int arg)
         case 18: return GH_DoorClosed(x, y);
         case 21: gh_run.depth = arg - 1; GH_NextFloor(); return 1; // straight to a floor
         case 19: GH_SaveNow(); return GH_SaveExists();
-        case 22: gh_run.rack[RL_MOVE * 3 + (arg % 10 + 2) % 3] = 1 + arg / 10; GH_RelicWear(RL_MOVE, arg % 10); return 1;
+        case 22: // wear relic arg % 10 (EL_*) of the row for moving, or of row arg / 100 - 1, found arg / 10 % 10 times again
+            x = arg >= 100 ? arg / 100 - 1 : RL_MOVE;
+            if (arg % 10)
+                gh_run.rack[x * 3 + arg % 10 - 1] = 1 + arg / 10 % 10;
+            GH_RelicWear(x, arg % 10);
+            return 1;
         case 23: GH_Travel(arg); return 1;
         case 24: GH_NextFloor(); return 1;
-        case 25: GH_UiOpen(UI_NONE); gh_run.moon = arg / 100; GH_LandOn(arg % 100); return 1;      // moons behind him, MOON_*
+        case 25: GH_UiOpen(UI_NONE); gh_run.moon = arg / 100; gh_run.offer = GH_RelicOffer(0); GH_LandOn(arg % 100); return 1;      // moons behind him, MOON_*
         case 26: // stand before a gate, looking at it (9: south of the way off the moon)
         {
             const gh_gate_t *g = &gh_map.gates[arg % GH_MAX_GATES];
@@ -1014,6 +1027,10 @@ int GH_DebugOp(int op, int arg)
             for (x = 0; x < NUMAMMO; x++)
                 p->ammo[x] = p->maxammo[x];
             return 1;
+        case 27: // carry only this one, and it is in his hand
+            for (x = 0; x < NUMWEAPONS; x++)
+                p->weaponowned[x] = x == arg || x == wp_fist;
+            return GH_SelectWeapon(arg);
         default:
             return GH_MonsterTestOp(op, arg);
     }

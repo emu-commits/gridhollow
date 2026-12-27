@@ -27,6 +27,7 @@ int GH_TurnTic(void);
 
 // Switch to weapon wp (weapontype_t) if the player owns it; takes one turn.
 // Returns 1 if the switch was queued.
+int GH_TurnWaited(void);         // he spent the last turn standing there
 int GH_SelectWeapon(int wp);
 
 void GH_Ticker(void);            // engine hook: every tic in a level, after the world

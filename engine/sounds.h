@@ -267,6 +267,7 @@ typedef enum
     sfx_ready,
     sfx_ghlift,         // Gridhollow
     sfx_ghcall,         // Gridhollow
+    sfx_shattr,         // Gridhollow: something frozen flies apart
     NUMSFX
 } sfxenum_t;
 

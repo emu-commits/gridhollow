@@ -22,6 +22,7 @@
 //   on glass is less exact than a mouse.
 
 #include "gh_live.h"
+#include "gh_arms.h"
 #include "gh_ship.h"
 #include "gh_level.h"
 #include "gh_monster.h"
@@ -68,7 +69,7 @@ void GH_LiveReset(void)
     s_shots = s_use = s_run = s_keyturn = 0;
 }
 
-void GH_LiveNewFloor(void) { s_second = 0; }
+void GH_LiveNewFloor(void) { s_second = 0; GH_ArmsNewLevel(); }
 
 static int Limit(int v, int max) { return v > max ? max : v < -max ? -max : v; }
 
@@ -232,7 +233,7 @@ int GH_LiveCanSleep(void)
     if (automapactive)
         return 1;
     // Red and gold flashes fade out first.
-    return !GH_LiveRunning() && !s_ran && P()->damagecount <= 0 && P()->bonuscount <= 0;
+    return !GH_LiveRunning() && !s_ran && !GH_ArmsBusy() && P()->damagecount <= 0 && P()->bonuscount <= 0;
 }
 
 static void Second(void)
@@ -264,6 +265,7 @@ int GH_LiveTic(void)
             p->damagecount = p->damagecount > 6 ? p->damagecount - 3 : 0;
         if (p->bonuscount > 0)
             p->bonuscount--;
+        GH_ArmsTic(0);          // did he stop for a weapon?
         if (s_ran)
         {
             s_ran = 0;
@@ -333,7 +335,10 @@ int GH_LiveTic(void)
         return 0;
     }
     if (gameaction == ga_nothing)
+    {
         GH_RelicTic();
+        GH_ArmsTic(1);
+    }
     return gameaction == ga_nothing;
 }
 

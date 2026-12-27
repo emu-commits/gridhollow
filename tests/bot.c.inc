@@ -3,6 +3,7 @@
 #include <string.h>
 #include "bot.h"
 #include "gh_native.h"
+#include "gh_arms.h"
 #include "gh_engine.h"
 #include "gh_level.h"
 #include "gh_live.h"
@@ -21,7 +22,8 @@
 #include "r_state.h"
 #include "r_main.h"
 
-int bot_verbose, bot_actions;
+int bot_verbose, bot_actions, bot_trades;
+int bot_caves;          // down every moon's cave before the beacon
 int bot_direct;         // straight to the cave, picking up only what lies near the way
 int bot_relic;          // the relic it goes for (EL_*); 0: the nearest
 int bot_style;          // at full speed: how it moves in a fight (STYLE_*)
@@ -193,9 +195,40 @@ static int BShoots(player_t *p)
     return weaponinfo[p->readyweapon].ammo != am_noammo && (p->readyweapon != wp_brand || p->ammo[am_crystal] >= 3);
 }
 
+// Weapons lying about, when he can carry no more: is it worth one of his two?
+static int BWeaponOf(mobj_t *mo)
+{
+    static const struct { short spr, wp; } arms[] = {
+        { SPR_PIST, wp_pistol }, { SPR_SHOT, wp_shotgun }, { SPR_MGUN, wp_chaingun }, { SPR_LAUN, wp_missile }, { SPR_PLAS, wp_plasma },
+        { SPR_CSAW, wp_chainsaw }, { SPR_WSTF, wp_staff }, { SPR_WGWN, wp_wand }, { SPR_WBOW, wp_crossbow }, { SPR_WBLS, wp_scepter },
+        { SPR_WBLD, wp_blade }, { SPR_WBRN, wp_brand }, { SPR_WSKS, wp_skull }, { SPR_WEYE, wp_eye },
+    };
+    int i;
+    for (i = 0; i < (int)(sizeof(arms) / sizeof(arms[0])) && (mo->flags & MF_SPECIAL); i++)
+        if (arms[i].spr == mo->sprite) return arms[i].wp;
+    return -1;
+}
+
+static int BWorth(int wp)
+{
+    int n = GH_WeaponHarm(wp, 350) * GH_Skilled(GH_WeaponSkill(wp)) / 100;
+    if (wp == wp_chainsaw || wp == wp_staff || wp == wp_blade || wp == wp_brand) return n / 3;    // it plays from afar
+    return wp == wp_missile ? n * 2 / 3 : n;
+}
+
+static int BTrade(int wp)
+{
+    int i, worst = -1;
+    for (i = 1; i < NUMWEAPONS; i++)
+        if (BP()->weaponowned[i] && (worst < 0 || BWorth(i) < BWorth(worst))) worst = i;
+    return worst >= 0 && BWorth(wp) * 10 > BWorth(worst) * 12 ? worst : 0;      // 0: no
+}
+
 static int BLoot(mobj_t *mo)
 {
     player_t *p = BP();
+    int wp = BWeaponOf(mo);
+    if (wp > 0 && !p->weaponowned[wp] && GH_ArmsFull() && (bot_done || mo->gh.was || !BTrade(wp))) return 0;
     if (!(mo->flags & MF_SPECIAL) || bot_done) return 0;
     if (bot_relic && mo->info->doomednum >= GH_RELICS && mo->info->doomednum < GH_RELICS + 3 * NUM_RL
      && (mo->info->doomednum - GH_RELICS) % 3 != bot_relic - 1) return 0;
@@ -237,6 +270,12 @@ static int BGoal(int *gx, int *gy, int *retries)
         { bd = b_dist[y][x]; bx = x; by = y; b_itemx = mo->x; b_itemy = mo->y; }
     }
     if (bot_direct && !gh_run.place && gh_map.ngates && !gh_run.opened && (bx < 0 || bd > 7))
+    {
+        *gx = gh_map.gates[0].x; *gy = gh_map.gates[0].y;
+        return 0;
+    }
+    if (bx < 0 && bot_caves && gh_run.moon && !gh_run.place && gh_map.ngates && !gh_run.opened
+     && b_dist[gh_map.gates[0].y][gh_map.gates[0].x] > 0 && p->health * 2 > gh_run.maxhp)
     {
         *gx = gh_map.gates[0].x; *gy = gh_map.gates[0].y;
         return 0;
@@ -364,7 +403,18 @@ int BotFloor(int max)
         if (bot_verbose && stuck > 57) printf("  going to %d,%d from %d,%d -> %d\n", bx, by, x, y, r);
         if (r == -3) return r;
         (void)wait;
-        if (BX() == bx && BY() == by) b_skip[by][bx] = 1; // took it, or can't
+        if (BX() == bx && BY() == by)
+        {
+            int in, out;
+            b_skip[by][bx] = 1; // took it, or can't
+            // Upon a weapon worth having: lay the worse one down for it.
+            if (GH_ArmsAhead(&in) && (out = BTrade(in)) != 0)
+            {
+                if (out != (int)p->readyweapon && GH_SelectWeapon(out)) ghn_settle(600);
+                if (ghn_press('z') < 0) return -3;
+                bot_trades += p->weaponowned[in];
+            }
+        }
         if (BX() == x && BY() == y && r == -2)
         {
             if (bot_verbose) printf("blocked at %d,%d going to %d,%d\n", x, y, bx, by);
@@ -490,6 +540,16 @@ int LiveFloor(int maxtics)
                     { x = nx; y = ny; break; }
                 }
             if (bot_verbose > 1 && tics > maxtics - 400) printf("  %d,%d to %d,%d by %d,%d off\n", BX(), BY(), gx, gy, x, y);
+            // Upon a weapon worth having: lay the worse one down for it.
+            if (b_dist[gy][gx] <= 1 && P_AproxDistance(b_itemx - p->mo->x, b_itemy - p->mo->y) < 30 * FRACUNIT && GH_ArmsAhead(&i))
+            {
+                int out = BTrade(i);
+                if (out && out != (int)p->readyweapon) { GH_SelectWeapon(out); ghn_settle(300); }
+                GH_LiveStick(0, 0, 0, 1);
+                for (i = 0; i < 50 && gameaction == ga_nothing; i++) ghn_tic();
+                bot_trades++;
+                continue;
+            }
             if (b_dist[gy][gx] == 0)
                 turn = BTurnTo(b_itemx, b_itemy, &off);
             else

@@ -54,6 +54,12 @@ GH_SPRITE(GSPR) GH_SPRITE(GCLV)
 // The crater cave: a bowl of fire, dripstone, a fire on the ground, relics (lamp, stone, horned skull).
 GH_SPRITE(GBRZ) GH_SPRITE(GDRA) GH_SPRITE(GDRB) GH_SPRITE(GFIR)
 GH_SPRITE(GRLF) GH_SPRITE(GRLI) GH_SPRITE(GRLB)
+// The other relics: S for when he strikes (furnace mask, winter star, red chalice), K when he
+// kills (black candle, glass skull, grave bag), H when he is hit (coal shield, hoar plate, book).
+GH_SPRITE(GRSF) GH_SPRITE(GRSI) GH_SPRITE(GRSB) GH_SPRITE(GRKF) GH_SPRITE(GRKI) GH_SPRITE(GRKB)
+GH_SPRITE(GRHF) GH_SPRITE(GRHI) GH_SPRITE(GRHB)
+// A pistol on the floor: he can lay his down for something better.
+GH_SPRITE(PIST)
 #endif
 
 #ifdef GH_STATE
@@ -457,6 +463,28 @@ GH_STATE(CRUMBLE1, PUFF, 0, 6, NULL, CRUMBLE2)
 GH_STATE(CRUMBLE2, PUFF, 1, 6, NULL, CRUMBLE3)
 GH_STATE(CRUMBLE3, PUFF, 2, 8, NULL, CRUMBLE4)
 GH_STATE(CRUMBLE4, PUFF, 3, 10, NULL, NULL)
+GH_STATE(RELICSF, GRSF, 0 | 0x8000, -1, NULL, NULL)
+GH_STATE(RELICSI, GRSI, 0 | 0x8000, -1, NULL, NULL)
+GH_STATE(RELICSB, GRSB, 0 | 0x8000, -1, NULL, NULL)
+GH_STATE(RELICKF, GRKF, 0 | 0x8000, -1, NULL, NULL)
+GH_STATE(RELICKI, GRKI, 0 | 0x8000, -1, NULL, NULL)
+GH_STATE(RELICKB, GRKB, 0 | 0x8000, -1, NULL, NULL)
+GH_STATE(RELICHF, GRHF, 0 | 0x8000, -1, NULL, NULL)
+GH_STATE(RELICHI, GRHI, 0 | 0x8000, -1, NULL, NULL)
+GH_STATE(RELICHB, GRHB, 0 | 0x8000, -1, NULL, NULL)
+// What dies burning bursts, and what dies frozen flies apart: a moment later, so it runs
+// through a crowd (gh_relic.c). The second is the same picture, seen through ice.
+GH_STATE(WGUN, PIST, 0, -1, NULL, NULL)
+GH_STATE(BURST1, GFIR, 2 | 0x8000, 5, NULL, BURST2)
+GH_STATE(BURST2, BEXP, 1 | 0x8000, 4, A_GhBurst, BURST3)
+GH_STATE(BURST3, BEXP, 2 | 0x8000, 4, NULL, BURST4)
+GH_STATE(BURST4, BEXP, 3 | 0x8000, 5, NULL, BURST5)
+GH_STATE(BURST5, BEXP, 4 | 0x8000, 5, NULL, NULL)
+GH_STATE(SHATTER1, PUFF, 1, 5, NULL, SHATTER2)
+GH_STATE(SHATTER2, BEXP, 1 | 0x8000, 3, A_GhBurst, SHATTER3)
+GH_STATE(SHATTER3, BEXP, 2 | 0x8000, 4, NULL, SHATTER4)
+GH_STATE(SHATTER4, PUFF, 2, 6, NULL, SHATTER5)
+GH_STATE(SHATTER5, PUFF, 3, 8, NULL, NULL)
 #endif
 
 #ifdef GH_MOBJ
@@ -567,4 +595,29 @@ GH_MOBJ(RELICI, 9190, S_RELICI, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, 
         S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
 GH_MOBJ(RELICB, 9191, S_RELICB, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
         S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+// The other nine relics, and what two of them set off.
+GH_MOBJ(RELICSF, 9180, S_RELICSF, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(RELICSI, 9181, S_RELICSI, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(RELICSB, 9182, S_RELICSB, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(RELICKF, 9183, S_RELICKF, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(RELICKI, 9184, S_RELICKI, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(RELICKB, 9185, S_RELICKB, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(RELICHF, 9186, S_RELICHF, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(RELICHI, 9187, S_RELICHI, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(RELICHB, 9188, S_RELICHB, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 32*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(GUN, 9158, S_WGUN, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 20*FRACUNIT, 16*FRACUNIT, 100, 0, sfx_None, MF_SPECIAL, S_NULL)
+GH_MOBJ(BURST, -1, S_BURST1, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 8*FRACUNIT, 24*FRACUNIT, 100, 0, sfx_None, MF_NOBLOCKMAP|MF_NOGRAVITY, S_NULL)
+GH_MOBJ(SHATTER, -1, S_SHATTER1, 1000, S_NULL, sfx_None, 8, sfx_None, S_NULL, 0, sfx_None, S_NULL, S_NULL, S_NULL,
+        S_NULL, sfx_None, 0, 8*FRACUNIT, 24*FRACUNIT, 100, 0, sfx_None, MF_NOBLOCKMAP|MF_NOGRAVITY, S_NULL)
 #endif

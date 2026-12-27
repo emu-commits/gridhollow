@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "gh_rpg.h"
+#include "gh_arms.h"
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_monster.h"
@@ -171,6 +172,14 @@ const char *GH_NameOf(mobj_t *mo)
     return m ? m->name : "creature";
 }
 
+// What a point of skill adds to the harm it governs, in percent; and how much use the next
+// point takes. Use is counted in the XP of what he fights: see Practise.
+#ifndef SKILL_WORTH
+#define SKILL_WORTH 4
+#endif
+#define SKILL_NEED(v) (110 + 60 * ((v) - 3) + 12 * ((v) - 3) * ((v) - 3))
+#define TOUGH_WORTH 4           // XP for every point of harm lived through
+
 typedef struct
 {
     const char *name;
@@ -178,27 +187,30 @@ typedef struct
     int hit;        // to-hit bonus, percent
     int falloff;    // percent lost per cell beyond the third
     int melee;
+    int skill;      // SK_*: what grows by using it
+    int burst;      // percent: what one go with it is worth, when it does more than one hit
+    const char *help;
 } gh_weapon_t;
 
 // By weapontype_t.
 static const gh_weapon_t s_weapons[NUMWEAPONS] = {
-    { "fists",            1, 4, 10, 0, 1 },
-    { "pistol",           2, 4, 5, 2, 0 },
-    { "shotgun",          3, 6, 10, 6, 0 },
-    { "minigun",          2, 4, -5, 3, 0 },   // two rounds a turn, each rolled
-    { "missile launcher", 5, 8, 0, 0, 0 },
-    { "polaric weapon",   4, 6, 5, 1, 0 },
-    { "SKAG 1337",        8, 8, 20, 0, 0 },
-    { "angle grinder",    2, 6, 5, 0, 1 },
-    { "double shotgun",   5, 6, 10, 8, 0 },
-    { "bladed staff",     3, 5, 10, 0, 1 },   // sweeps: everything in front, two cells deep
-    { "fire wand",        3, 4, 10, 1, 0 },   // and sets it alight
-    { "crossbow",         6, 6, 10, 0, 0 },   // the heavy bolt; two light ones do half
-    { "crystal scepter",  4, 6, 5, 1, 0 },    // and its splinters, see A_GhShatter
-    { "jagged blade",     4, 7, 5, 0, 1 },    // everything in front, one cell deep
-    { "burning blade",    4, 7, 10, 0, 1 },   // the same, alight, and three flames that do half
-    { "skull staff",      7, 6, 15, 0, 0 },   // the orb finds its own way
-    { "eye staff",        3, 5, 10, 1, 0 },   // a third of the harm done comes back as health
+    { "fists",            1, 4, 10, 0, 1, SK_MIGHT, 100, "Better than nothing." },
+    { "pistol",           2, 4, 5, 2, 0, SK_AIM, 100, "Small and quick. Bullets are easy to find." },
+    { "shotgun",          3, 6, 10, 6, 0, SK_AIM, 100, "Seven pellets. Get close." },
+    { "minigun",          2, 4, -5, 3, 0, SK_AIM, 200, "A stream of bullets, as long as they last." },   // two rounds a turn, each rolled
+    { "missile launcher", 5, 8, 0, 0, 0, SK_AIM, 130, "One blast for all of them. Keep your distance." },
+    { "polaric weapon",   4, 6, 5, 1, 0, SK_AIM, 100, "Bolts of raw charge, one after the other." },
+    { "SKAG 1337",        8, 8, 20, 0, 0, SK_AIM, 130, "The last word." },
+    { "angle grinder",    2, 6, 5, 0, 1, SK_MIGHT, 100, "Hold it against them. It needs no ammunition." },
+    { "double shotgun",   5, 6, 10, 8, 0, SK_AIM, 100, "Twice the shotgun." },
+    { "bladed staff",     3, 5, 10, 0, 1, SK_MIGHT, 130, "Sweeps all in front of you, and reaches far." },   // two cells deep
+    { "fire wand",        3, 4, 10, 1, 0, SK_LORE, 130, "Quick, and it sets them alight." },   // and sets it alight
+    { "crossbow",         6, 6, 10, 0, 0, SK_AIM, 120, "One heavy bolt and two light ones. Quiet." },   // the heavy bolt; two light ones do half
+    { "crystal scepter",  4, 6, 5, 1, 0, SK_LORE, 130, "Its shots burst into splinters." },    // and its splinters, see A_GhShatter
+    { "jagged blade",     4, 7, 5, 0, 1, SK_MIGHT, 130, "One wide, heavy cut for all within reach." },    // everything in front, one cell deep
+    { "burning blade",    4, 7, 10, 0, 1, SK_MIGHT, 140, "Cuts, and throws three flames for 3 crystals." },   // the same, alight, and three flames that do half
+    { "skull staff",      7, 6, 15, 0, 0, SK_LORE, 100, "Heavy orbs that find their own way." },   // the orb finds its own way
+    { "eye staff",        3, 5, 10, 1, 0, SK_LORE, 100, "A third of the harm it does heals you." },   // a third of the harm done comes back as health
 };
 
 int GH_ShotCost(int wp)
@@ -208,6 +220,60 @@ int GH_ShotCost(int wp)
 }
 
 const char *GH_WeaponName(int wp) { return wp >= 0 && wp < NUMWEAPONS ? s_weapons[wp].name : "weapon"; }
+const char *GH_WeaponHelp(int wp) { return s_weapons[wp].help; }
+int GH_WeaponSkill(int wp) { return s_weapons[wp].skill; }
+
+// How long one go with a weapon takes: at full speed from its pictures, else a turn.
+static int Pace(int wp)
+{
+    static short pace[NUMWEAPONS];
+    if (!GH_Live())
+        return TICRATE;
+    if (!pace[wp])
+    {
+        int st = weaponinfo[wp].atkstate, n = 0, k;
+        for (k = 0; k < 40 && st != S_NULL && st != weaponinfo[wp].readystate; k++, st = states[st].nextstate)
+            n += states[st].tics > 0 ? states[st].tics : 0;
+        pace[wp] = n < 4 ? 4 : n;
+    }
+    return pace[wp];
+}
+
+int GH_WeaponHarm(int wp, int tics)
+{
+    const gh_weapon_t *w = &s_weapons[wp];
+    return (w->dice * (w->sides + 1) + 2 * gh_run.mod[wp]) * 3 * w->burst * tics / (400 * Pace(wp));
+}
+
+int GH_HandHarm(int tics)
+{
+    int least = GH_WeaponHarm(wp_pistol, tics), n = GH_WeaponHarm(players[consoleplayer].readyweapon, tics);
+    return n > least ? n : least;
+}
+
+// ---------------------------------------------------------------------------
+// Skills
+
+static int ByUse(void) { return GH_MODE() == MODE_REACH; }
+
+int GH_Skill(int sk) { return sk == SK_MIGHT ? gh_run.might : sk == SK_AIM ? gh_run.aim : sk == SK_LORE ? gh_run.lore : gh_run.tough; }
+
+const char *GH_SkillName(int sk)
+{
+    static const char *const name[NUM_SK] = { "Might", "Aim", "Lore", "Toughness" };
+    return name[sk];
+}
+
+int GH_Skilled(int sk) { return ByUse() ? 100 + SKILL_WORTH * (GH_Skill(sk) - 3) : 100; }
+
+int GH_BestSkill(void)
+{
+    int i, best = 0;
+    for (i = 1; i < NUM_SK; i++)
+        if (GH_Skill(i) > GH_Skill(best) || (GH_Skill(i) == GH_Skill(best) && gh_run.use[i] > gh_run.use[best]))
+            best = i;
+    return best;
+}
 
 static const struct { const char *name, *help; } s_items[NUM_IT] = {
     { "stimpack",      "Heals 15 to 25 health." },
@@ -231,7 +297,7 @@ static const struct { const char *name, *help; } s_perks[NUM_PK] = {
     [PK_FUSE]    = { "Slow fuse",     "What you set alight burns twice as long." },
     [PK_POCKETS] = { "Deep pockets",  "You carry half again as much of all ammunition." },
     [PK_HEART]   = { "Second heart",  "Once a moon, a killing blow leaves you standing." },
-    [PK_MAGNET]  = { "Magnet gloves", "Every third kill drops ammunition for what you hold." },
+    [PK_MAGNET]  = { "Magnet gloves", "What you kill leaves ammunition twice as often." },
     [PK_HEAVY]   = { "Weighted arm",  "Blades and fists hit half again as hard." },
     [PK_FIRST]   = { "Quiet boots",   "What hasn't seen you takes three times the harm." },
     [PK_PLATE]   = { "Spring plate",  "After five seconds unhurt, the next hit does nothing." },
@@ -275,7 +341,7 @@ int GH_HitChance(mobj_t *t)
     const gh_weapon_t *w = &s_weapons[p->readyweapon];
     const gh_monster_t *m = GH_MonsterInfo(t->type);
     int might = gh_run.might + (gh_run.fx[FX_RAGE] > 0 ? 4 : 0);
-    int c = 60 + 5 * (w->melee ? might : gh_run.aim) + w->hit + 5 * gh_run.mod[p->readyweapon];
+    int c = 60 + 5 * (w->melee ? might : w->skill == SK_LORE && ByUse() ? gh_run.lore : gh_run.aim) + w->hit + 5 * gh_run.mod[p->readyweapon];
     int d = CellDist(p->mo, t);
     if (m)
         c -= 5 * m->def;
@@ -292,12 +358,16 @@ static int PlayerDamage(int wp, int *crit)
 {
     const gh_weapon_t *w = &s_weapons[wp];
     int might = gh_run.might + (gh_run.fx[FX_RAGE] > 0 ? 4 : 0);
-    int d = GH_Dice(w->dice, w->sides) + (w->melee ? might : gh_run.aim / 2) + gh_run.mod[wp];
+    // On the moons a skill is worth a share of the harm, so that it counts with a heavy
+    // weapon too; what it adds in plain points stays as it was at the start.
+    int d = GH_Dice(w->dice, w->sides) + gh_run.mod[wp]
+          + (ByUse() ? (w->melee ? might - gh_run.might + 3 : 1) : w->melee ? might : gh_run.aim / 2);
+    d = d * GH_Skilled(w->skill) / 100;
     if (w->melee && gh_run.fx[FX_RAGE] > 0)
         d += GH_Dice(1, 8);
     if (w->melee && GH_HAS(PK_HEAVY))
         d = d * 3 / 2;
-    *crit = GH_Rnd(100) < 5 + gh_run.aim;
+    *crit = GH_Rnd(100) < 5 + (ByUse() ? GH_Skill(w->skill) : gh_run.aim);
     return *crit ? d * 2 : d;
 }
 
@@ -358,8 +428,8 @@ static int Survive(player_t *p, int damage);
 // Every moon left behind makes what lives on the next one tougher and fiercer, by this
 // many percent: about as fast as he grows. See tests/play.c for how that is measured.
 #ifndef MOON_TOUGH
-#define MOON_TOUGH 28
-#define MOON_FIERCE 24
+#define MOON_TOUGH 48
+#define MOON_FIERCE 75
 #endif
 
 static int Harder(int damage, int times, int by)
@@ -370,12 +440,17 @@ static int Harder(int damage, int times, int by)
     return damage / by + (GH_Rnd(by) < damage % by);
 }
 
+int GH_MoonTough(void) { return 100 + gh_run.moon * MOON_TOUGH; }
+
+static void Practise(int sk, int n);
+
 int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
 {
     player_t *p = t->player;
     const gh_monster_t *src = source && !source->player ? GH_MonsterInfo(source->type) : NULL;
     int blast = inflictor && inflictor != source && !(inflictor->flags & MF_MISSILE);
     int missile = inflictor && inflictor != source && (inflictor->flags & MF_MISSILE);
+    int with = p ? wp_fist : blast ? wp_missile : players[consoleplayer].readyweapon;       // which weapon does this
     if (missile && t == source)
         missile = 0, blast = 1; // too close to your own rocket
 
@@ -411,6 +486,7 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             GH_Log("Your shot glances off the %s.", GH_NameOf(t));
             return 0;
         }
+        with = wp;
         damage = PlayerDamage(wp, &crit);
         if (GH_Live())
             damage = damage * 3 / 2;
@@ -443,7 +519,18 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
     {
         if (GH_HAS(PK_FIRST) && source && source->player && !s_burning && t->target == NULL && t->type != MT_BARREL)
             damage *= 3;
-        damage = Harder(GH_RelicHit(t, inflictor, source, damage), 100, 100 + gh_run.moon * MOON_TOUGH);
+        if (!s_burning)
+            damage = GH_RelicHit(t, inflictor, source, damage);
+        damage = Harder(damage, 100, GH_MoonTough());
+        if (source && source->player && damage > 0)
+        {
+            const gh_monster_t *m = GH_MonsterInfo(t->type);
+            if (m)              // a creature's XP, by the part of it that this blow takes
+                Practise(s_burning ? SK_LORE : s_weapons[with].skill,
+                         16 * m->xp * (damage < t->health ? damage : t->health) / t->info->spawnhealth);
+            if (!s_burning)
+                GH_RelicStrike(t, damage);
+        }
     }
     else
     {
@@ -483,6 +570,10 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             snprintf(gh_run.killer, sizeof(gh_run.killer), "%s",
                      blast && !src ? "an explosion" : src ? src->name : "the floor");
         damage = Survive(p, damage);
+        if (damage < p->health)
+            Practise(SK_TOUGH, 16 * TOUGH_WORTH * damage);
+        if (src && source != t)
+            GH_RelicHurt(source, damage);
     }
     return damage;
 }
@@ -500,15 +591,24 @@ static int Survive(player_t *p, int damage)
     return 1;
 }
 
-void GH_Scorch(mobj_t *t, int damage, int burn)
+void GH_Ignite(mobj_t *t, int burn, int heat)
 {
-    if (burn && GH_HAS(PK_FUSE))
+    if (GH_HAS(PK_FUSE))
         burn *= 2;
     if (t->gh.burn < burn)
         t->gh.burn = burn;
+    if (t->gh.heat < heat)
+        t->gh.heat = heat;
+}
+
+void GH_Scorch(mobj_t *t, int damage, int burn)
+{
+    int was = s_burning;                // one can set off the next (gh_relic.c)
+    if (burn)
+        GH_Ignite(t, burn, 0);
     s_burning = 1;
     P_DamageMobj(t, NULL, Pl()->mo, damage);
-    s_burning = 0;
+    s_burning = was;
 }
 
 // A few words over the view, for three turns or seconds: a place, a find.
@@ -530,27 +630,64 @@ const char *GH_NoticeTitle(void)
 
 const char *GH_NoticeLine(void) { return s_note[1]; }
 
-// Every level raises one trait by itself, in turn: aim, toughness, might.
-static char s_up_line[24];
+// What has just gone up, for a moment: a level, a skill, or both at once.
+static char s_up[2][48];
 static int s_up_turn = -100;
 
-static void RaiseTrait(int level)
+static void GoneUp(const char *title, const char *line)
 {
-    int which = (level + 1) % 3, now;       // level 2 is the first gained
-    if (which == 0)
-        now = ++gh_run.aim;
-    else if (which == 1)
+    if (s_up_turn == gh_run.turns && s_up[0][0] == 'L' && title[0] != 'L')
+        snprintf(s_up[1], sizeof(s_up[1]), "%s", title);        // "Level 5", and under it "Aim 6"
+    else
     {
-        now = ++gh_run.tough;
+        snprintf(s_up[0], sizeof(s_up[0]), "%s", title);
+        snprintf(s_up[1], sizeof(s_up[1]), "%s", line);
+    }
+    s_up_turn = gh_run.turns;
+}
+
+static int RaiseSkill(int sk)
+{
+    if (sk == SK_TOUGH)
+    {
         gh_run.maxhp += 8;
         if (Pl()->health > 0)
             Heal(8);
+        return ++gh_run.tough;
     }
-    else
-        now = ++gh_run.might;
-    snprintf(s_up_line, sizeof(s_up_line), "%s %d", which == 0 ? "Aim" : which == 1 ? "Toughness" : "Might", now);
-    s_up_turn = gh_run.turns;
-    GH_Log("Level %d. %s is up to %d.", level, which == 0 ? "Aim" : which == 1 ? "Toughness" : "Might", now);
+    return sk == SK_AIM ? ++gh_run.aim : sk == SK_MIGHT ? ++gh_run.might : ++gh_run.lore;
+}
+
+// On the test levels every level raises one skill by itself, in turn: aim, toughness, might.
+static void RaiseTrait(int level)
+{
+    static const signed char turn[3] = { SK_AIM, SK_TOUGH, SK_MIGHT };
+    char title[24], line[24];
+    int sk = turn[(level + 1) % 3], now = RaiseSkill(sk);       // level 2 is the first gained
+    snprintf(title, sizeof(title), "Level %d", level);
+    snprintf(line, sizeof(line), "%s %d", GH_SkillName(sk), now);
+    GoneUp(title, line);
+    GH_Log("Level %d. %s is up to %d.", level, GH_SkillName(sk), now);
+}
+
+// n: sixteenths of an XP that this skill has earned.
+static void Practise(int sk, int n)
+{
+    static const char *const what[NUM_SK] = {
+        "Your blades cut deeper.", "Your shots do more harm.", "Wands, staffs and relics do more.", "You can take more."
+    };
+    if (!ByUse())
+        return;
+    gh_run.use[sk] += n;
+    while (gh_run.use[sk] >= 16 * SKILL_NEED(GH_Skill(sk)))
+    {
+        char title[24];
+        gh_run.use[sk] -= 16 * SKILL_NEED(GH_Skill(sk));
+        snprintf(title, sizeof(title), "%s %d", GH_SkillName(sk), RaiseSkill(sk));
+        GoneUp(title, what[sk]);
+        GH_Log("%s. %s", title, what[sk]);
+        S_StartSound(NULL, sfx_getpow);
+    }
 }
 
 // Runs saved when levels still asked may have picks waiting.
@@ -564,12 +701,13 @@ void GH_SpendPoints(void)
     }
 }
 
-// What the last level raised, for a moment after it; NULL otherwise.
-const char *GH_LevelUpLine(void)
+const char *GH_LevelUpTitle(void)
 {
     int ago = gh_run.turns - s_up_turn;
-    return ago >= 0 && ago <= (GH_Live() ? 2 : 1) ? s_up_line : NULL;
+    return ago >= 0 && ago <= (GH_Live() ? 2 : 1) ? s_up[0] : NULL;
 }
+
+const char *GH_LevelUpLine(void) { return GH_LevelUpTitle() ? s_up[1] : NULL; }
 
 void GH_GiveXp(int n)
 {
@@ -588,7 +726,15 @@ void GH_GiveXp(int n)
             if (p->mo)
                 p->mo->health = p->health;
         }
-        RaiseTrait(gh_run.level);
+        if (ByUse())
+        {
+            char title[24];
+            snprintf(title, sizeof(title), "Level %d", gh_run.level);
+            GoneUp(title, "You feel sturdier.");
+            GH_Log("Level %d.", gh_run.level);
+        }
+        else
+            RaiseTrait(gh_run.level);
         S_StartSound(NULL, sfx_getpow);
     }
 }
@@ -596,7 +742,6 @@ void GH_GiveXp(int n)
 void GH_OnKill(mobj_t *source, mobj_t *target)
 {
     const gh_monster_t *m = GH_MonsterInfo(target->type);
-    (void)source;
     if (target->player)
         return;
     // Doom clears this partway through the fall; with the world paused the
@@ -614,7 +759,9 @@ void GH_OnKill(mobj_t *source, mobj_t *target)
     GH_GiveXp(m->xp);
     if (GH_HAS(PK_KIT) && Pl()->health > 0 && P_AproxDistance(target->x - Pl()->mo->x, target->y - Pl()->mo->y) - target->radius < 112 * FRACUNIT)
         Heal(6);
-    if (GH_HAS(PK_MAGNET) && gh_run.kills % 3 == 0)
+    if (source && source->player)
+        GH_RelicKill(target);
+    if (GH_HAS(PK_MAGNET) && !ByUse() && gh_run.kills % 3 == 0)
     {
         static const mobjtype_t for_ammo[NUMAMMO] = { MT_CLIP, MT_MISC22, MT_MISC20, MT_MISC18, MT_AMC1, MT_AMB1 };
         int a = weaponinfo[Pl()->readyweapon].ammo;
@@ -1052,13 +1199,19 @@ static void Burn(void)
             t->gh.burn = 0;
             continue;
         }
-        t->gh.burn--;
         fire = P_SpawnMobj(t->x, t->y, t->z + t->height * 2 / 3, MT_WBOLT);
         fire->flags &= ~MF_MISSILE;
         P_SetMobjState(fire, S_WBOLT_DIE2);
         s_burning = 1;
-        P_DamageMobj(t, Pl()->mo, Pl()->mo, GH_Dice(1, 4) + gh_run.aim / 3);
+        {
+            int dmg = GH_Dice(1, 4) + (ByUse() ? gh_run.lore : gh_run.aim) / 3 + t->gh.heat;
+            if (t->gh.heat)
+                GH_RelicTook(t, dmg);
+            P_DamageMobj(t, Pl()->mo, Pl()->mo, dmg);
+        }
         s_burning = 0;
+        if (--t->gh.burn <= 0)
+            t->gh.heat = 0;
     }
 }
 
@@ -1267,7 +1420,7 @@ void GH_InitRules(void)
 
 int GH_TouchItem(mobj_t *special, player_t *p)
 {
-    int it = -1, wp = -1;
+    int it = -1, wp = -1, n;
 
     switch (special->sprite)
     {
@@ -1314,6 +1467,7 @@ int GH_TouchItem(mobj_t *special, player_t *p)
                 p->armortype = 1;
             GH_Log("You strap on an armor scrap.");
             return 1;
+        case SPR_PIST: wp = wp_pistol; break;
         case SPR_SHOT: wp = wp_shotgun; break;
         case SPR_MGUN: wp = wp_chaingun; break;
         case SPR_LAUN: wp = wp_missile; break;
@@ -1345,6 +1499,9 @@ int GH_TouchItem(mobj_t *special, player_t *p)
         GH_Log("You pack a %s.", s_items[it].name);
         return 1;
     }
+    n = GH_ArmsTouch(special, wp);
+    if (n)
+        return n;
     // A second copy of a weapon is parts for the first, if it wasn't dropped.
     if (p->weaponowned[wp] && !(special->flags & MF_DROPPED) && gh_run.mod[wp] < 5)
     {
@@ -1353,7 +1510,7 @@ int GH_TouchItem(mobj_t *special, player_t *p)
         GH_Log("You upgrade your %s to +%d.", s_weapons[wp].name, gh_run.mod[wp]);
         return 1;
     }
-    if (wp >= wp_staff)
+    if (wp >= wp_staff || wp == wp_pistol)
     {
         if (!P_GiveWeapon(p, wp, (special->flags & MF_DROPPED) != 0))
             return -1;
@@ -1368,6 +1525,8 @@ static int Visible(mobj_t *mo)
 {
     return mo->health > 0 && P_CheckSight(Pl()->mo, mo);
 }
+
+int GH_Mend(int n) { return Heal(n); }
 
 static int Heal(int n)
 {
@@ -1470,7 +1629,7 @@ void GH_NewRun(int mode, unsigned int seed)
     gh_run.depth = 1;
     gh_run.seed = seed ? seed : 1;
     gh_run.level = 1;
-    gh_run.might = gh_run.aim = gh_run.tough = 3;
+    gh_run.might = gh_run.aim = gh_run.tough = gh_run.lore = 3;
     gh_run.maxhp = 80;
     gh_run.look = MOON_OCHRE;
     gh_run.been = 1 << MOON_OCHRE;
@@ -1538,7 +1697,7 @@ static void NewPlace(int place)
     player_t *p = Pl();
     GH_ForgetPlaces();
     gh_run.place = place;
-    gh_run.opened = gh_run.spent = gh_run.still = 0;
+    gh_run.opened = gh_run.spent = gh_run.still = gh_run.wrath = gh_run.cool = 0;
     G_PlayerFinishLevel(consoleplayer);
     if (place == PLACE_SHIP)
         p->health = gh_run.maxhp;               // a bunk and a hot meal
@@ -1625,5 +1784,8 @@ void GH_EndTurn(void)
     if (p->health <= 0)
         return;
     if (!GH_Live())         // full speed looks every tic
+    {
+        GH_ArmsTurn();
         GH_CheckExit();
+    }
 }

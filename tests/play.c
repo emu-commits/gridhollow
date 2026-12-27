@@ -18,7 +18,7 @@ int main(int argc, char **argv)
     ghn_settle(100);
     for (i = 0; i < runs; i++)
     {
-        int r = 1;
+        int r = 1, moon, was;
         GH_UiOpen(UI_NONE);
         GH_NewRun(mode, seed + i);
         ghn_settle(300);
@@ -36,12 +36,14 @@ int main(int argc, char **argv)
                 int k;
                 for (k = 0; k < NUM_RL; k++) if (!(atoi(getenv("PLAY_WEAR")) >> k & 1)) GH_RelicWear(k, EL_NONE);
             }
+            moon = gh_run.moon;             // leaving one adds to it
+            was = gh_run.turns;
             r = GH_Live() ? LiveFloor(35 * 60 * 25) : BotFloor(4000);
             if (bot_verbose)
             {
                 int k;
-                printf("seed %d moon %d floor %d: result %d, level %d, hp %d/%d, %d kills, %d turns; might %d aim %d lore %d tough %d; relics", seed + i,
-                    gh_run.moon, gh_run.depth, r, gh_run.level, BP()->health, gh_run.maxhp, gh_run.kills, gh_run.turns, gh_run.might, gh_run.aim, gh_run.lore, gh_run.tough);
+                printf("seed %d moon %d floor %d: result %d, level %d, hp %d/%d, %d kills, %d turns (%d here); might %d aim %d lore %d tough %d; relics", seed + i,
+                    moon, gh_run.depth, r, gh_run.level, BP()->health, gh_run.maxhp, gh_run.kills, gh_run.turns, gh_run.turns - was, gh_run.might, gh_run.aim, gh_run.lore, gh_run.tough);
                 for (k = 0; k < NUM_RL; k++) if (gh_run.relic[k]) printf(" %s%s", GH_RelicName(k, gh_run.relic[k]), gh_run.rank[k] ? "+" : "");
                 printf("; weapons");
                 for (k = 1; k < NUMWEAPONS; k++) if (BP()->weaponowned[k]) printf(" %s", GH_WeaponName(k));

@@ -125,7 +125,7 @@ const char *GH_WeaponHelp(int wp);
 int GH_HandHarm(int tics);              // what the weapon in his hand does in that time, before skill; never less than a pistol
 int GH_WeaponHarm(int wp, int tics);
 int GH_ShotCost(int wp);                // ammo a shot needs; 0 if it can do without
-int GH_MoonTough(void);                  // percent: how much more the creatures here take than on the first moon
+int GH_MoonTough(void);                  // percent: how much more the creatures here take than on the test levels
 int GH_XpFor(int level);                // XP needed to go from level to level+1
 int GH_HitChance(struct mobj_s *target); // player's chance with the current weapon, percent
 

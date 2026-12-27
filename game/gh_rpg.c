@@ -427,6 +427,11 @@ static int Survive(player_t *p, int damage);
 
 // Every moon left behind makes what lives on the next one tougher and fiercer, by this
 // many percent: about as fast as he grows. See tests/play.c for how that is measured.
+// FOE_HEALTH: percent, at full speed, on every moon, the first one too. The owner found the
+// first two too easy; in turns the test player already loses often enough.
+#ifndef FOE_HEALTH
+#define FOE_HEALTH 115
+#endif
 #ifndef MOON_TOUGH
 #define MOON_TOUGH 48
 #define MOON_FIERCE 75
@@ -435,12 +440,17 @@ static int Survive(player_t *p, int damage);
 static int Harder(int damage, int times, int by)
 {
     if (times == by)
-        return damage;          // and no dice: the first moon plays as it always did
+        return damage;          // and no dice: the test levels play as they always did
     damage *= times;
     return damage / by + (GH_Rnd(by) < damage % by);
 }
 
-int GH_MoonTough(void) { return 100 + gh_run.moon * MOON_TOUGH; }
+int GH_MoonTough(void)
+{
+    if (GH_MODE() != MODE_REACH)
+        return 100;
+    return (100 + gh_run.moon * MOON_TOUGH) * (GH_Live() ? FOE_HEALTH : 100) / 100;
+}
 
 static void Practise(int sk, int n);
 

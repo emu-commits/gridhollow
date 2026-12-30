@@ -305,6 +305,11 @@ int GH_LiveTic(void)
     p->cmd.forwardmove = Limit(s_fwd + (s_key[K_FWD] - s_key[K_BACK]) * GH_LIVE_FWD, GH_LIVE_FWD) * GH_LIVE_PUSH / GH_LIVE_FWD;
     p->cmd.sidemove = Limit(s_side + (s_key[K_RIGHT] - s_key[K_LEFT]) * GH_LIVE_SIDE, GH_LIVE_SIDE) * GH_LIVE_PUSH / GH_LIVE_FWD;
     p->cmd.angleturn = Limit(turn, GH_LIVE_TURN);
+    if (gh_run.chill > 0)               // cold to the bone (gh_fall.c)
+    {
+        p->cmd.forwardmove = p->cmd.forwardmove * 3 / 5;
+        p->cmd.sidemove = p->cmd.sidemove * 3 / 5;
+    }
     if (attack)
         p->cmd.buttons |= BT_ATTACK;
     if (s_use)

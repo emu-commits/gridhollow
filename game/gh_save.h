@@ -22,11 +22,10 @@ void GH_LoadSettings(void);
 void GH_KeepWorld(int place);      // write down the live level, without the player
 int GH_RestoreWorld(int place);    // put it back into the level just built; 0 if he was never there
 void GH_DropWorlds(void);
+void GH_DropWorld(int place);      // as if he had never been there
 unsigned int GH_WorldHash(void);   // fingerprint of the live world, for tests
 
-int GH_SaveWake(void);             // after a death on a later moon: the run goes back to the ship; 0 if it can't
-
-// The platform layer provides these. slot 0 = run, 1 = settings, 2 = the run as it was aboard the ship.
+// The platform layer provides these. slot 0 = run, 1 = settings, 2 = no longer used.
 void GH_PlatWrite(int slot, const void *data, int len);
 int GH_PlatRead(int slot, void *data, int max); // bytes read, 0 = nothing there
 void GH_PlatDelete(int slot);

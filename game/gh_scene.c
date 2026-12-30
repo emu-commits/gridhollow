@@ -33,6 +33,7 @@
 #include "gh_scene.h"
 #include "gh_level.h"
 #include "gh_look.h"
+#include "gh_monster.h"
 #include "gh_moon.h"
 #include "gh_place.h"
 #include "gh_rpg.h"
@@ -56,6 +57,7 @@
 #include "z_zone.h"
 
 extern fixed_t projectiony;       // engine/r_main.c
+extern int framecount;            // and this
 
 gh_cam_t gh_cam;
 
@@ -97,7 +99,7 @@ static float Cos(float turns) { return Sin(turns + 0.25f); }
 // ---------------------------------------------------------------------------
 // Pictures
 
-enum { PIC, CLOUD };
+enum { PIC, CLOUD, BEAM };
 enum { TONE_DARK, TONE_DUST0, TONE_DUST1, TONE_DUST2, TONE_DUST3, TONE_EMBER, TONE_WHITE, NUM_TONES };
 #define STEPS 16
 
@@ -109,7 +111,7 @@ typedef struct
     float rx, ry;                // CLOUD: size on the screen; PIC: dots for each of its own
     int tone, soft;              // soft: a plain round glow, no billows
     float alpha, cu, su;         // how thick; which way round
-    float ground;                // screen row where it meets the ground
+    float ground;                // screen row where it meets the ground; BEAM: from sy up to there
 } item_t;
 
 #define MAX_ITEMS 160
@@ -285,11 +287,109 @@ static item_t *PutCloud(float x, float y, float z, float r, float flat, int tone
     return it;
 }
 
+// The light over a vault, seen from all over the surface: a pillar of it, from the way
+// down into the sky. Under the ground it falls through the shaft onto a beacon that waits.
+#define BEAM_WIDE 26            // units from its middle to where it has faded
+
+static int Shut(void)           // is there still a slab before the beacon?
+{
+    int x, y;
+    for (y = 0; y < gh_map.h; y++)
+        for (x = 0; x < gh_map.w; x++)
+            if (gh_map.c[y][x].door == DOOR_SEALED && GH_DoorClosed(x, y))
+                return 1;
+    return 0;
+}
+
+static int Roofed(int cx, int cy)
+{
+    return cx >= 0 && cy >= 0 && cx < gh_map.w && cy < gh_map.h && !gh_map.c[cy][cx].solid && gh_map.c[cy][cx].cf != FL_F_SKY1;
+}
+
+static void Beam(void)
+{
+    const gh_cell_t *c = &gh_map.c[gh_map.exity][gh_map.exitx];
+    int under = gh_run.place != PLACE_SURFACE, in = Roofed(viewx >> 22, viewy >> 22), roof = Roofed(gh_map.exitx, gh_map.exity);
+    float x = (gh_map.exitx + 0.5f) * GH_CELL, y = (gh_map.exity + 0.5f) * GH_CELL, z = c->floor, sx, sy, tx, ty = -1e6f, rx, far;
+    vissprite_t *v;
+    item_t *it;
+    if (!gh_run.active || GH_MODE() != MODE_REACH || gh_run.place == PLACE_SHIP || (under && Shut()))
+        return;
+    if (under && gh_run.place != PLACE_VAULT && gh_run.place != PLACE_DEEP)
+        return;
+    if (roof && !under)
+    {
+        // The outpost stands over the first one: from inside it ends at the ceiling, from outside it begins at the roof.
+        if (in && abs((viewx >> 22) - gh_map.exitx) < 6 && abs((viewy >> 22) - gh_map.exity) < 6)
+            Project(x, y, c->ceil, &tx, &ty);
+        else
+            z = 128;
+    }
+    far = Project(x, y, z, &sx, &sy);
+    if (far <= 0)
+        return;
+    MakeTables();
+    rx = BEAM_WIDE * (projection / 65536.0f) / far;
+    if (rx < 2)
+        rx = 2;
+    if ((v = Vis(x, y, far < 900 ? far : 900, sx - rx, sx + rx, &it)) == NULL)
+        return;
+    v->gx = (int)(x * 65536);
+    v->gy = (int)(y * 65536);
+    v->scale = (int)(projectiony / far);
+    v->gz = (int)(z * 65536);
+    v->gzt = in || under ? 4096 << 16 : v->gz;      // only from under a roof does anything hide its upper end
+    it->kind = BEAM;
+    it->sx = sx;
+    it->sy = sy;
+    it->rx = rx;
+    it->ground = ty;
+    it->tone = TONE_WHITE;
+    it->alpha = Clampf(far / 160, 0.15f, 1) * (0.62f + 0.05f * Sin(leveltime / 70.0f));
+}
+
+// Where it crosses the sky nothing can stand before it, whatever the engine makes of
+// walls with sky above them.
+static byte s_open[SCREENHEIGHT][SCREENWIDTH];
+static byte Now(void) { return framecount % 255 + 1; }      // a mark of this frame alone
+void GH_SceneSky(int x, int y0, int y1)
+{
+    static int last;
+    if (last != framecount && Now() == 1)
+        memset(s_open, 0, sizeof(s_open));
+    last = framecount;
+    for (; y0 <= y1; y0++)
+        s_open[y0][x] = Now();
+}
+
+static void DrawBeam(const item_t *it, int x1, int x2, const short *floorclip, const short *ceilclip)
+{
+    static const byte dots[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    int x, y;
+    for (x = x1; x <= x2; x++)
+    {
+        float dx = (x + 0.5f - it->sx) / it->rx, a = it->alpha * (1 - dx * dx) * (1 - dx * dx) * STEPS * 16;
+        int to = (int)it->sy + 1 < viewheight ? (int)it->sy + 1 : viewheight;
+        if (dx <= -1 || dx >= 1)
+            continue;
+        for (y = it->ground > 0 ? (int)it->ground : 0; y < to; y++)
+        {
+            if (s_open[y][x] != Now() && (y <= ceilclip[x] || y >= floorclip[x]))
+                continue;
+            byte *d = I_VideoBuffer + y * SCREENWIDTH + x;
+            int k = ((int)a + dots[y & 3][x & 3]) >> 4;
+            *d = s_mix[it->tone][k < STEPS ? k : STEPS - 1][*d];
+        }
+    }
+}
+
 void GH_SceneSprites(void)
 {
     s_nitems = 0;
     if (s_scene)
         s_scene->sprites(s_t);
+    else
+        Beam();
 }
 
 static void DrawPicture(const item_t *it, int x1, int x2, const short *floorclip, const short *ceilclip)
@@ -360,6 +460,8 @@ void GH_SceneDraw(const vissprite_t *vis, const short *floorclip, const short *c
     const item_t *it = &s_items[vis->scene - 1];
     if (it->kind == PIC)
         DrawPicture(it, vis->x1, vis->x2, floorclip, ceilclip);
+    else if (it->kind == BEAM)
+        DrawBeam(it, vis->x1, vis->x2, floorclip, ceilclip);
     else
         DrawCloud(it, vis->x1, vis->x2, floorclip, ceilclip);
 }

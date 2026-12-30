@@ -22,6 +22,7 @@
 
 #include "gh_save.h"
 #include "gh_arms.h"
+#include "gh_fall.h"
 #include "gh_level.h"
 #include "gh_monster.h"
 #include "gh_place.h"
@@ -41,11 +42,12 @@
 #include "s_sound.h"
 
 #define SAVE_MAGIC 0x31534847   // "GHS1"
-#define SAVE_VERSION 6          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
+#define SAVE_VERSION 7          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
                                 // 4: relics, and places kept while the player is elsewhere; 5: more than one moon, the ship
                                 // 6: all twelve relics, two weapons, skills by use
+                                // 7: the deep vault, marks, and dying is not the end
 #define MAX_SAVE (1024 * 1024)
-#define SLOT_SHIP 2             // a copy of the run as it was aboard the ship
+#define SLOT_SHIP 2             // versions 5 and 6 kept a copy here; only cleared away now
 
 extern int prndindex;
 extern int sfxVolume, usegamma;
@@ -98,12 +100,13 @@ static int First(void) { return Before(2); }
 static int RunSize(int version)
 {
     return (version < 4 ? (int)offsetof(gh_run_t, place) : version < 5 ? (int)offsetof(gh_run_t, moon)
-          : version < 6 ? (int)offsetof(gh_run_t, sip) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
+          : version < 6 ? (int)offsetof(gh_run_t, sip) : version < 7 ? (int)offsetof(gh_run_t, marks) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
 }
 static int RecordSize(int version)
 {
     return version < 2 ? offsetof(gh_mobj_t, burn) : version < 3 ? offsetof(gh_mobj_t, called)
-         : version < 4 ? offsetof(gh_mobj_t, heavy) : version < 6 ? offsetof(gh_mobj_t, heat) : sizeof(gh_mobj_t);
+         : version < 4 ? offsetof(gh_mobj_t, heavy) : version < 6 ? offsetof(gh_mobj_t, heat)
+         : version < 7 ? offsetof(gh_mobj_t, wears) : sizeof(gh_mobj_t);
 }
 
 static void IoRun(void)
@@ -127,6 +130,12 @@ static void IoRun(void)
     }
     if (Before(6))
         gh_run.lore = gh_run.might > 3 ? gh_run.might : 3;      // what went into might was wasted on most
+    if (Before(7) && GH_MODE() == MODE_REACH)
+    {
+        GH_FallLand();                  // the moon he is on has a vault now
+        if (gh_run.opened)
+            gh_run.took = BARE_CAVE;
+    }
 }
 
 static int ReadHead(head_t *h)
@@ -369,6 +378,13 @@ void GH_DropWorlds(void)
     }
 }
 
+void GH_DropWorld(int place)
+{
+    free(s_kept[place].p);
+    s_kept[place].p = NULL;
+    s_kept[place].n = 0;
+}
+
 void GH_KeepWorld(int place)
 {
     unsigned int hash = GH_LumpsHash();
@@ -422,7 +438,7 @@ static void IoKept(void)
         GH_DropWorlds();
     if (Before(4))
         return;
-    for (i = 0; i < (Before(5) ? 2 : NUM_PLACES); i++)
+    for (i = 0; i < (Before(5) ? 2 : Before(7) ? 4 : NUM_PLACES); i++)
     {
         n = i == gh_run.place ? 0 : s_kept[i].n;    // the one he is in is written live
         IoInt(&n);
@@ -499,32 +515,6 @@ void GH_SaveNow(void)
     s_exists = 1;
     snprintf(s_summary, sizeof(s_summary), "%s", h->summary);
     GH_PlatWrite(0, s_buf, s_pos);
-    if (gh_run.place == PLACE_SHIP)     // where he comes to if he dies on the moon ahead
-        GH_PlatWrite(SLOT_SHIP, s_buf, s_pos);
-}
-
-// He died on a later moon: the saved run is the ship again, as it was before he landed.
-// 0 if there is no such stop behind him.
-int GH_SaveWake(void)
-{
-    head_t h;
-    int falls = gh_run.falls + 1, *run;
-    if (gh_run.moon < 1)
-        return 0;
-    if (s_buf == NULL)
-        s_buf = malloc(MAX_SAVE);
-    s_len = GH_PlatRead(SLOT_SHIP, s_buf, MAX_SAVE);
-    if (s_len < (int)(sizeof(h) + RunSize(5)))
-        return 0;
-    memcpy(&h, s_buf, sizeof(h));
-    if (h.magic != SAVE_MAGIC || h.version < 5 || h.version > SAVE_VERSION || h.runsize != RunSize(h.version))
-        return 0;
-    run = (int *)(s_buf + sizeof(h) + offsetof(gh_run_t, falls));
-    memcpy(run, &falls, sizeof(falls));
-    GH_PlatWrite(0, s_buf, s_len);
-    s_exists = 1;
-    snprintf(s_summary, sizeof(s_summary), "%s", h.summary);
-    return 1;
 }
 
 unsigned int GH_WorldHash(void)
@@ -573,6 +563,8 @@ int GH_SaveLoad(void)
 // From when he carried every weapon he found.
 static void Fewer(player_t *p)
 {
+    if (Before(7) && GH_MODE() == MODE_REACH)
+        GH_FallNote();
     if (Before(6) && GH_MODE() == MODE_REACH)
         GH_ArmsTrim(p);
 }

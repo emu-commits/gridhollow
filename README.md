@@ -32,9 +32,12 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
 
 ![The other six moons: Palefield, Cinder Fall, Saltmere, Verdigris, Shipfall and Nightglass](docs/screenshots/moons.png)
 
+![A deep vault: the light over its stairs, the keeper, its fire along the ground, and boot prints leading on from where you fell](docs/screenshots/deep-vault.png)
+
 ## The game so far
 - **Seven moons.** A game begins on Ochre Reach and goes on from moon to moon until seven beacons
-  burn. Step on a moon's red pad and the ship takes off, then you are aboard. The ending is
+  burn. A light stands over each moon's vault. The beacon is at the bottom, behind the vault's
+  keeper: step on its red pad and the ship takes off, then you are aboard. The ending is
   still only a closing screen.
 - **Full speed** ([game/gh_live.c](game/gh_live.c)), the way a new game plays.
   Doom's own movement and monsters, on twin sticks, with the player at a pace a
@@ -96,7 +99,7 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   the wreck in the crater, the scepter in the canyon's cave. The jagged blade is by the trail, the eye
   staff at the way into the canyon, and the witch sits by the
   pond in front of the burning blade. The outpost is locked: its key lies at the end of the
-  crater cave. Open the outpost and leave by its gate. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
+  crater cave. Open the outpost: the stairs down to the vault are in its hab. What worked and what didn't: [docs/outdoors.md](docs/outdoors.md).
   It opens with your ship coming down on the pad ([game/gh_scene.c](game/gh_scene.c)):
   five seconds, inside the game, skipped by a tap and not shown again when you
   continue a run.
@@ -119,15 +122,25 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
 - **Six more moons** ([game/gh_moon.c](game/gh_moon.c)): Palefield, Cinder Fall, Saltmere, Verdigris,
   Shipfall and Nightglass. Each has its own ground, sky, creatures and a weapon the survey lost
   there. Their surfaces are drawn anew for every game, and so is the cave under each, with three
-  relics at its end and a hatch out above the beacon. The cave is up to you. Finding a relic
+  relics at its end and a hatch out by the way down. The cave is up to you. Finding a relic
   again makes it stronger. What lives there grows tougher with every beacon you light.
-- **Dying** on the first moon starts the game over. On a later one you come to aboard the ship,
-  as it was before you landed.
+- **The deep vaults** ([game/gh_vault.c](game/gh_vault.c)): one under every moon, drawn anew
+  each time. Two ways through its chambers, a relic in a side room, no keys, and at the end the
+  keeper ([game/gh_keeper.c](game/gh_keeper.c)), who swings a club, sends the ground after you, runs
+  you down and calls for help. Past the beacon a stair goes on down. There is more to find there
+  and no way back up: reach the end and the ship comes for you, die and you lose all that this
+  moon gave you.
+- **Marks** ([game/gh_fall.c](game/gh_fall.c)). Each relic you take on a moon, up to four of
+  them, makes its creatures harder and what they leave better. The red squares at the top left
+  count them. At three, something comes hunting. The marks are gone when you leave.
+- **Dying** costs the relic you found last. You wake at the last way you had opened, with your
+  skills and weapons, and what lies ahead has moved. Whatever killed you waits in the vault,
+  wearing what it took: win it back, or light the beacon and leave without it.
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn,
   or at full speed whenever you lift your thumbs,
   in the browser, so closing the page loses nothing.
 - **Installable and offline**: add the page to the home screen and it runs with no
-  connection. The whole download is about 3.7 MB (7 MB unpacked).
+  connection. The whole download is about 3.8 MB (7.4 MB unpacked).
 
 ## How levels work
 Levels are grids of cells, not WAD maps ([game/gh_gen.c](game/gh_gen.c)). At load

@@ -32,6 +32,7 @@
 #include "gh_level.h"
 #include "gh_outdoor.h"
 #include "gh_place.h"
+#include "gh_rpg.h"
 
 #define SUNLIT 224
 
@@ -280,15 +281,19 @@ static void Outpost(void)
     LandBlock(27, 49, 'k');
     LandBlock(33, 49, 'k');
     LandBlock(34, 49, 'k');
+    // The outpost was built over what they had found: a stair down to the deep vault.
+    for (y = 46; y <= 48; y++)
     {
-        gh_cell_t *c = LandAt(30, 48);
-        c->feat = FEAT_EXIT;
-        c->ff = FL_GATE1;
-        c->light = 255;
-        c->special = 8;
-        gh_map.exitx = 30;
-        gh_map.exity = 48;
+        gh_cell_t *c = LandAt(30, y);
+        c->floor -= 24 * (y - 45);
+        c->ff = FL_FLOOR4_8;
+        c->side = c->riser = TX_STONE2;
+        c->light = 200 - 40 * (y - 45);
     }
+    LandAt(30, 48)->feat = FEAT_GATE;
+    gh_map.gates[3] = (gh_gate_t){ 30, 48, PLACE_VAULT, 0, 30, 45, 270, 0 };
+    gh_map.exitx = 30;
+    gh_map.exity = 48;
     LandStamp(yard, 7, 23, 43);
     // A glass dome in the east and a round hab in the west, on their slabs.
     LandOnSlab(39, 47, 9106);
@@ -325,6 +330,15 @@ static void Cave(void)
         }
 }
 
+// The relic that stands alone, on a cut stone in the canyon's cave.
+static void Lone(void)
+{
+    LandPlate(46, 19, LandAt(46, 19)->floor + 16, FL_AQF057);
+    LandAt(46, 19)->side = LandAt(46, 19)->riser = TX_STONE2;
+    LandAt(46, 19)->light = 255;
+    GH_MapAddThing(46, 19, GH_RELICS + (gh_run.lone & 15) - 1, 90);
+}
+
 static void Mouth(void)
 {
     int x, y;
@@ -341,7 +355,7 @@ static void Mouth(void)
     gh_map.gates[1] = (gh_gate_t){ HATCH_X, HATCH_Y, PLACE_CRATER_CAVE, 1, HATCH_X + 2, HATCH_Y, 0, 1 };
     gh_map.gates[2] = gh_map.gates[0];          // the mouth is two cells wide
     gh_map.gates[2].x++;
-    gh_map.ngates = 3;
+    gh_map.ngates = 4;
     LandAt(HATCH_X, HATCH_Y)->feat = FEAT_GATE;
     LandAt(HATCH_X, HATCH_Y)->ff = FL_AQF068;
     LandAt(HATCH_X, HATCH_Y)->riser = TX_AQPIPE10;
@@ -571,6 +585,7 @@ void GH_OutdoorLevel(void)
     LandSteepen();
     Roofs();
     Things();
+    Lone();
     Leavings();
     Litter();
 }

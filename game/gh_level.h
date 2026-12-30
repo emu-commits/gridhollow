@@ -38,7 +38,8 @@ enum { DOOR_NONE, DOOR_PLAIN, DOOR_BLUE, DOOR_YELLOW, DOOR_RED,
 // What a cell is for in the game (not geometry).
 enum { FEAT_NONE, FEAT_START, FEAT_EXIT, FEAT_HAZARD, FEAT_BOSS,
        FEAT_GATE,          // leads to another place, see gh_gate_t
-       FEAT_CAMP };        // by a fire that somebody lit (GH_CheckExit)
+       FEAT_CAMP,          // by a fire that somebody lit (GH_CheckExit)
+       FEAT_BRINK };       // before the way down past the beacon
 
 typedef struct
 {

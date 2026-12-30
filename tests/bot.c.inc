@@ -4,11 +4,13 @@
 #include "bot.h"
 #include "gh_native.h"
 #include "gh_arms.h"
+#include "gh_fall.h"
 #include "gh_engine.h"
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_monster.h"
 #include "gh_gen.h"
+#include "gh_keeper.h"
 #include "gh_place.h"
 #include "gh_relic.h"
 #include "gh_rpg.h"
@@ -24,6 +26,8 @@
 
 int bot_verbose, bot_actions, bot_trades;
 int bot_caves;          // down every moon's cave before the beacon
+int bot_lone;           // takes the relics that stand alone, too
+int bot_deep;           // goes on down past every beacon
 int bot_direct;         // straight to the cave, picking up only what lies near the way
 int bot_relic;          // the relic it goes for (EL_*); 0: the nearest
 int bot_style;          // at full speed: how it moves in a fight (STYLE_*)
@@ -230,6 +234,8 @@ static int BLoot(mobj_t *mo)
     int wp = BWeaponOf(mo);
     if (wp > 0 && !p->weaponowned[wp] && GH_ArmsFull() && (bot_done || mo->gh.was || !BTrade(wp))) return 0;
     if (!(mo->flags & MF_SPECIAL) || bot_done) return 0;
+    if (mo->info->doomednum >= GH_RELICS && mo->info->doomednum < GH_RELICS + 3 * NUM_RL && !mo->gh.wears && !bot_lone
+     && (gh_run.place == PLACE_SURFACE || gh_run.place == PLACE_VAULT)) return 0;
     if (bot_relic && mo->info->doomednum >= GH_RELICS && mo->info->doomednum < GH_RELICS + 3 * NUM_RL
      && (mo->info->doomednum - GH_RELICS) % 3 != bot_relic - 1) return 0;
     if (mo->sprite == SPR_BON1 && p->health >= gh_run.maxhp) return 0;
@@ -282,13 +288,14 @@ static int BGoal(int *gx, int *gy, int *retries)
     }
     if (bx < 0)
     {
-        // Hunt what is left, if healthy, then leave.
+        // Hunt what is left, if healthy or if it bars the way, then leave.
+        int barred = gh_run.place && b_dist[gh_map.exity][gh_map.exitx] < 0;
         for (th = thinkercap.next; th != &thinkercap; th = th->next)
         {
             mobj_t *mo = (mobj_t *)th;
             if (th->function.acp1 != (actionf_p1)P_MobjThinker || !GH_MonsterInfo(mo->type) || mo->health <= 0) continue;
             x = GH_CellOf(mo->x, 0); y = GH_CellOf(mo->y, 1);
-            if (b_dist[y][x] > 0 && b_dist[y][x] < bd && (bot_done || p->health * 10 > gh_run.maxhp * 6))
+            if (b_dist[y][x] > 0 && b_dist[y][x] < bd && (bot_done || barred || p->health * 10 > gh_run.maxhp * 6))
             { bd = b_dist[y][x]; bx = x; by = y; }
         }
     }
@@ -311,6 +318,7 @@ static int BGoal(int *gx, int *gy, int *retries)
             return -2;
         }
         bx = gh_map.exitx; by = gh_map.exity;
+        if (bot_deep && gh_run.place == PLACE_VAULT) { bx = gh_map.gates[1].x; by = gh_map.gates[1].y; }
     }
     *gx = bx; *gy = by;
     return 0;
@@ -340,6 +348,15 @@ int BotShip(void)
         if (GH_SceneActive() && GH_SceneAt() == 8) { GH_SceneTouch(1); GH_SceneTouch(0); }
     }
     return GH_SceneActive() ? -2 : 1;
+}
+
+// Dead on a moon: up again. 0 if that was the end.
+int BotWake(void)
+{
+    if (gh_run.over) return 0;
+    ghn_press(KEY_ENTER);
+    ghn_settle(300);
+    return GH_UiScreen() != UI_DEAD;
 }
 
 static void BSettled(void)      // a way to another place was taken: wait for that place
@@ -441,6 +458,7 @@ static int BTurnTo(fixed_t x, fixed_t y, int *off)
 // back off when they come close.
 static double b_ran;     // units covered so far
 static int b_hurt;       // and health lost
+static int b_khurt, b_ktics;     // of that, while the keeper was after it, and how long that was
 enum { STYLE_DODGE, STYLE_CIRCLE, STYLE_STAND, STYLE_CHARGE };
 
 static void BStyle(mobj_t *t, fixed_t dist, int off, int tics, int *fwd, int *side)
@@ -527,6 +545,15 @@ int LiveFloor(int maxtics)
             if (++b_tries[gy][gx] > 520)
             {
                 b_skip[gy][gx] = 1;
+                if (bot_verbose > 2)
+                    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+                    {
+                        mobj_t *mo = (mobj_t *)th;
+                        if (th->function.acp1 == (actionf_p1)P_MobjThinker && P_AproxDistance(mo->x - p->mo->x, mo->y - p->mo->y) < 160 * FRACUNIT)
+                            printf("   type %d at %d,%d flags %x health %d\n", mo->type, mo->x >> 16, mo->y >> 16, mo->flags, mo->health);
+                    }
+                if (bot_verbose > 2)
+                    printf("   door closed %d, ceiling %d, angle %d, z %d floor %d goal by\n", GH_DoorClosed(gx, gy - 1), R_PointInSubsector(GH_CellCentreOf(gx, 0), GH_CellCentreOf(gy - 1, 1))->sector->ceilingheight >> 16, p->mo->angle >> 24, p->mo->z >> 16, p->mo->floorz >> 16);
                 if (bot_verbose) printf("gave up on %d,%d from %d,%d (%d,%d) by dist %d\n", gx, gy, BX(), BY(), p->mo->x >> FRACBITS & 63, p->mo->y >> FRACBITS & 63, b_dist[gy][gx]);
             }
             x = gx; y = gy;
@@ -591,6 +618,7 @@ int LiveFloor(int maxtics)
             ghn_tic();
             if (BP()->mo == p->mo) b_ran += P_AproxDistance(p->mo->x - ox, p->mo->y - oy) / 65536.0;
             if (p->health < had) b_hurt += had - p->health;
+            if (GH_Rival() && GH_Rival()->type == MT_KEEP) { b_ktics++; if (p->health < had) b_khurt += had - p->health; }
             // The turn was worked out for where it looked; don't overshoot.
             if (off < 1200 * 3 * (i + 1)) turn = 0;
         }

@@ -13,10 +13,13 @@
 //   that back as it was if the player has been there, and stands him at its gate.
 // - Whoever was after him has lost him by then, and shots in the air are gone.
 // - Kept places are part of the saved run, so Continue works from anywhere.
+// - The way off a moon is under it. Leaving by the beacon goes through the surface, where
+//   the ship is seen going up (GH_Lift); and whoever dies wakes up there (GH_Wake).
 // - A cave's far way out comes up through a hatch that is shut from above until he has
 //   used it once (gh_run.opened, a bit for each place it leads to).
 
 #include "gh_arms.h"
+#include "gh_fall.h"
 #include "gh_place.h"
 #include "gh_level.h"
 #include "gh_live.h"
@@ -24,8 +27,10 @@
 #include "gh_moon.h"
 #include "gh_rpg.h"
 #include "gh_save.h"
+#include "gh_scene.h"
 #include "gh_turn.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "doomdef.h"
@@ -44,10 +49,18 @@
 #define HATCH_DEEP 24           // a step down, so it can be walked both ways
 
 static int s_arriving = -1;     // gate of the level that is loading
+static int s_waking, s_lifting; // or it is the surface: he comes to, or the ship takes off
 
 const char *GH_PlaceName(void)
 {
-    return gh_run.place == PLACE_CRATER_CAVE || gh_run.place == PLACE_MOON_CAVE ? gh_moons[gh_run.look].cave : NULL;
+    static char name[40];
+    switch (gh_run.place)
+    {
+        case PLACE_CRATER_CAVE: case PLACE_MOON_CAVE: return gh_moons[gh_run.look].cave;
+        case PLACE_VAULT: snprintf(name, sizeof(name), "Vault of %s", gh_moons[gh_run.look].name); return name;
+        case PLACE_DEEP: snprintf(name, sizeof(name), "Below %s", gh_moons[gh_run.look].name); return name;
+        default: return NULL;
+    }
 }
 
 const char *GH_WhereName(void)
@@ -75,6 +88,7 @@ void GH_Travel(int gate)
 {
     const gh_gate_t *g = &gh_map.gates[gate];
     player_t *p = &players[consoleplayer];
+    GH_FallDepart();
     GH_KeepWorld(gh_run.place);
     s_arriving = g->gate;
     gh_run.place = g->place;
@@ -83,8 +97,25 @@ void GH_Travel(int gate)
     gameaction = ga_loadlevel;
 }
 
-int GH_Arriving(void) { return s_arriving >= 0; }
-void GH_ForgetPlaces(void) { s_arriving = -1; GH_DropWorlds(); }
+void GH_Wake(void)
+{
+    gh_run.place = PLACE_SURFACE;
+    s_waking = 1;
+    gameaction = ga_loadlevel;
+}
+
+int GH_Lift(void)
+{
+    if (gh_run.place != PLACE_VAULT && gh_run.place != PLACE_DEEP)
+        return 0;
+    gh_run.place = PLACE_SURFACE;
+    s_lifting = 1;
+    gameaction = ga_loadlevel;
+    return 1;
+}
+
+int GH_Arriving(void) { return s_arriving >= 0 || s_waking || s_lifting; }
+void GH_ForgetPlaces(void) { s_arriving = -1; s_waking = s_lifting = 0; GH_DropWorlds(); }
 
 void GH_PlaceReady(void)
 {
@@ -111,16 +142,18 @@ void GH_PlaceReady(void)
 
 void GH_Arrive(void)
 {
-    const gh_gate_t *g = &gh_map.gates[s_arriving];
+    // Not by a gate: from the pad, or where he had got to.
+    gh_gate_t pad = { 0, 0, 0, 0, gh_map.startx, gh_map.starty, 90, 0 };
+    const gh_gate_t *g = s_arriving >= 0 ? &gh_map.gates[s_arriving] : s_waking && gh_run.wake ? &gh_map.gates[gh_run.wake == WAKE_HATCH ? 1 : 3] : &pad;
     mobj_t *mo = players[consoleplayer].mo;
-    int cx = g->ax, cy = g->ay, r, x, y, from;
+    int cx = g->ax, cy = g->ay, r, x, y, fresh = !GH_RestoreWorld(gh_run.place), woken = s_waking, lifting = s_lifting;
 
-    if (!GH_RestoreWorld(gh_run.place))
+    if (fresh)
         GH_ArmsStock();
-    if (g->hatch && !Opened(g->place))
+    if (s_arriving >= 0 && g->hatch && !Opened(g->place))
     {
         gh_run.opened |= 1 << g->place;
-        GH_Log(gh_run.look == MOON_OCHRE ? "The hatch falls open. You are above the outpost." : "The hatch falls open. You are above the beacon.");
+        GH_Log(gh_run.look == MOON_OCHRE ? "The hatch falls open. You are above the outpost." : "The hatch falls open. You are above the vault.");
     }
     GH_PlaceReady();
     // Something may have wandered onto the spot: then the nearest free one.
@@ -133,17 +166,29 @@ void GH_Arrive(void)
     GH_Place(mo, GH_CellCentreOf(cx, 0), GH_CellCentreOf(cy, 1));
     mo->z = mo->floorz;
     mo->momx = mo->momy = mo->momz = 0;
-    mo->angle = (angle_t)(g->angle / 90) << 30;
+    mo->angle = (angle_t)(g->angle / 90 + (woken && gh_run.wake == WAKE_VAULT ? 2 : 0)) << 30;    // awake, he looks where to go
     gh_run.lastx = gh_run.markx = mo->x;
     gh_run.lasty = gh_run.marky = mo->y;
     P_CalcHeight(&players[consoleplayer]);
-    GH_Resume(g->angle / 90);
+    GH_Resume((int)(mo->angle >> 30));
     s_arriving = -1;
+    s_waking = s_lifting = 0;
     GH_LiveNewFloor();
-    from = GH_PlaceName() != NULL;
-    if (from)
+    if (lifting)
+    {
+        if (!GH_SceneLeave())
+            GH_LeaveMoon();
+        return;
+    }
+    if (woken)
+    {
+        GH_FallWoken();
+        return;
+    }
+    if (GH_PlaceName())
         GH_Log("%s.", GH_PlaceName());
-    GH_Notice(GH_WhereName(), "");
+    GH_Notice(GH_WhereName(), gh_run.place == PLACE_DEEP ? "There is no way back up." : "");
+    GH_FallArrive(fresh);
 }
 
 // Every sealed slab of the place goes up for good.

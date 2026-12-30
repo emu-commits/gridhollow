@@ -15,6 +15,8 @@ int GH_Aboard(void);
 void GH_ShipTic(void);              // from GH_TurnTic while he is aboard: the camera and the radio
 int GH_ShipBusy(void);              // something still moves: don't put the page to sleep
 void GH_ShipForget(void);           // the level is going away
+void GH_VaultSkip(void);            // one that begins at the bottom of the stairs of a vault
+void GH_ShipLend(void);             // and the gear for that
 void GH_ShipSkip(void);             // a new game that begins as the ship leaves, for trying things out
 
 // The radio. One message is on at a time.

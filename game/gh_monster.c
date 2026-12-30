@@ -649,7 +649,9 @@ void GH_MonstersWake(void)
         else if (mo->target == pmo && !GH_Live() && ++mo->gh.lost > GH_GIVE_UP && !mo->gh.moving && !mo->gh.attack_tic)
             Sleep(mo);
     }
-    if (woke == 1)
+    if (who && !strcmp(who, "keeper"))
+        GH_Log("The keeper has seen you.");
+    else if (woke == 1)
         GH_Log("%s %s notices you.", strchr("aeiou", *who) ? "An" : "A", who);
     else if (woke > 1)
         GH_Log("%d monsters notice you.", woke);
@@ -912,6 +914,24 @@ static mobj_t *SpawnAwake(int cx, int cy, mobjtype_t type)
     P_SetMobjState(t, t->info->seestate);
     s_test = t;
     s_test_mo_valid = 1;
+    return t;
+}
+
+mobj_t *GH_SpawnFoe(int cx, int cy, int type, int awake)
+{
+    int x = GH_CellCentreOf(cx, 0), y = GH_CellCentreOf(cy, 1);
+    mobj_t *t;
+    if (CellTaken(NULL, cx, cy))
+        return NULL;
+    if (awake)
+        return SpawnAwake(cx, cy, type);
+    t = P_SpawnMobj(x, y, ONFLOORZ, type);
+    if (!P_CheckPosition(t, x, y) || tmceilingz - tmfloorz < t->height)
+    {
+        P_RemoveMobj(t);
+        return NULL;
+    }
+    t->angle = ANG270;                      // towards where he will come from
     return t;
 }
 

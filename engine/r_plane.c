@@ -32,6 +32,7 @@
 #include "r_local.h"
 #include "r_sky.h"
 #include "gh_sky.h" // Gridhollow
+#include "gh_scene.h"
 
 
 
@@ -460,6 +461,7 @@ void R_DrawPlanes (void)
 			DrawHighSky ();
 		    else
 			colfunc ();
+		    GH_SceneSky (x, dc_yl, dc_yh); // Gridhollow
 		}
 	    }
 	    continue;

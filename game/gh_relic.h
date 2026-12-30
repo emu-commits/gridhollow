@@ -25,12 +25,15 @@ const char *GH_RelicWhen(int row);           // "When you strike"
 void GH_RelicWear(int row, int element);     // one that he owns, or EL_NONE
 int GH_RelicTouch(struct mobj_s *mo);        // 1 if it was a relic: it is worn now, and the others crumble
 int GH_RelicAhead(int *row, int *element);   // the player stands before one: what is it?
+const char *GH_RelicPrice(void);             // and what taking it brings on him
 void GH_RelicTic(void);                      // every tic the world runs
 int GH_RelicBump(int dx, int dy);            // in turns: a step into something. 1 if it was rammed
 
 // The three relics in the cave of the moon he is offered (0 or 1 on the chart): one more
 // than RL_* x 3 + EL_* - 1 for each plinth, four bits each. Kept in gh_run.offer.
 int GH_RelicOffer(int which);
+int GH_RelicLone(void);                      // for this moon: the two that stand alone, as gh_run.lone
+int GH_RelicBelow(void);                     // and the three under the beacon, as gh_run.below
 int GH_RelicOffered(int plinth);             // 0..2, here: RL_* x 3 + EL_* - 1
 const char *GH_RelicOfferLine(int offer);    // what the chart says about it
 

@@ -272,5 +272,9 @@ sfxinfo_t S_sfx[] =
   SOUND("ghlift", 10), // Gridhollow: the ship leaves
   SOUND("ghcall", 60), // Gridhollow: a call over the radio
   SOUND("shattr", 60), // Gridhollow
+  SOUND("kepsit", 90), // Gridhollow: the keeper of a vault, and what hunts
+  SOUND("kepdth", 90),
+  SOUND("kepslm", 80),
+  SOUND("hunted", 90),
 };
 

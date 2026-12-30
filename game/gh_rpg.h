@@ -28,6 +28,15 @@ enum
 // Timed effects, in turns.
 enum { FX_RAGE, FX_BLUR, FX_WARD, FX_SUIT, FX_SIGHT, FX_FROST, NUM_FX };
 
+// What a death under the beacon takes him back to. Skills and levels are his to keep.
+typedef struct
+{
+    int known;               // 0: a run from before this was kept
+    int rack[12], relic[4], rank[4], when[12];
+    int arms;                // a bit for each weapon
+    int mod[17], ammo[6], bag[NUM_IT], armor, armortype;
+} gh_had_t;
+
 typedef struct
 {
     int active;              // a run is in progress
@@ -70,7 +79,30 @@ typedef struct
     int wrath;               // the turn until which the book of grudges lasts
     int sip;                 // hundredths of a health point the chalice still owes
     int spare[8];
+    // From save version 7 on: the deep vault, the marks, and what a death costs (gh_fall.c).
+    int marks;               // new relics taken on this moon
+    int wake;                // WAKE_*: where he comes to on this moon
+    int shift;               // how often what lies ahead has moved its rooms, on this moon
+    int deaths;              // on all moons
+    int taken, takenrank;    // what waits in the vault, one more than RL_* x 3 + EL_* - 1, and its gh_run.rack
+    int thief;               // and the mobjtype_t that wears it
+    int lost[12];            // relics left behind for good, as in gh_run.rack
+    int found, when[12];     // in which order he got what he has
+    int lone;                // the two relics that stand alone: on the surface, and in the vault (four bits each)
+    int below;               // the three under the beacon, as in gh_run.offer
+    int hunt;                // turns until the hunter comes; 0: nothing hunts him
+    int chill;               // tics he still walks slowly
+    int fell, stole;         // for the screen after a death: FELL_*, and what it cost (one more than ...)
+    gh_had_t had;            // what he had when he landed
+    int dug;                 // gh_run.shift when this moon's cave was last drawn anew
+    int took, bare;          // BARE_*: relics of this moon he has had; and those that were gone when a place was drawn
+    int met;                 // the keeper has seen him
+    int spare2[4];
 } gh_run_t;
+
+enum { BARE_CAVE = 1, BARE_LONE = 2, BARE_VAULT = 4, BARE_DEEP = 8 };
+enum { WAKE_PAD, WAKE_HATCH, WAKE_VAULT };
+enum { FELL_NONE, FELL_OPEN, FELL_UNDER, FELL_BELOW };
 
 extern gh_run_t gh_run;
 
@@ -129,6 +161,7 @@ int GH_MoonTough(void);                  // percent: how much more the creatures
 int GH_XpFor(int level);                // XP needed to go from level to level+1
 int GH_HitChance(struct mobj_s *target); // player's chance with the current weapon, percent
 
+void GH_FoeStrikes(struct mobj_s *mo, struct mobj_s *t, int dice, int sides);   // a blow of its own, rolled as every other
 void GH_InitRules(void);                // patch Doom's tables once at start-up
 void GH_NewRun(int mode, unsigned int seed);
 void GH_FloorStarted(void);             // the player stands on a new floor

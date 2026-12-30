@@ -36,7 +36,7 @@ typedef struct
     // From space: land, seas and how much of them (0..255); seas that glow.
     unsigned char globe, sea, seas, glows;
     // Who lives there: four packs of a leader and followers (editor numbers), from
-    // the easy to the hard, and what guards the beacon. And the survey's weapon.
+    // the easy to the hard, and what guards the way down. And the survey's weapon.
     struct { short lead, pack; unsigned char n; } packs[4];
     short guard, weapon;
 } gh_moon_t;

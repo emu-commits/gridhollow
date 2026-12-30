@@ -17,6 +17,8 @@
 
 #include "gh_ui.h"
 #include "gh_arms.h"
+#include "gh_fall.h"
+#include "gh_keeper.h"
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_moon.h"
@@ -276,6 +278,24 @@ static void DrawHud(void)
             Centre(y - 14, "Touch a stick to move. Lift to pause.", C_WHITE, 1);
     }
 
+    // The marks of this moon, a red square each.
+    for (i = 0; i < gh_run.marks && GH_MODE() == MODE_REACH && !automapactive; i++)
+    {
+        Fill(7 + i * 9, 7, 6, 6, 0);
+        Fill(6 + i * 9, 6, 6, 6, gh_run.marks >= MARKS_HUNTED ? 176 : 184);
+        Fill(8 + i * 9, 8, 2, 2, 191);
+    }
+
+    // The keeper, or whoever wears a relic of his.
+    if (!automapactive && GH_Rival())
+    {
+        mobj_t *mo = GH_Rival();
+        snprintf(buf, sizeof(buf), mo->type == MT_KEEP ? "The keeper of %s" : "Wearing your %s",
+                 mo->type == MT_KEEP ? gh_moons[gh_run.look].name : GH_RelicName((mo->gh.wears - 1) / 3, (mo->gh.wears - 1) % 3 + 1));
+        Centre(y - 24, buf, C_BONE, 1);
+        Bar(SCREENWIDTH / 2 - 70, y - 15, 140, 5, mo->health, GH_FullOf(mo), 176, 191);
+    }
+
     // The heavy shot of the still eye getting ready.
     if (GH_RelicCharge() > 0 && !automapactive)
     {
@@ -312,6 +332,7 @@ static void DrawHud(void)
         {
             Centre(16, GH_RelicName(row, el), C_GOLD, 2);
             Centre(36, GH_RelicHelp(row, el), C_WHITE, 1);
+            Centre(48, GH_RelicPrice(), C_RED, 1);
         }
         else if (GH_NoticeTitle())
         {
@@ -377,6 +398,7 @@ enum
     ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_HELP, ROW_SETTINGS, ROW_CREDITS,
     ROW_SOUND, ROW_GAMMA, ROW_TESTS, ROW_PACE, ROW_BAG, ROW_LOG, ROW_QUIT, ROW_YES, ROW_TITLE, ROW_AGAIN, ROW_SHIP, ROW_WAKE,
     ROW_RADIO, ROW_REFIT, ROW_RACK, ROW_CHART, ROW_SAY0, ROW_SAY1, ROW_GOON, ROW_MOON0, ROW_MOON1, ROW_LAND,
+    ROW_VAULT,
     ROW_ITEM = 100, ROW_PERK = 140, ROW_RELIC = 160
 };
 
@@ -409,6 +431,7 @@ static void BuildRows(void)
             Row(ROW_GATEHOUSE, "The Gatehouse", "One short hand-made level.");
             Row(ROW_DESCENT, "The Descent", "Six floors, new every time.");
             Row(ROW_SHIP, "After Ochre Reach", "Begin as the ship leaves, with the gear for it.");
+            Row(ROW_VAULT, "The deep vault", "Begin at its door on a second moon, with the gear.");
             Row(ROW_BACK, "Back", "");
             break;
         case UI_SHIP:
@@ -491,8 +514,10 @@ static void BuildRows(void)
             break;
         case UI_DEAD:
         case UI_WON:
-            if (s_ui == UI_DEAD && GH_MODE() == MODE_REACH && gh_run.moon > 0 && GH_SaveExists())
-                Row(ROW_WAKE, "Wake aboard the ship", "");
+            if (s_ui == UI_DEAD && gh_run.active && !gh_run.over)
+                Row(ROW_WAKE, "Wake", "");
+            else if (s_ui == UI_DEAD && gh_run.over == 2)
+                Row(ROW_WAKE, "Go on", "");
             else
                 Row(ROW_AGAIN, s_ui == UI_DEAD ? "Try again" : "Play again", "");
             Row(ROW_TITLE, "Title screen", "");
@@ -715,8 +740,8 @@ static void DrawHelp(void)
         "1-7 weapon   I bag   Tab map   Esc menu",
         "*The way on",
         "You carry two weapons. Stop on a third to trade.",
-        "A glowing red pad takes you off a moon.",
-        "Die on the first: start over. Later: wake aboard.",
+        "Go down under the light, and past the keeper.",
+        "A relic makes its moon harder. Dying costs you one.",
     };
     Panel("How to play");
     DrawText(18, gh_small ? 31 : 38, text, sizeof(text) / sizeof(text[0]));
@@ -767,7 +792,7 @@ static const char *Article(const char *who)
 static void DrawEnd(int won)
 {
     char buf[80];
-    int y = gh_small ? 34 : 44;
+    int y = gh_small ? 34 : 44, i;
     GH_TitlePicture(won ? 14 : 22);
     GH_LettersCentred(gh_small ? 24 : 32, won ? "You made it out" : "You died", LETTERS_SMALL);
     if (won)
@@ -775,12 +800,20 @@ static void DrawEnd(int won)
                  ? "The gatehouse is behind you."
                  : GH_MODE() == MODE_REACH ? "Seven beacons are burning." : "The hollow is quiet at last.");
     else if (GH_MODE() == MODE_REACH)
-        snprintf(buf, sizeof(buf), "Killed by %s%s %s %s.", Article(gh_run.killer), gh_run.killer,
-                 GH_PlaceName() ? "under" : "on", gh_moons[gh_run.look].name);
+        snprintf(buf, sizeof(buf), "Killed%s%s%s %s %s.", gh_run.killer[0] ? " by " : "", gh_run.killer[0] ? Article(gh_run.killer) : "", gh_run.killer,
+                 gh_run.fell > FELL_OPEN ? "under" : "on", gh_moons[gh_run.look].name);
     else
         snprintf(buf, sizeof(buf), "Killed by %s%s on floor %d.",
                  Article(gh_run.killer), gh_run.killer, gh_run.depth);
     Centre(y, buf, C_WHITE, 1);
+    if (!won && GH_FellLine(0))
+    {
+        // It isn't the end: what it cost, and where that is now.
+        for (i = 0; GH_FellLine(i); i++)
+            Centre(y + 18 + i * 12, GH_FellLine(i), C_BONE, 1);
+        DrawRows(100, 120, y + 60, GH_ScreenRows() - 20);
+        return;
+    }
     if (GH_Live())
         snprintf(buf, sizeof(buf), "Level %d   %d kills   %d:%02d", gh_run.level, gh_run.kills, gh_run.turns / 60, gh_run.turns % 60);
     else
@@ -812,7 +845,7 @@ static void Palette(void)
             pal = 1 + (p->damagecount + 7) / 8;
         else if (p->bonuscount > 0)
             pal = 9 + (p->bonuscount + 7) / 8;
-        if (p->damagecount > 0 && pal > 8) pal = 8;
+        if (p->damagecount > 0 && pal > 6) pal = 6;        // never so red that he can't see what hit him
         if (pal > 12) pal = 12;
     }
     if (pal != now || s_newpal)
@@ -919,6 +952,7 @@ static void Back(void)
 }
 
 #define START_ABOARD 0x100      // begin as the ship leaves the first moon, for trying things out
+#define START_VAULT 0x200       // or at the bottom of a vault's stairs
 
 // A new game replaces the saved one, so ask first when there is one.
 static void Begin(int mode)
@@ -931,9 +965,11 @@ static void Begin(int mode)
     }
     GH_SaveDelete();
     s_ui = UI_NONE;
-    GH_NewRun(mode & ~START_ABOARD, GH_PlatSeed());
+    GH_NewRun(mode & ~(START_ABOARD | START_VAULT), GH_PlatSeed());
     if (mode & START_ABOARD)
         GH_ShipSkip();
+    else if (mode & START_VAULT)
+        GH_VaultSkip();
     else
         GH_SceneArm();
 }
@@ -955,8 +991,13 @@ static void Choose(int id)
         case ROW_DESCENT: Begin(MODE_DESCENT | (s_live ? MODE_LIVE : 0)); break;
         case ROW_YES: Begin(s_start); break;
         case ROW_SHIP: Begin(MODE_REACH | MODE_LIVE | START_ABOARD); break;
+        case ROW_VAULT: Begin(MODE_REACH | MODE_LIVE | START_VAULT); break;
         case ROW_WAKE:
-            if (GH_SaveLoad())
+            if (gh_run.over)
+                GH_UiOpen(UI_WON);
+            else if (GH_Aboard())
+                GH_UiOpen(UI_RADIO);
+            else
                 s_ui = UI_NONE;
             break;
         case ROW_RADIO: GH_UiOpen(UI_RADIO); break;
@@ -1002,6 +1043,8 @@ static void Choose(int id)
             ToTitle();
             break;
         case ROW_TITLE:
+            if (gh_run.active && !gh_run.over)
+                GH_SaveNow();
             gh_run.active = 0;
             ToTitle();
             break;

@@ -1,6 +1,6 @@
 // Let the bot play whole runs and report how they went.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   play gridhollow.wad mode(0|1|2, +16 at full speed) firstseed runs [verbose] [relic 1-3, +10: straight to the cave, +20: and down every moon's] [moons]
+//   play gridhollow.wad mode(0|1|2, +16 at full speed) firstseed runs [verbose] [relic 1-3, +10: straight to the cave, +20: and down every moon's, and every relic there is; +30: and on down past the beacon] [moons]
 //   moons: how many to light in Ochre Wake before it counts as won (1: until the ship leaves the first)
 #include <stdio.h>
 #include "bot.c.inc"
@@ -8,17 +8,17 @@ extern boolean nodrawers;
 int main(int argc, char **argv)
 {
     int mode = atoi(argv[2]), seed = atoi(argv[3]), runs = atoi(argv[4]), i, bad = 0, wins = 0, moons;
-    int died[10] = { 0 };
+    int died[10] = { 0 }, falls[10] = { 0 }, whole = 0, by[4] = { 0 };
     long turns = 0;
     bot_verbose = argc > 5 ? atoi(argv[5]) : 0;
     moons = argc > 7 ? atoi(argv[7]) : 1;
-    if (argc > 6) { bot_relic = atoi(argv[6]) % 10; bot_direct = atoi(argv[6]) >= 10; bot_caves = atoi(argv[6]) >= 20; bot_direct = bot_direct && !bot_caves; }
+    if (argc > 6) { bot_relic = atoi(argv[6]) % 10; bot_direct = atoi(argv[6]) >= 10; bot_caves = bot_lone = atoi(argv[6]) >= 20; bot_deep = atoi(argv[6]) >= 30; bot_direct = bot_direct && !bot_caves; }
     ghn_start(argv[1]);
     nodrawers = true; // rules only, about ten times faster
     ghn_settle(100);
     for (i = 0; i < runs; i++)
     {
-        int r = 1, moon, was;
+        int r = 1, moon, was, lives = 0;
         GH_UiOpen(UI_NONE);
         GH_NewRun(mode, seed + i);
         ghn_settle(300);
@@ -39,6 +39,14 @@ int main(int argc, char **argv)
             moon = gh_run.moon;             // leaving one adds to it
             was = gh_run.turns;
             r = GH_Live() ? LiveFloor(35 * 60 * 25) : BotFloor(4000);
+            if (r == -1 && !gh_run.over)
+            {
+                // On a moon it wakes again, up to a dozen times.
+                if (bot_verbose) printf("seed %d moon %d: fell to the %s, %s; took %d\n", seed + i, moon, gh_run.killer, gh_run.fell == FELL_OPEN ? "above" : gh_run.fell == FELL_UNDER ? "under it" : "below", gh_run.stole);
+                by[gh_run.fell & 3]++;
+                falls[moon + 1]++;
+                if (++lives < 40 && BotWake()) r = 1;
+            }
             if (bot_verbose)
             {
                 int k;
@@ -47,8 +55,8 @@ int main(int argc, char **argv)
                 for (k = 0; k < NUM_RL; k++) if (gh_run.relic[k]) printf(" %s%s", GH_RelicName(k, gh_run.relic[k]), gh_run.rank[k] ? "+" : "");
                 printf("; weapons");
                 for (k = 1; k < NUMWEAPONS; k++) if (BP()->weaponowned[k]) printf(" %s", GH_WeaponName(k));
-                printf("; ammo %d %d %d %d %d %d; hurt %d\n", BP()->ammo[0], BP()->ammo[1], BP()->ammo[2], BP()->ammo[3], BP()->ammo[4], BP()->ammo[5], b_hurt);
-                b_hurt = 0;
+                printf("; ammo %d %d %d %d %d %d; keeper %d for %d s; hurt %d\n", BP()->ammo[0], BP()->ammo[1], BP()->ammo[2], BP()->ammo[3], BP()->ammo[4], BP()->ammo[5], b_khurt, b_ktics / 35, b_hurt);
+                b_hurt = b_khurt = b_ktics = 0;
             }
         }
         if (bot_verbose)
@@ -74,12 +82,18 @@ int main(int argc, char **argv)
         }
         turns += gh_run.turns;
         if (r == -1 && bot_verbose) printf("KILLED on %d by %s, potions bag %d %d\n", gh_run.depth, gh_run.killer, gh_run.bag[IT_STIM], gh_run.bag[IT_MEDKIT]);
-        if (gh_run.over == 2 || gh_run.moon >= moons) wins++;
+        if (gh_run.over == 2 || gh_run.moon >= moons) wins++, whole += !lives;
         else if (r == -1) died[GH_MODE() == MODE_REACH ? gh_run.moon + 1 : gh_run.depth]++;
         else { bad++; printf("seed %d: bot ended with %d on floor %d\n", seed + i, r, gh_run.depth); }
     }
     printf("RESULT mode %d: %d runs, %d won, %d ended oddly, %ld turns a run; deaths by floor", mode, runs, wins, bad, turns / runs);
     for (i = 1; i < 10; i++) printf(" %d", died[i]);
+    if ((mode & MODE_BASE) == MODE_REACH)
+    {
+        printf("; %d without a fall, falls by moon", whole);
+        for (i = 1; i <= GH_GAME_MOONS; i++) printf(" %d", falls[i]);
+        printf("; %d above, %d under, %d below", by[FELL_OPEN], by[FELL_UNDER], by[FELL_BELOW]);
+    }
     printf("\n");
     return bad != 0;
 }

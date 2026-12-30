@@ -250,6 +250,8 @@ boolean P_CheckMissileRange (mobj_t* actor)
 		
     if (actor->type == MT_CYBORG && dist > 160)
 	dist = 160;
+    if (actor->type == MT_KEEP && dist > 110) // Gridhollow
+	dist = 110;
 		
     if (P_Random () < dist)
 	return false;

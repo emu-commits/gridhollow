@@ -12,12 +12,13 @@
 //   says. The first, Ochre Reach, is made by hand (gh_outdoor.c). The other six are a
 //   deck: the ship offers two of those left, and a moon that was visited doesn't return.
 // - A surface is a graph first: fourteen places on a loose grid, and a maze through
-//   them from the landing pad (Plan). The beacon with the way off the moon stands in
-//   the last row, at least four places away.
+//   them from the landing pad (Plan). The way down to the deep vault (gh_vault.c) is in
+//   the last row, at least four places away. A light stands over it (gh_scene.c).
 // - Each place becomes a clearing with a ragged edge and each way a winding pass. What
 //   lies between is rock, pools or open ground, by the moon's own measure (Lie).
 // - One cave mouth is cut into the rock behind a clearing; that cave (gh_cave.c) comes
-//   out on a ledge over the beacon. The cave is never needed: the open way is guarded.
+//   out on a ledge over the vault. The cave is never needed: the open way is guarded.
+// - A relic stands alone at the landmark, the furthest dead end there is.
 // - Everything built is walked through before it counts (Works). If the pad, the beacon,
 //   the cave or a find is cut off, the next surface is drawn, from the same seed on.
 // - The pad and the flat ground round it are the same everywhere (gh_land.c), because the
@@ -38,8 +39,13 @@
 
 const gh_moon_t gh_moons[NUM_MOONS] = {
     [MOON_OCHRE] = { "Ochre Reach", "Sand and old iron.", "Ratmen, a witch", "", 2,
-        .soil = { FL_FLAT5_5, FL_RROCK09, FL_RROCK16 }, .rock = TX_ZIMMER5, .globe = FL_FLAT5_5, .sea = FL_RROCK09, .seas = 96,
-        .cave = "Crater cave" },
+        .soil = { FL_FLAT5_5, FL_RROCK09, FL_RROCK16 }, .riser = { TX_GHSAND, TX_GHSOIL, TX_GHROUGH }, .rock = TX_ZIMMER5,
+        .globe = FL_FLAT5_5, .sea = FL_RROCK09, .seas = 96, .cave = "Crater cave",
+        // Its surface and its cave are drawn by hand; what follows is for its vault, and below.
+        .cavewall = TX_STONE6, .cavedeep = TX_A_DROCK2, .cavefloor = FL_RROCK16, .cavedeepfloor = FL_MFLR8_4,
+        .pool = FL_NUKAGE1, .poolrise = TX_GHROUGH, .burns = 1,
+        .packs = { { GH_RATMAN, GH_RATMAN, 2 }, { GH_SERPENT, GH_IMP, 2 }, { GH_FIEND, GH_RATMAN, 2 }, { GH_ORC, GH_WRAITH, 2 } },
+        .guard = GH_DEMON },
     [MOON_PALE] = { "Palefield", "Bone-white dust, and no wind to move it.", "The survey's own dead", "a minigun", 1,
         { FL_FLAT19, FL_AQF025, FL_MFLR8_3 }, { TX_GHPALE, TX_GHPOCK, TX_GHSTON }, TX_STONE4, FL_AQF025,
         FL_AQF025, TX_GHPOCK, 0, 1, 216, 0, 118, 5,
@@ -131,7 +137,7 @@ int GH_MoonDanger(int look, int n)
 enum { COLS = 4, ROWS = 3, SIDE_W = COLS * ROWS, SIDE_E, START, PLACES };
 static struct { int x, y, r, h, depth, from, ways; } s_at[PLACES];
 static unsigned char s_way[PLACES][PLACES];
-static int s_end;               // where the beacon stands
+static int s_end;               // where the vault is
 
 static int MayJoin(int a, int b)
 {
@@ -458,8 +464,8 @@ static int Ground(int x, int y)
         && !s_pool[y][x] && !LandAt(x, y)->peak;
 }
 
-// The beacon: a level platform with the way off this moon, a mast and two fires.
-static void Beacon(void)
+// The way down: a level platform with a stair cut into it, a mast and two fires.
+static void Stairs(const gh_moon_t *m)
 {
     int cx = s_at[s_end].x, cy = s_at[s_end].y, x, y, g = LandAt(cx, cy)->floor;
     for (y = cy - 3; y <= cy + 3; y++)
@@ -481,15 +487,18 @@ static void Beacon(void)
             c->feat = 0;
             s_pool[y][x] = 0;
         }
+    for (y = 1; y <= 3; y++)
     {
-        gh_cell_t *c = LandAt(cx, cy);
-        c->feat = FEAT_EXIT;
-        c->ff = FL_GATE1;
-        c->light = 255;
-        c->special = 8;
+        gh_cell_t *c = LandAt(cx, cy - 2 + y);
+        c->floor -= 24 * y;
+        c->ff = FL_FLOOR4_8;
+        c->side = c->riser = TX_STONE2;
+        c->light = (m->light > 200 ? 200 : m->light) - 40 * y;
     }
+    LandAt(cx, cy + 1)->feat = FEAT_GATE;
+    gh_map.gates[3] = (gh_gate_t){ cx, cy + 1, PLACE_VAULT, 0, cx, cy - 2, 270, 0 };
     gh_map.exitx = cx;
-    gh_map.exity = cy;
+    gh_map.exity = cy + 1;
     LandBlock(cx, cy + 2, 'm');
     GH_MapAddThing(cx, cy + 2, 48, 0);
     land_prop[cy + 2][cx] = 1;
@@ -501,7 +510,7 @@ static void Beacon(void)
     }
 }
 
-// The ledge over the beacon where the cave comes out: a hatch, room to look about,
+// The ledge over the vault where the cave comes out: a hatch, room to look about,
 // and a step down. In the rock at the edge of the clearing, on a side that has some.
 static void Harden(const gh_moon_t *m, int x, int y, int floor)
 {
@@ -704,6 +713,30 @@ static void Landmark(void)
     }
 }
 
+// The relic that stands alone, on a cut stone by the landmark.
+static int Lone(void)
+{
+    int t, i, x, y;
+    for (t = 0; t < 40; t++)
+    {
+        int ok = 1;
+        if (!Free(s_landmark, 4, &x, &y))
+            return 0;
+        for (i = 0; i < 9; i++)
+            if (!Ground(x + i % 3 - 1, y + i / 3 - 1) || abs(LandAt(x + i % 3 - 1, y + i / 3 - 1)->floor - LandAt(x, y)->floor) > 8)
+                ok = 0;
+        if (!ok)
+            continue;
+        LandPlate(x, y, LandAt(x, y)->floor + 16, FL_AQF057);
+        LandAt(x, y)->side = LandAt(x, y)->riser = TX_STONE2;
+        LandAt(x, y)->feat = FEAT_NONE;
+        LandAt(x, y)->light = 255;
+        GH_MapAddThing(x, y, GH_RELICS + (gh_run.lone & 15) - 1, 270);
+        return 1;
+    }
+    return 0;
+}
+
 static void Camp(void)
 {
     int p = s_end, k, x, y;
@@ -780,7 +813,7 @@ static void Settle(const gh_moon_t *m, int n)
             Put(p, 4, 2048, 0);
         }
     }
-    // The beacon's guards.
+    // Round the way down.
     Put(s_end, 6, m->guard, 270);
     for (i = 0; i < 3 + n / 2; i++)
         Put(s_end, 7, i & 1 ? m->packs[2].lead : m->packs[2].pack, 270);
@@ -822,7 +855,7 @@ static void Litter(const gh_moon_t *m)
             }
 }
 
-// Where the sun never comes up, the way to the beacon is lit: a fire in every clearing
+// Where the sun never comes up, the way to the vault is lit: a fire in every clearing
 // on it, and light on the ground round every fire there is.
 static void Fires(void)
 {
@@ -852,8 +885,8 @@ static void Fires(void)
             }
 }
 
-// Can it be played? From the ship to the beacon without a burn, to the cave, down from
-// the ledge, and to everything that lies about; the beacon is a walk away; and nowhere
+// Can it be played? From the ship to the vault without a burn, to the cave, down from
+// the ledge, and to everything that lies about; the vault is a walk away; and nowhere
 // can he drop to a spot he can't walk out of.
 static int Works(const gh_moon_t *m)
 {
@@ -865,7 +898,7 @@ static int Works(const gh_moon_t *m)
     if (s_far[mouth->ay][mouth->ax] < 0 || s_far[mouth->y][mouth->x] < 0) BAD(5);
     if (s_far[hatch->ay][hatch->ax] < 0) BAD(6);
     for (i = 0; i < gh_map.nthings; i++)
-        if (GH_GenPickup(gh_map.things[i].type) && s_far[gh_map.things[i].y][gh_map.things[i].x] < 0)
+        if ((GH_GenPickup(gh_map.things[i].type) || gh_map.things[i].type >= GH_RELICS) && s_far[gh_map.things[i].y][gh_map.things[i].x] < 0)
             BAD(7);
     for (y = 2; y < N - 2; y++)
         for (x = 2; x < N - 2; x++)
@@ -894,10 +927,10 @@ static int Draw(const gh_moon_t *m, int n)
     Cells(m);
     LandPad();
     CloseOff(m);
-    Beacon();
+    Stairs(m);
     if (!Ledge(m)) BAD(1);
     if (!Mouth(m)) BAD(2);
-    gh_map.ngates = 3;
+    gh_map.ngates = 4;
     Landmark();
     Camp();
     Boulders(m);
@@ -908,6 +941,7 @@ static int Draw(const gh_moon_t *m, int n)
     GH_MapAddThing(28, 14, 1, 90);
     gh_map.startx = 28;
     gh_map.starty = 14;
+    if (!Lone()) BAD(7);
     Settle(m, n);
     for (i = 0; i < gh_map.nthings; i++)
         land_prop[gh_map.things[i].y][gh_map.things[i].x] = 1;

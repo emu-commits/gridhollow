@@ -1,4 +1,5 @@
-// Gridhollow caves: the crater cave under Ochre Reach, and one for every other moon.
+// Gridhollow caves: the crater cave under Ochre Reach, one for every other moon, and what
+// lies under the deep vaults.
 //
 // Copyright (C) 2026 Gridhollow contributors.
 //
@@ -20,6 +21,11 @@
 // - The crater cave is drawn by hand. For the other moons the game makes such a drawing
 //   itself (Dig): the same five rooms, one way wide and one narrow, every time with
 //   other walls, pools, pillars and beasts. It is walked through before it counts.
+// - After a death in one that he has not been through, it is another one: the crater cave
+//   the other way round, the others dug anew (gh_run.dug). If he had its relic already,
+//   the plinths are bare then and the slab is up (gh_run.bare).
+// - Under a deep vault there is one more, darker and worse, with three relics and a beacon
+//   of its own at the end, and no way back (GH_DeepCave).
 
 #include <stdlib.h>
 #include <string.h>
@@ -95,6 +101,9 @@ static unsigned char s_fixed[H][W];
 static char s_drawn[H][W];          // from the bottom row up
 
 static char Drawn(int x, int y) { return s_drawn[y][x]; }
+static int s_plinths = 1;            // 0: he has had what lay there
+static int s_deep;                   // under a vault: the way out is a beacon
+
 static int Open(int x, int y) { return x > 0 && y > 0 && x < W - 1 && y < H - 1 && Drawn(x, y) != '#' && Drawn(x, y) != 'o'; }
 
 static int Rnd(int x, int y, int salt, int n)
@@ -236,7 +245,7 @@ static void Build(const stuff_t *m, const room_t *rooms, int nrooms)
                 c->ff = FL_FLOOR4_8;
                 c->cf = FL_CEIL5_1;
                 c->side = c->riser = TX_STONE2;
-                if (x < 16 || x > 26)       // the way out: a passage somebody dug
+                if (ch == 'X' || ch == 'S' || x < 16 || x > 27)     // the way out: a passage somebody dug
                 {
                     c->wall = TX_A_DROCK2;
                     c->ff = FL_RROCK17;
@@ -271,11 +280,17 @@ static void Build(const stuff_t *m, const room_t *rooms, int nrooms)
                     c->floor += 16;
                     c->ff = FL_AQF057;
                     c->light = 255;
-                    GH_MapAddThing(x, y, GH_RELICS + GH_RelicOffered(ch - '1'), 270);
+                    if (s_plinths)
+                        GH_MapAddThing(x, y, GH_RELICS + GH_RelicOffered(ch - '1'), 270);
                     break;
-                case 'S': c->door = DOOR_SEALED; break;
-                case 'X': c->feat = FEAT_GATE; c->ff = FL_STEP2; c->light = 240; break;
-                case 'E': c->feat = FEAT_GATE; c->light = 224; break;
+                case 'S': c->door = s_plinths ? DOOR_SEALED : DOOR_NONE; break;
+                case 'X':
+                    c->feat = s_deep ? FEAT_EXIT : FEAT_GATE;
+                    c->ff = s_deep ? FL_GATE1 : FL_STEP2;
+                    c->light = s_deep ? 255 : 240;
+                    c->special = s_deep ? 8 : 0;
+                    break;
+                case 'E': c->feat = s_deep ? FEAT_NONE : FEAT_GATE; c->light = 224; break;
                 case 'F': GH_MapAddThing(x, y, GH_BRAZIER, 0); break;
                 case 'i': GH_MapAddThing(x, y, GH_DRIPSTONE, 0); break;
                 case 'j': GH_MapAddThing(x, y, GH_DRIPSTONE2, 0); break;
@@ -311,27 +326,42 @@ void GH_CraterCave(void)
     static const short decor[][3] = {
         { 24, 4, 9122 }, { 7, 22, 9122 }, { 20, 36, 9122 }, { 12, 21, 9111 }, { 33, 17, 9111 }, { 29, 27, 9111 },
     };
-    int x, y, i;
+    room_t rooms[sizeof(s_craterrooms) / sizeof(s_craterrooms[0])];
+    const int nrooms = sizeof(rooms) / sizeof(rooms[0]);
+    int x, y, i, turned = gh_run.dug & 1;       // the other way round
 
+#define AT(x) (turned ? W - 1 - (x) : (x))
+    s_plinths = !(gh_run.bare & BARE_CAVE);
+    s_deep = 0;
     for (y = 0; y < H; y++)
         for (x = 0; x < W; x++)
-            s_drawn[y][x] = s_crater[H - 1 - y][x];
-    Build(&stuff, s_craterrooms, sizeof(s_craterrooms) / sizeof(s_craterrooms[0]));
+            s_drawn[y][AT(x)] = s_crater[H - 1 - y][x];
+    for (i = 0; i < nrooms; i++)
+    {
+        rooms[i] = s_craterrooms[i];
+        if (turned)
+        {
+            rooms[i].x0 = AT(s_craterrooms[i].x1);
+            rooms[i].x1 = AT(s_craterrooms[i].x0);
+        }
+    }
+    Build(&stuff, rooms, nrooms);
 
-    gh_map.gates[0] = (gh_gate_t){ 21, 1, PLACE_SURFACE, 0, 21, 3, 90, 0 };
-    gh_map.gates[1] = (gh_gate_t){ 32, 42, PLACE_SURFACE, 1, 29, 42, 180, 0 };
+    gh_map.gates[0] = (gh_gate_t){ AT(21), 1, PLACE_SURFACE, 0, AT(21), 3, 90, 0 };
+    gh_map.gates[1] = (gh_gate_t){ AT(32), 42, PLACE_SURFACE, 1, AT(29), 42, turned ? 0 : 180, 0 };
     gh_map.ngates = 2;
-    gh_map.startx = 21;
+    gh_map.startx = AT(21);
     gh_map.starty = 3;
-    gh_map.exitx = 32;
+    gh_map.exitx = AT(32);
     gh_map.exity = 42;
-    GH_MapAddThing(21, 3, 1, 90);
+    GH_MapAddThing(AT(21), 3, 1, 90);
     for (i = 0; i < (int)(sizeof(beasts) / sizeof(beasts[0])); i++)
-        GH_MapAddThing(beasts[i][0], beasts[i][1], beasts[i][2], beasts[i][3]);
+        GH_MapAddThing(AT(beasts[i][0]), beasts[i][1], beasts[i][2], beasts[i][3]);
     for (i = 0; i < (int)(sizeof(finds) / sizeof(finds[0])); i++)
-        GH_MapAddThing(finds[i][0], finds[i][1], finds[i][2], 0);
+        GH_MapAddThing(AT(finds[i][0]), finds[i][1], finds[i][2], 0);
     for (i = 0; i < (int)(sizeof(decor) / sizeof(decor[0])); i++)
-        GH_MapAddThing(decor[i][0], decor[i][1], decor[i][2], 0);
+        GH_MapAddThing(AT(decor[i][0]), decor[i][1], decor[i][2], 0);
+#undef AT
     for (i = 0; i < gh_map.nthings; i++)
         if (!Open(gh_map.things[i].x, gh_map.things[i].y))
             I_Error("GH_CraterCave: thing %d is in the rock (%d,%d)", i, gh_map.things[i].x, gh_map.things[i].y);
@@ -602,19 +632,8 @@ static int SoilOf(const gh_moon_t *m, int flat)
 
 int gh_cave_tries;
 
-void GH_MoonCave(void)
+static void DigUntil(const gh_moon_t *m, const stuff_t *stuff, unsigned int seed)
 {
-    static const short ammo[] = { 2007, 2008, 2048, GH_BOLTS, GH_CRYSTAL, GH_CRYSTAL };
-    static const short prize[] = { 2018, 2013, 2023, 2022, 2019, 2024 };
-    const gh_moon_t *m = &gh_moons[gh_run.look];
-    stuff_t stuff = {
-        { m->cavewall, m->cavedeep }, { m->cavefloor, m->cavedeepfloor }, { m->cavedeepfloor, FL_RROCK03 },
-        { SoilOf(m, m->cavefloor), SoilOf(m, m->cavedeepfloor) }, { m->cavewall, m->cavedeep },
-        m->cavedeepfloor, m->pool, m->burns, gh_run.look == MOON_NIGHT ? 124 : 160,
-    };
-    unsigned int seed = gh_run.seed * 3266489917u ^ (unsigned)gh_run.look * 668265263u ^ 0x7ed55d16u;
-    int i, k, more = gh_run.moon / 3;
-
     for (gh_cave_tries = 1; gh_cave_tries < 200; gh_cave_tries++)
     {
         room_t rooms[4] = {
@@ -628,21 +647,38 @@ void GH_MoonCave(void)
         rooms[1] = (room_t){ s_wide[0] - 4, s_wide[1] - 4, s_wide[0] + 4, s_wide[1] + 4, -7 - R(3) };
         rooms[2].h = -14 - R(4);
         rooms[3].h = rooms[2].h - 3;
-        Build(&stuff, rooms, 4);
+        Build(stuff, rooms, 4);
         if (Whole(m->burns))
             break;
     }
     if (gh_cave_tries >= 200)
-        I_Error("GH_MoonCave: no cave for seed %u, moon %d", gh_run.seed, gh_run.look);
-
-    gh_map.gates[0] = (gh_gate_t){ MID, 1, PLACE_SURFACE, 0, MID, 3, 90, 0 };
-    gh_map.gates[1] = (gh_gate_t){ 32, 42, PLACE_SURFACE, 1, 29, 42, 180, 0 };
-    gh_map.ngates = 2;
+        I_Error("DigUntil: no cave for seed %u, moon %d, place %d", gh_run.seed, gh_run.look, gh_run.place);
     gh_map.startx = MID;
     gh_map.starty = 3;
     gh_map.exitx = 32;
     gh_map.exity = 42;
     GH_MapAddThing(MID, 3, 1, 90);
+}
+
+static const short s_ammo[] = { 2007, 2008, 2048, GH_BOLTS, GH_CRYSTAL, GH_CRYSTAL };
+static const short s_prize[] = { 2018, 2013, 2023, 2022, 2019, 2024 };
+
+void GH_MoonCave(void)
+{
+    const gh_moon_t *m = &gh_moons[gh_run.look];
+    stuff_t stuff = {
+        { m->cavewall, m->cavedeep }, { m->cavefloor, m->cavedeepfloor }, { m->cavedeepfloor, FL_RROCK03 },
+        { SoilOf(m, m->cavefloor), SoilOf(m, m->cavedeepfloor) }, { m->cavewall, m->cavedeep },
+        m->cavedeepfloor, m->pool, m->burns, gh_run.look == MOON_NIGHT ? 124 : 160,
+    };
+    int i, k, more = gh_run.moon / 3;
+
+    s_plinths = !(gh_run.bare & BARE_CAVE);
+    s_deep = 0;
+    DigUntil(m, &stuff, gh_run.seed * 3266489917u ^ (unsigned)gh_run.look * 668265263u ^ (unsigned)gh_run.dug * 2246822519u ^ 0x7ed55d16u);
+    gh_map.gates[0] = (gh_gate_t){ MID, 1, PLACE_SURFACE, 0, MID, 3, 90, 0 };
+    gh_map.gates[1] = (gh_gate_t){ 32, 42, PLACE_SURFACE, 1, 29, 42, 180, 0 };
+    gh_map.ngates = 2;
 
     // By the split; in the wide room, what throws or flies; in the bends a pack that
     // bites; and in the hall the ones that keep the vault.
@@ -661,15 +697,61 @@ void GH_MoonCave(void)
     k = R(6);
     Put(MID, 9, 3, 2007);
     for (i = 0; i < 4; i++)
-        Put(s_wide[0], s_wide[1], 6, ammo[R(6)]);
+        Put(s_wide[0], s_wide[1], 6, s_ammo[R(6)]);
     Put(s_wide[0], s_wide[1], 6, 2012);
-    Put(s_wide[0], s_wide[1], 6, prize[k]);
+    Put(s_wide[0], s_wide[1], 6, s_prize[k]);
     for (i = 0; i < 3; i++)
-        Put(s_tight[i + 1][0], s_tight[i + 1][1], 3, ammo[R(6)]);
-    Put(s_tight[2][0], s_tight[2][1], 3, prize[(k + 1 + R(5)) % 6]);
+        Put(s_tight[i + 1][0], s_tight[i + 1][1], 3, s_ammo[R(6)]);
+    Put(s_tight[2][0], s_tight[2][1], 3, s_prize[(k + 1 + R(5)) % 6]);
     Put(s_tight[3][0], s_tight[3][1], 3, 2012);
     for (i = 0; i < 4; i++)
         Put(i & 1 ? MID - s_all + 2 : MID + s_all - 2, 30, 5, i < 2 ? GH_CRYSTAL : 2014);
+    GH_MapAddThing(MID - 2, 39, 2012, 0);
+    GH_MapAddThing(MID + 2, 39, 2048, 0);
+    for (i = 0; i < 3; i++)
+        Put(i == 0 ? s_wide[0] : i == 1 ? s_tight[3][0] : MID, i == 0 ? s_wide[1] : i == 1 ? 20 : 30, 6, 9111);
+}
+
+// Under a vault: the last fires are out, the rock is black, and what lives there is a
+// step worse than above. Three relics, and a beacon that wakes when one is taken.
+void GH_DeepCave(void)
+{
+    const gh_moon_t *m = &gh_moons[gh_run.look];
+    stuff_t stuff = {
+        { m->cavedeep, m->cavedeep }, { m->cavedeepfloor, FL_MFLR8_4 }, { FL_RROCK03, FL_RROCK03 },
+        { SoilOf(m, m->cavedeepfloor), TX_GHCOAL }, { m->cavedeep, m->cavedeep },
+        m->cavefloor, m->pool, m->burns, gh_run.look == MOON_NIGHT ? 104 : 120,
+    };
+    int i, more = 1 + gh_run.moon / 2;
+
+    s_plinths = s_deep = 1;
+    DigUntil(m, &stuff, gh_run.seed * 2246822519u ^ (unsigned)gh_run.look * 3266489917u ^ (unsigned)gh_run.shift * 668265263u ^ 0x3c6ef372u);
+    // Nobody comes back up: the gate is only where he comes in.
+    gh_map.gates[0] = (gh_gate_t){ 0, 0, PLACE_VAULT, 1, MID, 3, 90, 0 };
+    gh_map.ngates = 1;
+
+    Put(MID, 9, 3, m->packs[1].pack);
+    for (i = 0; i < 3 + more; i++)
+        Put(s_wide[0], s_wide[1] + 1, 5, m->packs[1 + (i & 1)].lead);
+    Put(s_wide[0], s_wide[1] + 4, 4, m->packs[3].lead);
+    for (i = 0; i < 4 + more; i++)
+        Put(s_tight[1 + i % 4][0], s_tight[1 + i % 4][1], 2, m->packs[1 + (i % 3 == 2)].pack);
+    Put(s_tight[3][0], s_tight[3][1], 3, m->packs[3].lead);
+    for (i = 0; i < 2 + more; i++)
+        Put(i & 1 ? MID - s_all + 2 : MID + s_all - 2, 31, 4, m->packs[3].pack);
+    Put(MID, 32, 4, m->guard);
+    Put(MID, 31, 6, m->packs[3].lead);
+
+    for (i = 0; i < 4; i++)
+        Put(s_wide[0], s_wide[1], 6, s_ammo[R(6)]);
+    Put(s_wide[0], s_wide[1], 6, 2012);
+    Put(s_wide[0], s_wide[1], 6, s_prize[R(6)]);
+    for (i = 0; i < 4; i++)
+        Put(s_tight[i % 3 + 1][0], s_tight[i % 3 + 1][1], 3, s_ammo[R(6)]);
+    Put(s_tight[2][0], s_tight[2][1], 3, 2012);
+    Put(s_tight[3][0], s_tight[3][1], 3, 2012);
+    for (i = 0; i < 4; i++)
+        Put(i & 1 ? MID - s_all + 2 : MID + s_all - 2, 30, 5, i < 2 ? s_ammo[R(6)] : 2014);
     GH_MapAddThing(MID - 2, 39, 2012, 0);
     GH_MapAddThing(MID + 2, 39, 2048, 0);
     for (i = 0; i < 3; i++)

@@ -33,6 +33,9 @@ typedef struct
     int slow;            // seconds left at half speed
     int cold;            // harm taken from cold blows since it last froze
     int was;             // a weapon on the ground that he laid down: 1 he still stands by it, 2 he has walked off
+    // From save version 7 on.
+    int wears;           // the relic it took from him, one more than RL_* x 3 + EL_* - 1; on a relic: it was his
+    int full;            // most health it has, where that is not its kind's own
 } gh_mobj_t;
 
 #endif

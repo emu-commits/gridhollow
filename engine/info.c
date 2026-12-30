@@ -141,6 +141,9 @@ void A_GhSeek();
 void A_GhTrail();
 void A_GhBurst();
 void A_GhEye();
+void A_GhAfter();	// Gridhollow: game/gh_keeper.c
+void A_GhCharge();
+void A_GhCreep();
 
 
 state_t	states[NUMSTATES] = {

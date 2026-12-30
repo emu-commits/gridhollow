@@ -22,6 +22,8 @@
 
 #include "gh_rpg.h"
 #include "gh_arms.h"
+#include "gh_fall.h"
+#include "gh_keeper.h"
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_monster.h"
@@ -29,6 +31,7 @@
 #include "gh_place.h"
 #include "gh_relic.h"
 #include "gh_scene.h"
+#include "gh_ship.h"
 #include "gh_turn.h"
 
 #include "doomdef.h"
@@ -147,6 +150,9 @@ static const gh_monster_t s_monsters[] = {
     { MT_GRAT,      "ratman",          20, 3, 2,   1, 7,  1, 6,  MT_CLEAVE,     11,  25, 110, 1, 9145 },
     { MT_GWRT,      "wraith",          24, 3, 3,   2, 4,  0, 0,  -1,            10,  45,  70, 0, 9146 },
     { MT_GWCH,      "witch",          260, 4, 4,   4, 6,  3, 6,  MT_FLAME,       8, 350,  12, 0, 9147 },
+    // The deep vault's (gh_keeper.c). The hunter is worth little: there is always another.
+    { MT_KEEP,      "keeper",         460, 4, 5,  11, 8,  8, 7,  MT_QUAKE,       8, 500,   6, 0, 9148 },
+    { MT_HUNT,      "hunter",          60, 4, 4,   3, 5,  0, 0,  -1,            11,  25,  50, 0, 9149 },
 };
 #define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))
 
@@ -397,7 +403,7 @@ static void SayHit(mobj_t *t, int dmg, int crit)
     int left = t->health - dmg;
     if (left > 0 && !GH_Live())
         GH_Log("%s %s for %d%s", crit ? "You hit hard! The" : "You hit the", GH_NameOf(t), dmg,
-               crit ? "." : left * 4 <= t->info->spawnhealth ? ". It is badly hurt." : ".");
+               crit ? "." : left * 4 <= GH_FullOf(t) ? ". It is badly hurt." : ".");
 }
 
 // At full speed nobody reads who hit whom for how much.
@@ -435,6 +441,7 @@ static int Survive(player_t *p, int damage);
 #ifndef MOON_TOUGH
 #define MOON_TOUGH 48
 #define MOON_FIERCE 75
+#define KEEP_FIERCE 22          // the keepers begin hard and grow less
 #endif
 
 static int Harder(int damage, int times, int by)
@@ -449,7 +456,7 @@ int GH_MoonTough(void)
 {
     if (GH_MODE() != MODE_REACH)
         return 100;
-    return (100 + gh_run.moon * MOON_TOUGH) * (GH_Live() ? FOE_HEALTH : 100) / 100;
+    return (100 + gh_run.moon * MOON_TOUGH) * (GH_Live() ? FOE_HEALTH : 100) / 100 * GH_FallTough() / 100;
 }
 
 static void Practise(int sk, int n);
@@ -537,7 +544,7 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             const gh_monster_t *m = GH_MonsterInfo(t->type);
             if (m)              // a creature's XP, by the part of it that this blow takes
                 Practise(s_burning ? SK_LORE : s_weapons[with].skill,
-                         16 * m->xp * (damage < t->health ? damage : t->health) / t->info->spawnhealth);
+                         16 * m->xp * (damage < t->health ? damage : t->health) / GH_FullOf(t));
             if (!s_burning)
                 GH_RelicStrike(t, damage);
         }
@@ -551,8 +558,10 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             S_StartSound(p->mo, sfx_tink);
             return 0;
         }
+        if (source && source->type == MT_KEEP && !GH_Live())
+            damage = damage * 2 / 5;    // its dice are for a fight where he can step aside
         if (source != t)
-            damage = Harder(damage, 100 + gh_run.moon * MOON_FIERCE, 100);
+            damage = GH_FallHarm(source, Harder(damage, (source && source->type == MT_KEEP ? 100 + gh_run.moon * KEEP_FIERCE : 100 + gh_run.moon * MOON_FIERCE) * GH_FallFierce() / 100, 100));
         if (gh_run.fx[FX_WARD] > 0)
             damage = (damage + 1) / 2;
         if (GH_RelicGuards())
@@ -577,8 +586,11 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         else if (src)
             SAY("The %s hits you for %d.", src->name, damage);
         if (damage >= p->health)
+        {
             snprintf(gh_run.killer, sizeof(gh_run.killer), "%s",
                      blast && !src ? "an explosion" : src ? src->name : "the floor");
+            GH_FallBy(src ? source : NULL);
+        }
         damage = Survive(p, damage);
         if (damage < p->health)
             Practise(SK_TOUGH, 16 * TOUGH_WORTH * damage);
@@ -769,6 +781,8 @@ void GH_OnKill(mobj_t *source, mobj_t *target)
     GH_GiveXp(m->xp);
     if (GH_HAS(PK_KIT) && Pl()->health > 0 && P_AproxDistance(target->x - Pl()->mo->x, target->y - Pl()->mo->y) - target->radius < 112 * FRACUNIT)
         Heal(6);
+    GH_KeeperDies(target);
+    GH_FallKill(target);
     if (source && source->player)
         GH_RelicKill(target);
     if (GH_HAS(PK_MAGNET) && !ByUse() && gh_run.kills % 3 == 0)
@@ -1233,11 +1247,11 @@ boolean P_CheckMeleeRange(mobj_t *actor);
 // What a creature's claws do beside the harm.
 static void Clawed(mobj_t *mo, int dmg)
 {
-    if (mo->type != MT_GWRT || mo->health <= 0)
+    if ((mo->type != MT_GWRT && mo->type != MT_HUNT) || mo->health <= 0)
         return;
     mo->health += dmg;
-    if (mo->health > mo->info->spawnhealth)
-        mo->health = mo->info->spawnhealth;
+    if (mo->health > GH_FullOf(mo))
+        mo->health = GH_FullOf(mo);
 }
 
 static void Slow(mobj_t *ball)
@@ -1251,7 +1265,7 @@ static void Slow(mobj_t *ball)
 // The witch calls for help twice: when a third of her is gone, and when two are.
 static void Call(mobj_t *mo)
 {
-    if (mo->type != MT_GWCH || mo->gh.called >= 2 || mo->health * 3 >= mo->info->spawnhealth * (2 - mo->gh.called)
+    if (mo->type != MT_GWCH || mo->gh.called >= 2 || mo->health * 3 >= GH_FullOf(mo) * (2 - mo->gh.called)
      || !GH_CallUp(mo, MT_GWRT))
         return;
     mo->gh.called++;
@@ -1312,6 +1326,14 @@ static void LiveMonsterAttack(mobj_t *mo, const gh_monster_t *m)
     }
 }
 
+void GH_FoeStrikes(mobj_t *mo, mobj_t *t, int dice, int sides)
+{
+    if (t->player && !GH_Live() && !MonsterHits(mo, 5))
+        GH_Log("The %s misses you.", GH_NameOf(mo));
+    else
+        P_DamageMobj(t, mo, mo, DepthDamage(GH_Dice(dice, sides)));
+}
+
 static void GHA_MonsterAttack(mobj_t *mo)
 {
     mobj_t *t = mo->target;
@@ -1320,6 +1342,11 @@ static void GHA_MonsterAttack(mobj_t *mo)
 
     if (t == NULL || m == NULL || t->health <= 0)
         return;
+    if (mo->type == MT_KEEP)
+    {
+        GH_KeeperSlam(mo);
+        return;
+    }
     A_FaceTarget(mo);
     Call(mo);
     if (GH_Live())
@@ -1404,6 +1431,7 @@ void GH_InitRules(void)
         return;
     done = 1;
     GH_RelicInit();
+    GH_KeeperInit();
     for (i = 0; i < NUMSTATES; i++)
         for (j = 0; j < (int)(sizeof(swap) / sizeof(swap[0])); j++)
             if ((void *)states[i].action.acv == swap[j].from)
@@ -1643,6 +1671,8 @@ void GH_NewRun(int mode, unsigned int seed)
     gh_run.maxhp = 80;
     gh_run.look = MOON_OCHRE;
     gh_run.been = 1 << MOON_OCHRE;
+    if (GH_MODE() == MODE_REACH)
+        GH_FallLand();
     GH_SeedRand(seed * 2654435761u + 12345);
     GH_LogClear();
     // The level itself is built when the engine asks for it (GH_PrepareLevel).
@@ -1673,9 +1703,16 @@ void GH_FloorStarted(void)
             GH_Log("Floor %d.", gh_run.depth);
         else if (gh_run.place == PLACE_SURFACE)
         {
-            GH_Log("%s. The beacon is somewhere to the north.", gh_moons[gh_run.look].name);
+            GH_Log("%s. The light stands over the vault.", gh_moons[gh_run.look].name);
             GH_Log("There is a cave, if you want one.");
         }
+    }
+    if (GH_MODE() == MODE_REACH && gh_run.place != PLACE_SHIP)
+    {
+        if (gh_run.place != PLACE_SURFACE)
+            GH_ShipLend();          // a test level begins under the ground
+        GH_FallNote();
+        GH_FallArrive(1);
     }
 }
 
@@ -1684,12 +1721,14 @@ void GH_NextFloor(void)
     if (GH_MODE() == MODE_REACH && gh_run.moon < GH_GAME_MOONS - 1)
     {
         // Off this moon: the ship is seen leaving, then he is aboard it.
-        if (!GH_SceneLeave())
+        if (!GH_Lift() && !GH_SceneLeave())
             GH_LeaveMoon();
         return;
     }
     if (GH_MODE() != MODE_DESCENT || gh_run.depth >= GH_LAST_FLOOR)
     {
+        if (GH_MODE() == MODE_REACH)
+            GH_FallLeave();
         gh_run.over = 2;
         GH_Log("You made it out.");
         return;
@@ -1718,6 +1757,7 @@ static void NewPlace(int place)
 
 void GH_LeaveMoon(void)
 {
+    GH_FallLeave();
     gh_run.moon++;
     gh_run.stop = (gh_run.falls & 255) << 8;
     NewPlace(PLACE_SHIP);
@@ -1727,6 +1767,7 @@ void GH_LandOn(int look)
 {
     gh_run.look = look;
     gh_run.been |= 1 << look;
+    GH_FallLand();
     NewPlace(PLACE_SURFACE);
     GH_SceneArm();
 }
@@ -1735,7 +1776,7 @@ void GH_LandOn(int look)
 static void AtCamp(void)
 {
     static const char *const line[GH_GAME_MOONS] = {
-        "", "The fire is warm. Nobody is here.", "One bedroll. One cup. Both washed.", "Boot prints lead on from here, towards the beacon.",
+        "", "The fire is warm. Nobody is here.", "One bedroll. One cup. Both washed.", "Boot prints lead on from here, towards the light.",
         "The coffee is still hot.", "They mended a glove here. It's the left one, like yours.", "The fire was laid for two.",
     };
     if (gh_run.camp >> gh_run.moon & 1)
@@ -1756,6 +1797,8 @@ void GH_CheckExit(void)
         GH_Travel(GH_GateHere(cx, cy));
     else if (feat == FEAT_CAMP)
         AtCamp();
+    else if (feat == FEAT_BRINK)
+        GH_Notice("Deeper", "Die down there, and you lose all this moon gave you.");
 }
 
 void GH_EndTurn(void)
@@ -1788,6 +1831,7 @@ void GH_EndTurn(void)
         }
     if (p->health > 0)
         Burn();
+    GH_FallTurn();
     // Doom's own power timers only drive how things look.
     p->powers[pw_infrared] = gh_run.fx[FX_SIGHT] > 0 ? 100000 : 0;
     p->powers[pw_invisibility] = gh_run.fx[FX_BLUR] > 0 ? 100000 : 0;

@@ -38,7 +38,7 @@ Ochre Wake (code name Gridhollow) is free software under the GNU General Public 
     with bursts by Leilei. Eriance: crystal scepter. 40oz: its crystal.
     Stilgar: crossbow, bolts and crystal on the floor
   - Leileilol: horned demon, and Nightfang: serpent (both first made for Freedoom).
-    Rei: winged imp. Protox: its spark
+    Rei: winged imp, and the keeper of the vaults (recoloured to stone). Protox: its spark
   - Stilgar: the relics furnace mask, winter star, red chalice, grave bag, coal shield, hoar
     plate and book of grudges (the last partly recoloured by BethOfDeath)
   - Warfare and Stilgar: brazier in the cave. SuperSomariDX: cinder lamp
@@ -63,7 +63,9 @@ Ochre Wake (code name Gridhollow) is free software under the GNU General Public 
   - ETTiNGRiNDER: still eye and horned skull (relics, recoloured). Warfare: dripstone (Blasphemer)
   - Sounds: AntonR (ratman, orc's death, blade's hit, burning blade, the orb's burst), Burgish
     (orc), the LibreQuake project (wraith, witch, blade's swing), Freedoom (the orb),
-    Blasphemer (eye staff); the cave's slab, the relics' sounds and the shattering ice: AntonR, and PUZSLV (Blasphemer)
+    Blasphemer (eye staff); the cave's slab, the relics' sounds and the shattering ice: AntonR, and PUZSLV (Blasphemer).
+    The keeper's club: AntonR; its voice: Freedoom; the hunter: the LibreQuake project
+- `art/prints/` holds the boot prints, our own, drawn by `tools/prints/`.
 - Levels, rules, screens and the 5x7 font are Ochre Wake's own.
 - Ochre Wake does not use or distribute any of id Software's commercial game
   data, and is not affiliated with or endorsed by id Software or ZeniMax.

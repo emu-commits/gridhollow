@@ -39,6 +39,7 @@ void GH_SceneTouch(int touching);
 // Engine hooks (engine/r_things.c) and gh_ui.c.
 struct vissprite_s;
 void GH_SceneSprites(void);      // add the scene's own pictures to this view
+void GH_SceneSky(int x, int y0, int y1);     // sky was drawn there
 void GH_SceneDraw(const struct vissprite_s *vis, const short *floorclip, const short *ceilclip);
 int GH_ScenePaint(void);         // the scene paints the whole view itself now: 1 if it did
 int GH_SceneDark(void);          // 0..31: how far the view is faded to black

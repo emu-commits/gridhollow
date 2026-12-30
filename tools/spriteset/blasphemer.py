@@ -30,6 +30,9 @@ TAKE = [
     ("SNKE", "SNKE", "ABCDEFGHIJK", (1.0, 0.9)),
     ("CLNK", "CLNK", "ABCDEFGHIJKLMN", (1.0, 0.85)),
     ("GIMP", "IMPX", "ABCDEFGHIJKL", (1.3, 0.9)),
+    # The keeper of a deep vault: walk, club up, club down, run, fall. Its own green is
+    # taken back to stone; the game gives it the colour of each moon (GH_RelicTint).
+    ("KEEP", "MNTR", "ABCDVXUFHJLNP", (0.98, 0.62)),
     # The crater cave: the bowl of fire, and the lamp that is a relic.
     ("GBRZ", "KFR1", "ACEG", (1.0, 0.85)),
     ("GRLF", "TRCH", "ABC", (1.05, 0.9)),

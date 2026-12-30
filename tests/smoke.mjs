@@ -73,7 +73,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 const waitFor = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(50); } return fn(); };
 
 // The title screen waits without drawing; taps pick rows.
-const UI = { none: 0, title: 1, tests: 2, pause: 3, bag: 4, settings: 10, ship: 12, radio: 13, refit: 14, chart: 16, land: 17 };
+const UI = { none: 0, title: 1, tests: 2, pause: 3, bag: 4, dead: 7, settings: 10, ship: 12, radio: 13, refit: 14, chart: 16, land: 17 };
 // Rows of the title without a saved game: 82 new game, 100 how to play, 118 settings.
 const toTests = async () => {
   mod._gh_tap(160, 118); await waitFor(() => ui() === UI.settings && st().asleep, 2000);
@@ -509,6 +509,24 @@ await waitFor(() => mod._gh_state(63) === 0 && st().asleep, 3000);
   await tap(13);
   check(await waitFor(() => mod._gh_state(63) === 0 && st().asleep && ui() === UI.none, 6000), 'where he can walk');
   shot('moon2.png');
+
+  // Down under its light, dead there, awake above by the stairs, and a page closed and
+  // opened again in between.
+  const cell = mod._gh_test(26, 3);
+  mod._gh_stick(50, 0, 0, 1);
+  check(await waitFor(() => place() === 4, 6000), 'the stairs under the light lead into the vault');
+  await stop(); await sleep(100); shot('vault.png');
+  mod._gh_test(13, 0);
+  mod._gh_stick(0, 0, 0, 1);
+  check(await waitFor(() => ui() === UI.dead && place() === 0, 8000), 'dead down there he comes to above');
+  mod._gh_stick(0, 0, 0, 0);
+  await waitFor(() => st().asleep, 3000); shot('dead.png');
+  mod = await boot();
+  await waitFor(() => ui() === UI.title && st().asleep, 8000);
+  await tap(13);
+  check(await waitFor(() => st().active && st().asleep, 8000) && place() === 0 && ui() === UI.none
+    && Math.abs((st().x >> 6) - Math.floor(cell / 100)) + Math.abs((st().y >> 6) - cell % 100) < 4 && mod._gh_state(15) > 0, 'by the stairs, and Continue brings that back');
+  shot('awake.png');
 }
 last = indoor;
 

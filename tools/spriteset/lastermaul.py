@@ -66,6 +66,9 @@ SOUNDS = [
     ("RELIC", "PUZSLV", 2.0, 1.0), ("SEAL", "ROCKS", 1.4, 1.0), ("RAM", "FALLHIT", 0.5, 1.2),
     ("HEAVY", "ICEBRK1A", 0.7, 1.0), ("FREEZE", "ICEDTH1", 0.7, 0.9), ("READY", "FROSTY2", 0.5, 0.8),
     ("SHATTR", "SHARDS1B", 0.6, 1.0),
+    # The keeper of a deep vault, and the wraith that hunts.
+    ("KEPSIT", "MINSIT1", 1.4, 1.0), ("KEPDTH", "MINDTH4", 1.8, 1.0), ("KEPSLM", "HMHIT1A", 0.6, 1.2),
+    ("HUNTED", "RAITH3", 1.0, 1.3),
 ]
 OFFSETS = {"AGG2A0": (6, 27), "ASK2A0": (14, 48), "ASKUA0": (9, 33)}
 # The blades and the skull staff sit where this view wants them: high enough to see the

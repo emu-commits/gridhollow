@@ -268,6 +268,10 @@ typedef enum
     sfx_ghlift,         // Gridhollow
     sfx_ghcall,         // Gridhollow
     sfx_shattr,         // Gridhollow: something frozen flies apart
+    sfx_kepsit,         // Gridhollow: the keeper of a vault, and what hunts
+    sfx_kepdth,
+    sfx_kepslm,
+    sfx_hunted,
     NUMSFX
 } sfxenum_t;
 

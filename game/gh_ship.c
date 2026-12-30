@@ -27,6 +27,7 @@
 #include <string.h>
 
 #include "gh_ship.h"
+#include "gh_fall.h"
 #include "gh_gen.h"
 #include "gh_level.h"
 #include "gh_look.h"
@@ -221,16 +222,17 @@ static const stop_t s_stops[GH_GAME_MOONS - 1] = {
     },
 };
 
-// After he fell on a moon: he comes to in his bunk.
+// After he fell under a beacon: he comes to in his bunk.
 static const char *const s_fall[2] = {
-    "There you are. I lost you for nine hours. Then your suit came back on, in your own bunk, with the hatch still sealed. "
-    "I've given up arguing with suits.",
-    "Nine hours again, to the minute. Your ship says it never landed. Sit down for a moment, nine. Then try again.",
+    "There you are. I lost you for nine hours. Its beacon is lit, but not by you, as far as I can hear. Then your ship "
+    "came up by itself, with you in the bunk and the hatch still sealed. I've given up arguing with ships.",
+    "Nine hours again, to the minute. It fetched you, and there's a light burning down there. Sit down for a moment, nine. "
+    "Count what you still have.",
 };
-static const char *const s_fallsay[2] = { "I was down there.", "Same moon?" };
+static const char *const s_fallsay[2] = { "I was down there.", "Everything is gone." };
 static const char *const s_fallback[2] = {
     "I know. I heard some of it. Eat something.",
-    "Same moon, or the other one. They'll both still be there. That's the trouble with moons.",
+    "You're not. I've put it down as a fair trade. Go on to the next one.",
 };
 
 enum { P_FALL, P_CALL, P_NOTE, P_TAPE1, P_TAPE2, P_NONE };
@@ -516,6 +518,23 @@ static void Lend(void)
     Pl()->pendingweapon = wp_nochange;
     Pl()->readyweapon = wp_crossbow;
     P_SetupPsprites(Pl());
+}
+
+void GH_ShipLend(void)
+{
+    if (s_lent)
+        Lend();
+}
+
+void GH_VaultSkip(void)
+{
+    gh_run.moon = 1;
+    gh_run.look = GH_MoonOffer(gh_run.seed >> 3 & 1);
+    gh_run.been |= 1 << gh_run.look;
+    gh_run.offer = GH_RelicOffer(gh_run.seed >> 3 & 1);
+    GH_FallLand();
+    gh_run.place = PLACE_VAULT;
+    s_lent = 1;
 }
 
 void GH_ShipSkip(void)

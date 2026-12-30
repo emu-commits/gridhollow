@@ -26,6 +26,8 @@
 
 #include "gh_relic.h"
 #include "gh_arms.h"
+#include "gh_fall.h"
+#include "gh_keeper.h"
 #include "gh_gen.h"
 #include "gh_live.h"
 #include "gh_monster.h"
@@ -114,7 +116,7 @@ static int Harm(int row, int own, int tics, int percent)
 
 void GH_RelicTook(mobj_t *t, int damage) { s_harm += damage < t->health ? damage : t->health; }
 
-static int Big(mobj_t *t) { return t->info->spawnhealth >= 150; }
+static int Big(mobj_t *t) { return GH_FullOf(t) >= 150; }
 
 void A_GhSeek(mobj_t *mo);      // gh_rpg.c
 
@@ -161,8 +163,53 @@ int GH_RelicOffer(int which)
 
 int GH_RelicOffered(int plinth)
 {
-    int at = gh_run.offer >> plinth * 4 & 15;
+    int at = (gh_run.place == PLACE_DEEP ? gh_run.below : gh_run.offer) >> plinth * 4 & 15;
     return at ? at - 1 : RL_MOVE * 3 + plinth;
+}
+
+// The two that stand alone on this moon, on the surface and in the vault: none of the
+// cave's row, and something he has nothing like, as long as there is any.
+int GH_RelicLone(void)
+{
+    unsigned int r = gh_run.seed * 3266489917u ^ (unsigned)(gh_run.moon + 1) * 668265263u;
+    int cave = ((gh_run.offer & 15) - 1) / 3, got[2] = { -1, -1 }, k, pass, i;
+    int same = !gh_run.offer || ((gh_run.offer >> 4 & 15) - 1) / 3 == cave;     // three of one row
+    if (!gh_run.offer)
+        cave = RL_MOVE;
+    for (k = 0; k < 2; k++)
+        for (pass = 0; pass < 4 && got[k] < 0; pass++)
+        {
+            int from;
+            r = r * 1664525u + 1013904223u;
+            from = (r >> 12) % 12;
+            for (i = 0; i < 12 && got[k] < 0; i++)
+            {
+                int n = (from + i * 5) % 12, row = n / 3, own = gh_run.rack[row * 3] + gh_run.rack[row * 3 + 1] + gh_run.rack[row * 3 + 2];
+                if (n == got[0] || (pass < 3 && ((same && row == cave) || (got[0] >= 0 && row == got[0] / 3)))
+                 || (pass == 0 && own) || (pass == 1 && gh_run.rack[n]) || (pass < 3 && gh_run.rack[n] >= 3))
+                    continue;
+                got[k] = n;
+            }
+        }
+    return (got[0] + 1) | (got[1] + 1) << 4;
+}
+
+// And the three under the beacon: what he wears, stronger, or something new beside it.
+int GH_RelicBelow(void)
+{
+    unsigned int r = gh_run.seed * 374761393u ^ (unsigned)(gh_run.moon + 1) * 2246822519u;
+    int i, out = 0, skip;
+    r = r * 1664525u + 1013904223u;
+    skip = (r >> 12) % NUM_RL;
+    for (i = 0; i < 3; i++)
+    {
+        int row = (skip + 1 + i) % NUM_RL, el = gh_run.relic[row];
+        r = r * 1664525u + 1013904223u;
+        if (!el || gh_run.rack[row * 3 + el - 1] >= 3)
+            el = 1 + (el + (r >> 12) % 2) % 3;
+        out |= (row * 3 + el) << 4 * i;
+    }
+    return out;
 }
 
 const char *GH_RelicOfferLine(int offer)
@@ -196,21 +243,24 @@ int GH_RelicTouch(mobj_t *relic)
 {
     thinker_t *th;
     mobj_t *mo;
-    int row, el, r, e, *own;
+    int row, el, r, e, *own, his, three = gh_run.place != PLACE_SURFACE && gh_run.place != PLACE_VAULT;
     char name[32];
     if (!WhichRelic(relic, &row, &el))
         return 0;
     own = &gh_run.rack[row * 3 + el - 1];       // 0, or how often he has found it
-    *own += *own < 3;
+    his = GH_FallTouch(relic, row * 3 + el - 1);
     GH_RelicWear(row, el);
     gh_run.still = 0;
     gh_run.lastx = gh_run.markx = Pl()->mo->x;
     gh_run.lasty = gh_run.marky = Pl()->mo->y;
     snprintf(name, sizeof(name), "%s", GH_RelicName(row, el));
     name[0] |= 32;                      // no capital inside a sentence
-    GH_Log(*own > 1 ? "You take the %s. It wakes the one you had." : "You take the %s. The other two crumble.", name);
+    GH_Log(his ? "You have the %s back." : *own > 1 ? "You take the %s. It wakes the one you had."
+           : three ? "You take the %s. The other two crumble." : "You take the %s.", name);
     GH_Notice(GH_RelicName(row, el), *own > 1 ? "Stronger than it was." : GH_RelicHelp(row, el));
     S_StartSound(NULL, sfx_relic);
+    if (!three)
+        return 1;
     FOR_EACH(mo)
         if (mo != relic && WhichRelic(mo, &r, &e))
         {
@@ -219,6 +269,16 @@ int GH_RelicTouch(mobj_t *relic)
         }
     GH_OpenSeals();
     return 1;
+}
+
+static mobj_t *s_ahead;
+
+const char *GH_RelicPrice(void)
+{
+    if (s_ahead->gh.wears)
+        return "It was yours.";
+    return gh_run.marks == 0 ? "Take it, and this moon grows harder." : gh_run.marks < MARKS_HUNTED - 1 ? "Take it, and it grows harder still."
+         : gh_run.marks == MARKS_HUNTED - 1 ? "Take it, and you will be hunted." : "You are hunted already.";
 }
 
 int GH_RelicAhead(int *row, int *el)
@@ -240,6 +300,7 @@ int GH_RelicAhead(int *row, int *el)
         best = d;
         *row = r;
         *el = e;
+        s_ahead = mo;
         found = 1;
     }
     return found;
@@ -267,7 +328,7 @@ static void Chill(mobj_t *t, int n)
         return;
     t->gh.slow = 3;
     t->gh.cold += n;
-    if (t->gh.cold * 100 < t->info->spawnhealth * (Big(t) ? 60 : 35))
+    if (t->gh.cold * 100 < GH_FullOf(t) * (Big(t) ? 60 : 35))
         return;
     t->gh.cold = 0;
     t->gh.frozen = Big(t) ? 1 : 2;
@@ -604,6 +665,7 @@ void GH_RelicTic(void)
     gh_run.lasty = pmo->y;
     if (pmo->health <= 0)
         return;
+    GH_FallTic();
     if (Worn(RL_STRIKE, EL_FIRE) || Worn(RL_KILL, EL_FIRE) || Worn(RL_HURT, EL_FIRE) || Worn(RL_MOVE, EL_FIRE))
         Flames();
     if (!gh_run.relic[RL_MOVE])
@@ -640,7 +702,7 @@ static unsigned char s_ice[256], s_chilled[256], s_angry[256];
 
 unsigned char *GH_RelicTint(mobj_t *mo)
 {
-    return mo->gh.frozen > 0 || mo->type == MT_SHATTER ? s_ice : mo->gh.slow > 0 && mo->health > 0 ? s_chilled : NULL;
+    return mo->gh.frozen > 0 || mo->type == MT_SHATTER ? s_ice : mo->gh.slow > 0 && mo->health > 0 ? s_chilled : GH_KeeperTint(mo);
 }
 
 unsigned char *GH_RelicGun(void)

@@ -649,7 +649,7 @@ static void Below(void)
 int GH_Fall(void)
 {
     player_t *p = Pl();
-    int i, was = gh_run.place;
+    int i, few, was = gh_run.place;
     if (GH_MODE() != MODE_REACH || was == PLACE_SHIP)
         return 0;
     gh_run.deaths++;
@@ -703,10 +703,11 @@ int GH_Fall(void)
     }
     if (gh_run.wake != WAKE_VAULT)
         gh_run.wake = gh_run.opened ? WAKE_HATCH : WAKE_PAD;
-    // Enough to begin again with.
+    // Enough to begin again with, and more of it where they take more.
+    few = gh_run.moon > 2 ? 2 : 4;
     for (i = 0; i < NUMWEAPONS; i++)
-        if (p->weaponowned[i] && weaponinfo[i].ammo != am_noammo && p->ammo[weaponinfo[i].ammo] < p->maxammo[weaponinfo[i].ammo] / 4)
-            p->ammo[weaponinfo[i].ammo] = p->maxammo[weaponinfo[i].ammo] / 4;
+        if (p->weaponowned[i] && weaponinfo[i].ammo != am_noammo && p->ammo[weaponinfo[i].ammo] < p->maxammo[weaponinfo[i].ammo] / few)
+            p->ammo[weaponinfo[i].ammo] = p->maxammo[weaponinfo[i].ammo] / few;
     if (!gh_run.bag[IT_MEDKIT] && !gh_run.bag[IT_STIM])
         gh_run.bag[IT_STIM] = 1;
     GH_Wake();

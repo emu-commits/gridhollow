@@ -277,7 +277,7 @@ static const struct { signed char wp, how, n; short type; short apart, wait; sig
     // wp           how        n  what flies  degrees  tics  so many times
     { wp_pistol,    W_BULLETS, 1, 0,          3,  24, 2 },
     { wp_shotgun,   W_BULLETS, 5, 0,         15,  56, 1 },
-    { wp_chaingun,  W_BULLETS, 1, 0,          6,  46, 5 },
+    { wp_chaingun,  W_BULLETS, 1, 0,          7,  50, 4 },
     { wp_missile,   W_SHOTS,   1, MT_ROCKET,  5,  40, 2 },
     { wp_plasma,    W_SHOTS,   1, MT_PLASMA,  5,  34, 7 },
     { wp_bfg,       W_SHOTS,   3, MT_PLASMA,  8,  56, 2 },
@@ -315,8 +315,8 @@ static int Harm(mobj_t *mo, int damage)
         damage = damage * 4 / 3;
     if (Wears(RL_STRIKE, EL_FROST) && GH_Live() && gh_run.chill < 45)
         gh_run.chill = 45;
-    if (Wears(RL_STRIKE, EL_BLOOD))
-        mo->health += damage / 2;
+    if (Wears(RL_STRIKE, EL_BLOOD) && mo->health > 0)     // not from a shot that lands when they lie there
+        mo->health += damage / 4;
     if (mo->health > GH_FullOf(mo))
         mo->health = GH_FullOf(mo);
     return damage;
@@ -334,8 +334,8 @@ int GH_AheadHarm(mobj_t *mo, int missile, int damage)
     for (i = 0; i < (int)(sizeof(share) / sizeof(share[0])); i++)
         if (share[i].type == missile)
             damage = damage * share[i].percent / 100;
-    if (missile == MT_DRAIN)
-        mo->health = mo->health + damage < GH_FullOf(mo) ? mo->health + damage : GH_FullOf(mo);
+    if (missile == MT_DRAIN && mo->health > 0)
+        mo->health = mo->health + damage / 2 < GH_FullOf(mo) ? mo->health + damage / 2 : GH_FullOf(mo);
     return Harm(mo, damage > 0 ? damage : 1);
 }
 

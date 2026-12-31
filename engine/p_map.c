@@ -1080,6 +1080,9 @@ P_AimLineAttack
     // can't shoot outside view angles
     topslope = 100*FRACUNIT/160;	
     bottomslope = -100*FRACUNIT/160;
+    // Gridhollow: a blow reaches what hovers right overhead, too.
+    if (distance < 128*FRACUNIT)
+	topslope = 2*FRACUNIT, bottomslope = -2*FRACUNIT;
     
     attackrange = distance;
     linetarget = NULL;

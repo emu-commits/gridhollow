@@ -127,7 +127,7 @@ static int BStep(int x, int y)
         for (d = 0; d < 4; d++)
         {
             int nx = x + bdx[d], ny = y + bdy[d];
-            if (nx >= 0 && ny >= 0 && nx < gh_map.w && ny < gh_map.h && b_dist[ny][nx] == b_dist[y][x] - 1
+            if (nx >= 0 && ny >= 0 && nx < gh_map.w && ny < gh_map.h && b_dist[ny][nx] == b_dist[y][x] - 1 && gh_map.c[ny][nx].feat != FEAT_GATE
              && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor <= 24
              && !(gh_map.c[ny][nx].rail && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor < -24))
             {
@@ -569,7 +569,7 @@ int LiveFloor(int maxtics)
                 for (i = 0; i < 4; i++)
                 {
                     int nx = x + bdx[i], ny = y + bdy[i];
-                    if (nx >= 0 && ny >= 0 && nx < gh_map.w && ny < gh_map.h && b_dist[ny][nx] == b_dist[y][x] - 1
+                    if (nx >= 0 && ny >= 0 && nx < gh_map.w && ny < gh_map.h && b_dist[ny][nx] == b_dist[y][x] - 1 && gh_map.c[ny][nx].feat != FEAT_GATE
                      && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor <= 24
                      && !(gh_map.c[ny][nx].rail && gh_map.c[y][x].floor - gh_map.c[ny][nx].floor < -24))
                     { x = nx; y = ny; break; }

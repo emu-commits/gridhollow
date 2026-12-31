@@ -457,9 +457,9 @@ static int Survive(player_t *p, int damage);
 // And every time he walked on past the last beacon (GH_WalkOn): he keeps his health and
 // his skills then, but not his weapons and relics.
 #ifndef CYCLE_TOUGH
-#define CYCLE_TOUGH 70
-#define CYCLE_FIERCE 220
-#define CYCLE_KEEP 90
+#define CYCLE_TOUGH 60
+#define CYCLE_FIERCE 200
+#define CYCLE_KEEP 45
 #endif
 
 static int Harder(int damage, int times, int by)

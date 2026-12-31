@@ -19,7 +19,7 @@ int main(int argc, char **argv)
     ghn_settle(100);
     for (i = 0; i < runs; i++)
     {
-        int r = 1, moon, was, lives = 0;
+        int r = 1, moon, was, lives = 0, idle = 0;
         GH_UiOpen(UI_NONE);
         GH_NewRun(mode, seed + i);
         ghn_settle(300);
@@ -40,6 +40,8 @@ int main(int argc, char **argv)
             moon = gh_run.moon;             // leaving one adds to it
             was = gh_run.turns;
             r = GH_Live() ? LiveFloor(35 * 60 * 25) : BotFloor(4000);
+            idle = gh_run.turns - was < 3 ? idle + 1 : 0;
+            if (idle > 30) r = -2;          // in and out of the same hole
             if (r == -1 && !gh_run.over)
             {
                 // On a moon it wakes again, up to a dozen times.

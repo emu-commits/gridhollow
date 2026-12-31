@@ -34,11 +34,15 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
 
 ![A deep vault: the light over its stairs, the keeper, its fire along the ground, and boot prints leading on from where you fell](docs/screenshots/deep-vault.png)
 
+![Six keepers in their halls, one for each moon before the last](docs/screenshots/keepers.png)
+
 ## The game so far
 - **Seven moons.** A game begins on Ochre Reach and goes on from moon to moon until seven beacons
   burn. A light stands over each moon's vault. The beacon is at the bottom, behind the vault's
-  keeper: step on its red pad and the ship takes off, then you are aboard. The ending is
-  still only a closing screen.
+  keeper: step on its red pad and the ship takes off, then you are aboard. Seven surveyors
+  went out here eleven years ago and fell silent; somebody has lit their beacons again, and
+  there is a camp on the way to every vault. Behind the last beacon are two doors: one leads
+  home, the other on, to seven more moons that are harder.
 - **Full speed** ([game/gh_live.c](game/gh_live.c)), the way a new game plays.
   Doom's own movement and monsters, on twin sticks, with the player at a pace a
   thumb can steer: a full push covers 233 units a second, about Skyrim's sprint for
@@ -126,8 +130,9 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   again makes it stronger. What lives there grows tougher with every beacon you light.
 - **The deep vaults** ([game/gh_vault.c](game/gh_vault.c)): one under every moon, drawn anew
   each time. Two ways through its chambers, a relic in a side room, no keys, and at the end the
-  keeper ([game/gh_keeper.c](game/gh_keeper.c)), who swings a club, sends the ground after you, runs
-  you down and calls for help. Past the beacon a stair goes on down. There is more to find there
+  keeper. Each moon has its own ([game/gh_boss.c](game/gh_boss.c)), in a hall made for it: one
+  swings a club and sends the ground after you, one hangs in the air, one goes under the floor
+  and comes up where you stood. All of them can be seen coming. Past the beacon a stair goes on down. There is more to find there
   and no way back up: reach the end and the ship comes for you, die and you lose all that this
   moon gave you.
 - **Marks** ([game/gh_fall.c](game/gh_fall.c)). Each relic you take on a moon, up to four of
@@ -140,7 +145,7 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   or at full speed whenever you lift your thumbs,
   in the browser, so closing the page loses nothing.
 - **Installable and offline**: add the page to the home screen and it runs with no
-  connection. The whole download is about 3.8 MB (7.4 MB unpacked).
+  connection. The whole download is about 4 MB (7.8 MB unpacked).
 
 ## How levels work
 Levels are grids of cells, not WAD maps ([game/gh_gen.c](game/gh_gen.c)). At load

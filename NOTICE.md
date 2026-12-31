@@ -38,11 +38,12 @@ Ochre Wake (code name Gridhollow) is free software under the GNU General Public 
     with bursts by Leilei. Eriance: crystal scepter. 40oz: its crystal.
     Stilgar: crossbow, bolts and crystal on the floor
   - Leileilol: horned demon, and Nightfang: serpent (both first made for Freedoom).
-    Rei: winged imp, and the keeper of the vaults (recoloured to stone). Protox: its spark
+    Rei: winged imp, and the first moon's keeper (recoloured to stone). Protox: its spark
+  - Oplexitie: the hanging idol. Scuba Steve: the hulk (some pictures first made for Freedoom)
   - Stilgar: the relics furnace mask, winter star, red chalice, grave bag, coal shield, hoar
     plate and book of grudges (the last partly recoloured by BethOfDeath)
   - Warfare and Stilgar: brazier in the cave. SuperSomariDX: cinder lamp
-  - Sounds: Jute Gyte (crossbow, horned demon, serpent's ember), Artisticdude (fiend),
+  - Sounds: Jute Gyte (crossbow, horned demon, serpent's ember, the idol), Artisticdude (fiend),
     SuperSomariDX (staff, scepter, imp, serpent)
 - `art/landing/` holds the ship of the landing scene. It is our own: the lander from
   the level, drawn by `tools/landing/` with the Freedoom textures the level gives it.
@@ -59,12 +60,15 @@ Ochre Wake (code name Gridhollow) is free software under the GNU General Public 
     shot, wraith, the comets of fire (all first made for Demon Eclipse)
   - Burgish: orc, its spear and spark; ratman and the cleaver
   - HorrorMovieRei: witch (first made for Blasphemer), the skull staff's orb (Freedoom)
+  - raymoohawk: the great serpent (Freedoom). Craneo and KatherineCode: the stalker
   - NMN: black candle; raymoohawk and Desfar: glass skull (relics, the skull recoloured)
   - ETTiNGRiNDER: still eye and horned skull (relics, recoloured). Warfare: dripstone (Blasphemer)
   - Sounds: AntonR (ratman, orc's death, blade's hit, burning blade, the orb's burst), Burgish
     (orc), the LibreQuake project (wraith, witch, blade's swing), Freedoom (the orb),
     Blasphemer (eye staff); the cave's slab, the relics' sounds and the shattering ice: AntonR, and PUZSLV (Blasphemer).
-    The keeper's club: AntonR; its voice: Freedoom; the hunter: the LibreQuake project
+    The keeper's club: AntonR; its voice: Freedoom; the hunter: the LibreQuake project. The hulk
+    and the great serpent: Elon Satoshi and Freedoom; the stalker: AntonR, and Blasphemer
+- `art/camp/` holds what lies about at the camps, our own, drawn by `tools/camp/`.
 - `art/prints/` holds the boot prints, our own, drawn by `tools/prints/`.
 - Levels, rules, screens and the 5x7 font are Ochre Wake's own.
 - Ochre Wake does not use or distribute any of id Software's commercial game

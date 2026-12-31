@@ -24,6 +24,8 @@ What a set gives, and how each piece is treated, is in a recipe, `SET.py`:
 - `SIZE` (finds too small to see from afar, drawn larger) and `TOPS` (only the upper rows of a
   picture, as its own sprite: a brazier's fire). A treatment can have a third part, a colour
   for the greys as (red, green, blue) shares: the relics are made that way.
+- `FOOT` (in `blasphemer.py`) keeps only the lower rows of a picture: a bowl without its fire;
+  `SUNK` (in `lastermaul.py`) only the upper ones: the serpent going under.
 - `lastermaul.py` also uses `OTHER_SIDE` (show the orc's shield side from both sides), `FEET`
   (centre on what it stands on), `RAGS` (cloth over bare skin), `GLOWING` (a floor picture
   with fire round it), and sounds given as (ours, theirs, longest, loudness), which come out

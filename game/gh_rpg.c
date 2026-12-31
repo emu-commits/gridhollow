@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "gh_rpg.h"
+#include "gh_boss.h"
 #include "gh_arms.h"
 #include "gh_fall.h"
 #include "gh_keeper.h"
@@ -152,6 +153,12 @@ static const gh_monster_t s_monsters[] = {
     { MT_GWCH,      "witch",          260, 4, 4,   4, 6,  3, 6,  MT_FLAME,       8, 350,  12, 0, 9147 },
     // The deep vault's (gh_keeper.c). The hunter is worth little: there is always another.
     { MT_KEEP,      "keeper",         460, 4, 5,  11, 8,  8, 7,  MT_QUAKE,       8, 500,   6, 0, 9148 },
+    { MT_IDOL,      "idol",           420, 4, 5,   7, 8,  6, 7,  MT_BSKUL,       8, 500,   6, 0, 9131 },
+    { MT_HULK,      "hulk",           500, 4, 5,  10, 8,  5, 6,  MT_FLAME,       8, 500,   5, 0, 9132 },
+    { MT_DIVE,      "great serpent",  340, 4, 5,   8, 7,  4, 5,  MT_SHIV,        8, 500,   6, 0, 9133 },
+    { MT_STLK,      "stalker",        400, 5, 5,   6, 7,  5, 6,  MT_GOB,        10, 500,   8, 0, 9134 },
+    { MT_SIEG,      "siege tripod",   430, 4, 5,   9, 8,  4, 6,  MT_ROCKET,      8, 500,   5, 0, 9135 },
+    { MT_AHED,      "stranger",       330, 5, 6,   6, 8,  5, 7,  MT_WBOLT,      10, 600,  30, 0, 9136 },
     { MT_HUNT,      "hunter",          60, 4, 4,   3, 5,  0, 0,  -1,            11,  25,  50, 0, 9149 },
 };
 #define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))
@@ -528,6 +535,8 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             return 0;
         }
         damage = DepthDamage(GH_Dice(src->rdice, src->rsides));
+        if (p && GH_Live() && inflictor->type == MT_SHIV && gh_run.chill < 40)
+            gh_run.chill = 40;          // cold: he is slow for a second
     }
     else if (source && source->player && !p)
         damage = Shielded(t, source, damage);
@@ -558,10 +567,10 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             S_StartSound(p->mo, sfx_tink);
             return 0;
         }
-        if (source && source->type == MT_KEEP && !GH_Live())
+        if (source && GH_IsKeeper(source->type) && !GH_Live())
             damage = damage * 2 / 5;    // its dice are for a fight where he can step aside
         if (source != t)
-            damage = GH_FallHarm(source, Harder(damage, (source && source->type == MT_KEEP ? 100 + gh_run.moon * KEEP_FIERCE : 100 + gh_run.moon * MOON_FIERCE) * GH_FallFierce() / 100, 100));
+            damage = GH_FallHarm(source, Harder(damage, (source && GH_IsKeeper(source->type) ? 100 + gh_run.moon * KEEP_FIERCE : 100 + gh_run.moon * MOON_FIERCE) * GH_FallFierce() / 100, 100));
         if (gh_run.fx[FX_WARD] > 0)
             damage = (damage + 1) / 2;
         if (GH_RelicGuards())
@@ -1342,11 +1351,8 @@ static void GHA_MonsterAttack(mobj_t *mo)
 
     if (t == NULL || m == NULL || t->health <= 0)
         return;
-    if (mo->type == MT_KEEP)
-    {
-        GH_KeeperSlam(mo);
+    if (GH_IsKeeper(mo->type) && GH_BossStrikes(mo))
         return;
-    }
     A_FaceTarget(mo);
     Call(mo);
     if (GH_Live())

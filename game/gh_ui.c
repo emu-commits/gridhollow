@@ -19,6 +19,7 @@
 #include "gh_arms.h"
 #include "gh_fall.h"
 #include "gh_keeper.h"
+#include "gh_boss.h"
 #include "gh_level.h"
 #include "gh_live.h"
 #include "gh_moon.h"
@@ -290,8 +291,8 @@ static void DrawHud(void)
     if (!automapactive && GH_Rival())
     {
         mobj_t *mo = GH_Rival();
-        snprintf(buf, sizeof(buf), mo->type == MT_KEEP ? "The keeper of %s" : "Wearing your %s",
-                 mo->type == MT_KEEP ? gh_moons[gh_run.look].name : GH_RelicName((mo->gh.wears - 1) / 3, (mo->gh.wears - 1) % 3 + 1));
+        snprintf(buf, sizeof(buf), GH_IsKeeper(mo->type) ? "The keeper of %s" : "Wearing your %s",
+                 GH_IsKeeper(mo->type) ? gh_moons[gh_run.look].name : GH_RelicName((mo->gh.wears - 1) / 3, (mo->gh.wears - 1) % 3 + 1));
         Centre(y - 24, buf, C_BONE, 1);
         Bar(SCREENWIDTH / 2 - 70, y - 15, 140, 5, mo->health, GH_FullOf(mo), 176, 191);
     }

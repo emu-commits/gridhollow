@@ -144,6 +144,15 @@ for ours, theirs, frames, rows, treat in getattr(recipe, "TOPS", []):
     for i, f in enumerate(frames):
         rgba, off = picture(theirs + f + "0")
         write(ours + "ABCDEFGH"[i] + "0", rgba[:rows], (off[0], rows + 1), treat)
+for ours, theirs, rows, treat in getattr(recipe, "SUNK", []):
+    # The upper rows of one picture, at the ground: something half under it. Frame and view are in `ours`.
+    rgba, off = picture(theirs)
+    ys = np.nonzero(rgba[..., 3] > 127)[0]
+    write(ours, rgba[: ys.min() + rows], (off[0], ys.min() + rows), treat)
+for ours, theirs, skip, treat in getattr(recipe, "FOOT", []):
+    # And only the lower rows, where it stood: a bowl without its fire.
+    rgba, off = picture(theirs)
+    write(ours, rgba[skip:], (off[0], off[1] - skip), treat)
 for ours, theirs, turn, wide in recipe.LYING:
     rgba, _ = picture(theirs)
     im = Image.fromarray(rgba).rotate(turn, Image.BICUBIC, expand=True)

@@ -39,6 +39,7 @@
 #include "sounds.h"
 
 #include "gh_monster.h" // Gridhollow: grid monster turns
+#include "gh_boss.h" // Gridhollow
 
 
 
@@ -250,8 +251,13 @@ boolean P_CheckMissileRange (mobj_t* actor)
 		
     if (actor->type == MT_CYBORG && dist > 160)
 	dist = 160;
-    if (actor->type == MT_KEEP && dist > 110) // Gridhollow
-	dist = 110;
+    if (GH_IsKeeper (actor->type)) // Gridhollow: the others work it out themselves (GH_BossMoves)
+    {
+	if (actor->type != MT_KEEP)
+	    return false;
+	if (dist > 110)
+	    dist = 110;
+    }
 		
     if (P_Random () < dist)
 	return false;

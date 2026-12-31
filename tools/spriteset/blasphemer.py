@@ -33,6 +33,10 @@ TAKE = [
     # The keeper of a deep vault: walk, club up, club down, run, fall. Its own green is
     # taken back to stone; the game gives it the colour of each moon (GH_RelicTint).
     ("KEEP", "MNTR", "ABCDVXUFHJLNP", (0.98, 0.62)),
+    # Two more keepers (gh_boss.c). The idol hangs in the air: two pictures and its fall. The
+    # hulk: walk, mouth opening and open, fall.
+    ("GIDL", "HEAD", "ABCDEFGHI", (1.02, 0.45, (1.05, 1.0, 0.90))),
+    ("GHLK", "BEAS", "ABDEHIRTUWZ", (0.84, 0.62)),
     # The crater cave: the bowl of fire, and the lamp that is a relic.
     ("GBRZ", "KFR1", "ACEG", (1.0, 0.85)),
     ("GRLF", "TRCH", "ABC", (1.05, 0.9)),
@@ -50,12 +54,13 @@ SIZE = {"FBMBA0": 1.25, "ATLPA0": 1.3, "SPHLA0": 1.45, "BAGHA0": 1.35, "INVUA0":
 # The bowl's fire by itself is what the lamp leaves on the ground: ours, theirs, frames,
 # rows of it, treatment.
 TOPS = [("GFIR", "KFR1", "ACEG", 36, (1.0, 0.9))]
+FOOT = [("GBRCA0", "KFR1A0", 36, (0.8, 0.5))]       # the bowl, gone out
 # Blasphemer has no picture of these two lying on the floor (there the player owns
 # them from the start), so they are made from the ones in the hand: ours, theirs,
 # degrees to turn, width.
 LYING = [("WSTF", "STFFA0", 18, 46), ("WGWN", "GWNDA0", 62, 34)]
 
-SOUNDS = "BOWSHT BLSSHT BLSHIT STFHIT CLKSIT CLKATK CLKPAI CLKDTH IMPSIT IMPAT1 IMPDTH BSTSIT BSTDTH SNKATK MUMDTH WIZSIT".split()
+SOUNDS = "BOWSHT BLSSHT BLSHIT STFHIT CLKSIT CLKATK CLKPAI CLKDTH IMPSIT IMPAT1 IMPDTH BSTSIT BSTDTH SNKATK MUMDTH WIZSIT HEDSIT HEDDTH".split()
 
 # Lines missing or damaged in the set's own list of picture offsets.
 OFFSETS = {"SNKEE1": (31, 60)}

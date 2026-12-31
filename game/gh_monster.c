@@ -33,6 +33,7 @@
 //   of them, or hear a shot or a fight close enough by walking distance.
 
 #include "gh_monster.h"
+#include "gh_boss.h"
 #include "gh_turn.h"
 #include "gh_live.h"
 #include "gh_level.h"
@@ -603,7 +604,7 @@ void GH_MonstersWake(void)
 {
     thinker_t *th;
     mobj_t *mo, *pmo = PlayerMo();
-    int px, py, woke = 0;
+    int px, py, woke = 0, keeper = 0;
     const char *who = NULL;
     pathmap_t *noise = NULL;
 
@@ -636,6 +637,7 @@ void GH_MonstersWake(void)
             if (sees && !who)
                 who = GH_MonsterInfo(mo->type)->name;
             woke += sees != 0;
+            keeper |= sees && GH_IsKeeper(mo->type) && mo->type != MT_AHED;
             if (gh_map.outdoor && GH_Live())
                 CallOut(mo, pmo);
         }
@@ -649,7 +651,7 @@ void GH_MonstersWake(void)
         else if (mo->target == pmo && !GH_Live() && ++mo->gh.lost > GH_GIVE_UP && !mo->gh.moving && !mo->gh.attack_tic)
             Sleep(mo);
     }
-    if (who && !strcmp(who, "keeper"))
+    if (keeper)
         GH_Log("The keeper has seen you.");
     else if (woke == 1)
         GH_Log("%s %s notices you.", strchr("aeiou", *who) ? "An" : "A", who);
@@ -665,7 +667,9 @@ int GH_MonsterChase(mobj_t *actor)
 {
     // Doom's own chase code never runs; the grid brain does the walking.
     // Except at full speed, where it does.
-    return !demoplayback && actor->player == NULL && !GH_Live();
+    if (GH_Live())
+        return GH_BossMoves(actor);         // where a keeper of a vault has ideas of its own
+    return !demoplayback && actor->player == NULL;
 }
 
 int GH_MeleeRange(mobj_t *actor)

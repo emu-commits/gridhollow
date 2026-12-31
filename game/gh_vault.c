@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gh_boss.h"
 #include "gh_gen.h"
 #include "gh_level.h"
 #include "gh_moon.h"
@@ -111,10 +112,42 @@ static void Pillar(int x, int y, int n)
             s_ch[HALL_Y + y + j][HALL_X + x + i] = 'o';
 }
 
+// The halls of the other keepers, each for the way it fights: the left half and the middle
+// column, the row by the beacon first. As in the chambers, and x: a crate, too high to climb.
+static const char *const s_halls[][HALL_H] = {
+    [GH_IDOL - GH_IDOL] = {         // slim pillars, to stand behind when it spits all round
+        "F==========F===", "===============", "====o=====o====", "===============", "=======o=====--",
+        "============---", "==o=====F===---", "============---", "=======o=====--", "===============",
+        "====o=====o====", "===============", "=========F=====", "===============", "F==============" },
+    [GH_HULK - GH_IDOL] = {         // room to leap, and fire on both sides of it
+        "F==========F===", "===============", "==oo===========", "==oo==~~~======", "======~~~======",
+        "======~~===----", "F=====~====----", "======~====----", "======~~===----", "======~~~======",
+        "==oo==~~~======", "==oo===========", "=========F=====", "===============", "F==============" },
+    [GH_DIVER - GH_IDOL] = {        // under water
+        "F==========F===", "===============", "==~~~~~~==~~~==", "==~~~~~~==~~~==", "==~~~oo~==~~~==",
+        "==~~~oo~==~~~==", "===============", "F==============", "==~~~oo~==~~~==", "==~~~oo~==~~~==",
+        "==~~~~~~==~~~==", "==~~~~~~==~~~==", "=========F=====", "===============", "F==============" },
+    [GH_STALKER - GH_IDOL] = {      // overgrown, and hard to see through
+        "F==========F===", "===============", "==o===o===o====", "===============", "====o===~~===o=",
+        "========~~=====", "F=o============", "===============", "====o===~~===o=", "========~~=====",
+        "==o===o===o====", "===============", "=========F=====", "===============", "F==============" },
+    [GH_SIEGE - GH_IDOL] = {        // a hold full of crates
+        "F==========F===", "===============", "===xxx====xx===", "===x===========", "=======xx====x=",
+        "=======x=======", "F=xx===========", "==xx===========", "=======x=======", "=======xx====x=",
+        "===x===========", "===xxx====xx===", "=========F=====", "===============", "F==============" },
+};
+
 static void Hall(void)
 {
     static const signed char big[6][2] = { { 5, 4 }, { 5, 9 }, { 22, 4 }, { 22, 9 }, { 13, 1 }, { 13, 1 } };
-    int i, x, y, plan = R(3);
+    int i, x, y, plan = R(3), whose = GH_KeeperOf(gh_run.look) - GH_IDOL;
+    if (whose >= 0 && whose < (int)(sizeof(s_halls) / sizeof(s_halls[0])))
+    {
+        for (y = 0; y < HALL_H; y++)
+            for (x = 0; x < HALL_W; x++)
+                s_ch[HALL_Y + y][HALL_X + x] = s_halls[whose][HALL_H - 1 - y][x < HALL_W / 2 ? x : HALL_W - 1 - x];
+        return;
+    }
     switch (plan)
     {
         case 0:                             // four great pillars
@@ -233,6 +266,11 @@ static void Cells(const gh_moon_t *m)
                         c->feat = FEAT_HAZARD;
                         c->light = 208;
                     }
+                    break;
+                case 'x':
+                    c->floor += 64;
+                    c->ff = FL_CRATOP2;
+                    c->side = c->riser = TX_CRATE2;
                     break;
                 case 'P':
                     c->floor += 16;
@@ -386,7 +424,7 @@ void GH_Vault(void)
         if (i == niche)
             Put(cx, cy, CH_W, CH_H, prize[R(6)]);
     }
-    PutAt(MID, HALL_Y + 8, GH_KEEPER, 270);
+    PutAt(MID, HALL_Y + 8, GH_KeeperOf(gh_run.look), 270);
     for (i = 0; i < 4; i++)
         PutAt(HALL_X + (i & 1 ? HALL_W - 3 : 2), HALL_Y + (i & 2 ? HALL_H - 2 : 1), i == 0 ? 2012 : i == 3 ? 2011 : ammo[R(6)], 0);
     Put(HALL_X, HALL_Y, HALL_W, HALL_H, ammo[R(6)]);

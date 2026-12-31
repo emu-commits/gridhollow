@@ -371,6 +371,7 @@ typedef struct vissprite_s
 
     int			scene;	// Gridhollow: a scene's own picture (GH_SceneDraw), or 0
     byte*		tint;	// Gridhollow: colours to draw it in (gh_relic.c), or NULL
+    fixed_t		size;	// Gridhollow: how many times larger than its picture (GH_SizeOf)
     
 } vissprite_t;
 

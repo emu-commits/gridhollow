@@ -7,6 +7,7 @@
 //     hold=K,N   hold key K down for N tics (see something halfway); N 0 lets go
 //     .KEY       press it and run one tic only (to stop inside a scene)
 //     cam=X,Y,HEIGHT,DEGREES  look from anywhere (units)
+//     at=MOONS,LOOK,PLACE  a new game, that many moons behind him, on that one (MOON_*, PLACE_*)
 //     by=EDNUM,D look north at the first thing of that number, from D units
 //     +N         run N tics            tap=X,Y      tap a screen row
 //     look=YAW,ROWS  drag the picture (65536 to a circle, left is +; rows, up is +)
@@ -18,7 +19,9 @@
 #include "doomgeneric.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "gh_fall.h"
 #include "gh_look.h"
+#include "gh_moon.h"
 #include "gh_native.h"
 #include "gh_rpg.h"
 #include "gh_scene.h"
@@ -56,7 +59,7 @@ int main(int argc, char **argv)
     for (; i < argc; i++)
     {
         const char *c = argv[i];
-        int a = 0, b = 0;
+        int a = 0, b = 0, d = 0;
         if (!strncmp(c, "shot=", 5)) Shot(c + 5);
         else if (sscanf(c, "op=%d,%d", &a, &b) == 2) { printf("op %d,%d -> %d\n", a, b, GH_DebugOp(a, b)); ghn_settle(300); }
         else if (sscanf(c, "go=%d,%d", &a, &b) == 2) GH_DebugOp(a, b);
@@ -69,6 +72,18 @@ int main(int argc, char **argv)
             gh_cam.angle = (unsigned)(v[3] * 4294967296.0 / 360);
             gh_look_rows = v[4];
             D_Display();
+        }
+        else if (sscanf(c, "at=%d,%d,%d", &a, &b, &d) == 3)
+        {
+            // straight to place d (PLACE_*) of moon b (MOON_*), a moons behind him, with a crossbow
+            GH_UiOpen(UI_NONE);
+            GH_NewRun(MODE_REACH | MODE_LIVE, ghn_seed ? ghn_seed : 100);
+            gh_run.moon = a, gh_run.look = b, gh_run.been |= 1 << b;
+            GH_FallLand();
+            gh_run.place = d;
+            ghn_settle(400);
+            GH_DebugOp(20, 11);
+            ghn_settle(200);
         }
         else if (sscanf(c, "st=%d", &a) == 1) printf("st %d = %d\n", a, GH_DebugState(a));
         else if (sscanf(c, "by=%d,%d", &a, &b) == 2)

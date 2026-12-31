@@ -24,6 +24,7 @@
 #include <stdlib.h>
 
 #include "gh_keeper.h"
+#include "gh_boss.h"
 #include "gh_fall.h"
 #include "gh_live.h"
 #include "gh_monster.h"
@@ -54,24 +55,11 @@
 #define RUN_LOOKS    40                 // and no longer than this, two tics each
 
 static mobj_t *Him(void) { return players[consoleplayer].mo; }
-static int Far(mobj_t *a, mobj_t *b) { return P_AproxDistance(a->x - b->x, a->y - b->y) >> FRACBITS; }
 
 int GH_FullOf(mobj_t *mo) { return mo->gh.full > 0 ? mo->gh.full : mo->info->spawnhealth; }
 
 // ---------------------------------------------------------------------------
 // The club
-
-static void Quake(mobj_t *mo, angle_t an)
-{
-    mobj_t *q = P_SpawnMobj(mo->x + 30 * finecosine[an >> ANGLETOFINESHIFT], mo->y + 30 * finesine[an >> ANGLETOFINESHIFT],
-                            ONFLOORZ, MT_QUAKE);
-    int speed = GH_Live() ? q->info->speed / 8 * GH_LIVE_BALL : q->info->speed * 2;
-    q->z = q->floorz + 10 * FRACUNIT;
-    q->target = mo;
-    q->angle = an;
-    q->momx = FixedMul(speed, finecosine[an >> ANGLETOFINESHIFT]);
-    q->momy = FixedMul(speed, finesine[an >> ANGLETOFINESHIFT]);
-}
 
 // Every other tic: it keeps to the floor and leaves a flame behind.
 void A_GhCreep(mobj_t *q)
@@ -95,16 +83,16 @@ void GH_KeeperSlam(mobj_t *mo)
     GH_KeeperCall(mo);
     if (t->player && GH_Live())
         t->player->deltaviewheight = -FRACUNIT * 3;         // the floor jumps
-    if (GH_Live() ? Far(mo, t) - (mo->radius >> FRACBITS) <= SLAM_REACH && P_CheckSight(mo, t) : GH_MeleeRange(mo) > 0)
+    if (GH_Live() ? GH_Far(mo, t) - (mo->radius >> FRACBITS) <= SLAM_REACH && P_CheckSight(mo, t) : GH_MeleeRange(mo) > 0)
         GH_FoeStrikes(mo, t, SLAM_DICE);
     if (!GH_Live())
     {
-        Quake(mo, mo->angle);
+        GH_Quake(mo, mo->angle);
         return;
     }
     wide = mo->health * 2 < GH_FullOf(mo) ? 2 : 1;
     for (k = -wide; k <= wide; k++)
-        Quake(mo, mo->angle + k * (int)(ANG45 / 3));
+        GH_Quake(mo, mo->angle + k * (int)(ANG45 / 3));
 }
 
 // ---------------------------------------------------------------------------
@@ -116,7 +104,7 @@ void A_GhAfter(mobj_t *mo)
     int d;
     if (!GH_Live() || t == NULL || t->health <= 0 || !P_CheckSight(mo, t))
         return;
-    d = Far(mo, t);
+    d = GH_Far(mo, t);
     if (d < RUN_FROM || d > RUN_TO || abs(t->z - mo->z) > 48 * FRACUNIT || GH_Rnd(100) >= (mo->health * 3 > GH_FullOf(mo) * 2 ? 40 : 75))
         return;
     A_FaceTarget(mo);
@@ -193,8 +181,9 @@ void GH_KeeperCall(mobj_t *mo)
 
 void GH_KeeperDies(mobj_t *mo)
 {
-    if (mo->type != MT_KEEP || gh_run.place != PLACE_VAULT)
+    if (!GH_IsKeeper(mo->type) || gh_run.place != PLACE_VAULT)
         return;
+    mo->flags &= ~MF_SHADOW;
     GH_OpenSeals();
     GH_Notice("The keeper has fallen", "The beacon is open to you.");
 }
@@ -214,9 +203,9 @@ mobj_t *GH_Rival(void)
         if (th->function.acp1 != (actionf_p1)P_MobjThinker)
             continue;
         mo = (mobj_t *)th;
-        if (mo->health <= 0 || mo->target == NULL || !(mo->flags & MF_COUNTKILL) || !(mo->type == MT_KEEP || mo->gh.wears))
+        if (mo->health <= 0 || mo->target == NULL || !(mo->flags & MF_COUNTKILL) || !(GH_IsKeeper(mo->type) || mo->gh.wears))
             continue;
-        d = Far(mo, Him());
+        d = GH_Far(mo, Him());
         if (d < near)
         {
             near = d;

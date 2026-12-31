@@ -75,7 +75,7 @@ const gh_moon_t gh_moons[NUM_MOONS] = {
         FL_AQF007, TX_GHRUST, 0, 0, 216, 0, 0, 7,
         TX_A_DROCK1, TX_A_DROCK2, FL_FLAT10, FL_MFLR8_4, "Under Shipfall",
         { 26, 18, 14 }, { 124, 84, 50 }, 30, 24, TX_A_DROCK1, FL_FLAT10, FL_AQF007, 128, 0,
-        { { 9130, 9130, 1 }, { GH_ORC, GH_RATMAN, 2 }, { 9130, GH_ORC, 2 }, { 3005, 9130, 2 } }, 16, GH_BOW },
+        { { 9130, 9130, 1 }, { GH_ORC, GH_RATMAN, 2 }, { 9130, GH_ORC, 2 }, { 3005, 9130, 2 } }, GH_DEMON, GH_BOW },
     [MOON_NIGHT] = { "Nightglass", "The sun never comes up. Follow the fires.", "Things that hunt by sound", "a skull staff", 4,
         { FL_RROCK13, FL_FLAT5_8, FL_AQF028 }, { TX_GHGLASS, TX_GHGLASS, TX_GHCIND }, TX_A_ROCK, FL_FLAT5_8,
         FL_FLAT5_8, TX_GHGLASS, 0, 2, 152, 0, 0, 5,

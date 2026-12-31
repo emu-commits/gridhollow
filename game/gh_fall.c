@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include "gh_fall.h"
+#include "gh_boss.h"
 #include "gh_gen.h"
 #include "gh_keeper.h"
 #include "gh_level.h"
@@ -275,10 +276,10 @@ static void Thief(void)
     thinker_t *th;
     mobj_t *mo, *who = NULL;
     int x, y, type = gh_run.thief;
-    if (type == MT_KEEP)
+    if (GH_IsKeeper(type))
     {
         FOR_EACH(mo)
-            if (mo->type == MT_KEEP)
+            if (GH_IsKeeper(mo->type))
                 who = mo;
         if (who)
             who->gh.full = who->health = who->health * 9 / 8;
@@ -326,7 +327,7 @@ static void Stock(void)
         thinker_t *th;
         mobj_t *mo;
         FOR_EACH(mo)
-            if (mo->type == MT_KEEP)
+            if (GH_IsKeeper(mo->type))
                 mo->gh.full = mo->health = mo->info->spawnhealth * (8 - (gh_run.shift > 4 ? 4 : gh_run.shift)) / 8;
     }
     if (gh_run.place == PLACE_VAULT && gh_run.taken)

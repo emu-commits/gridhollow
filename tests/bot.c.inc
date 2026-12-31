@@ -11,6 +11,7 @@
 #include "gh_monster.h"
 #include "gh_gen.h"
 #include "gh_keeper.h"
+#include "gh_boss.h"
 #include "gh_place.h"
 #include "gh_relic.h"
 #include "gh_rpg.h"
@@ -524,8 +525,9 @@ int LiveFloor(int maxtics)
             turn = BTurnTo(tx, ty, &off);
             if (tics % 96 == 0) dodge = -dodge;
             side = 30 * dodge;
-            if (off < 1500) GH_LiveTap();
+            if (off < 1500 && (t->flags & MF_SHOOTABLE)) GH_LiveTap();
             BStyle(t, best, off, tics, &fwd, &side);
+            if (!(t->flags & MF_SHOOTABLE)) { fwd = best < 260 * FRACUNIT ? -50 : 0; side = 0; }      // under the floor: away from there
             // Dancing in and out of its sight for half a minute: stand and turn to it.
             if (t != foe || t->health != foehp) { foe = t; foehp = t->health; dance = 0; }
             else if (++dance > 520) goto walk;      // something is in between: leave it
@@ -619,7 +621,7 @@ int LiveFloor(int maxtics)
             ghn_tic();
             if (BP()->mo == p->mo) b_ran += P_AproxDistance(p->mo->x - ox, p->mo->y - oy) / 65536.0;
             if (p->health < had) b_hurt += had - p->health;
-            if (GH_Rival() && GH_Rival()->type == MT_KEEP) { b_ktics++; if (p->health < had) b_khurt += had - p->health; }
+            if (GH_Rival() && GH_IsKeeper(GH_Rival()->type)) { b_ktics++; if (p->health < had) b_khurt += had - p->health; }
             // The turn was worked out for where it looked; don't overshoot.
             if (off < 1200 * 3 * (i + 1)) turn = 0;
         }

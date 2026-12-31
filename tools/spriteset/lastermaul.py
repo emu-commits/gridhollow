@@ -25,6 +25,10 @@ TAKE = [
     ("GRAT", "ETTN", "ABCDEFGHIJKLMN", (1.0, 0.8)),
     ("GWRT", "WRTH", "ABEGHIJKLMNOPQR", (1.35, 0.9)),
     ("GWCH", "SORC", "ABCDEFGH", (1.0, 0.75)),
+    # Two more keepers (gh_boss.c): the horned serpent, and the stalker (walk, arms out twice,
+    # a lunge, its fall).
+    ("GDIV", "ICEY", "ABCD", (1.25, 0.6, (0.90, 1.0, 1.10))),
+    ("GSTK", "DEMN", "ABCEFGHJLMO", (1.2, 0.85)),
     # The crater cave: dripstone, and the stone and the horned skull that are relics.
     ("GDRA", "ICM1", "A", (0.9, 0.35)),
     ("GDRB", "ICM2", "A", (0.9, 0.35)),
@@ -35,6 +39,9 @@ TAKE = [
     ("GRKI", "ASKU", "A", (0.95, 0.1, (0.66, 0.92, 1.24))),
 ]
 SIZE = {"AGG2A0": 2.0, "ASK2A0": 1.25, "TST5A0": 1.8, "ASKUA0": 1.45}
+# The serpent going under: ours, theirs, the rows still to be seen.
+SUNK = [("GDIVE0", "ICEYA1", 48, (1.25, 0.6, (0.90, 1.0, 1.10))), ("GDIVF0", "ICEYA1", 29, (1.25, 0.6, (0.90, 1.0, 1.10))),
+        ("GDIVG0", "ICEYA1", 12, (1.25, 0.6, (0.90, 1.0, 1.10)))]
 LYING = [("WSKS", "MSTFA0", 24, 26)]
 # The burning blade on the floor is the jagged one with fire round it: ours, theirs, the
 # fire's two colours, treatment.
@@ -69,6 +76,9 @@ SOUNDS = [
     # The keeper of a deep vault, and the wraith that hunts.
     ("KEPSIT", "MINSIT1", 1.4, 1.0), ("KEPDTH", "MINDTH4", 1.8, 1.0), ("KEPSLM", "HMHIT1A", 0.6, 1.2),
     ("HUNTED", "RAITH3", 1.0, 1.3),
+    # The other keepers: the hulk, the serpent (and its dive), the stalker (and its spit).
+    ("HLKSIT", "DRAGPN2", 1.6, 1.1), ("SERSIT", "DRAGSIT1", 1.7, 1.1), ("SERDTH", "SRPDTH1", 1.4, 1.0), ("DIVE", "SRFC3", 0.9, 1.0),
+    ("STKSIT", "SBTSIT5", 1.4, 1.0), ("STKDTH", "SBTDTH3", 1.2, 1.0), ("SPIT", "SPIT6", 0.5, 1.1),
 ]
 OFFSETS = {"AGG2A0": (6, 27), "ASK2A0": (14, 48), "ASKUA0": (9, 33)}
 # The blades and the skull staff sit where this view wants them: high enough to see the

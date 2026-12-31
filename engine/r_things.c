@@ -38,6 +38,7 @@ extern fixed_t projectiony; // Gridhollow
 #include "gh_scene.h" // Gridhollow
 #include "gh_relic.h" // Gridhollow
 int GH_IdleFrame (state_t* st); // Gridhollow: game/gh_rpg.c
+fixed_t GH_SizeOf (mobj_t* mo); // Gridhollow: game/gh_boss.c
 
 #include "doomstat.h"
 
@@ -330,6 +331,7 @@ vissprite_t* R_NewVisSprite (void)
     
     vissprite_p++;
     vissprite_p[-1].scene = 0; // Gridhollow
+    vissprite_p[-1].size = FRACUNIT;
     vissprite_p[-1].tint = NULL;
     return vissprite_p-1;
 }
@@ -428,16 +430,18 @@ R_DrawVisSprite
 	    ( (vis->mobjflags & MF_TRANSLATION) >> (MF_TRANSSHIFT-8) );
     }
 	
-    dc_iscale = FixedDiv(FRACUNIT, vis->scale); // Gridhollow: up-down scale of its own
+    spryscale = vis->size == FRACUNIT ? vis->scale : FixedMul(vis->scale, vis->size); // Gridhollow
+    dc_iscale = FixedDiv(FRACUNIT, spryscale); // Gridhollow: up-down scale of its own
     dc_texturemid = vis->texturemid;
     frac = vis->startfrac;
-    spryscale = vis->scale;
     sprtopscreen = centeryfrac - FixedMul(dc_texturemid,spryscale);
 	
     for (dc_x=vis->x1 ; dc_x<=vis->x2 ; dc_x++, frac += vis->xiscale)
     {
 	texturecolumn = frac>>FRACBITS;
 #ifdef RANGECHECK
+	if (vis->size != FRACUNIT) // Gridhollow: a larger picture may round over its edge
+	    texturecolumn = texturecolumn < 0 ? 0 : texturecolumn >= SHORT(patch->width) ? SHORT(patch->width)-1 : texturecolumn;
 	if (texturecolumn < 0 || texturecolumn >= SHORT(patch->width))
 	    I_Error ("R_DrawSpriteRange: bad texturecolumn");
 #endif
@@ -485,6 +489,7 @@ void R_ProjectSprite (mobj_t* thing)
     
     angle_t		ang;
     fixed_t		iscale;
+    fixed_t		size = GH_SizeOf (thing); // Gridhollow
     
     if (gh_cam.on && thing->player)
 	return; // Gridhollow: a scene's camera is not to see the player's body
@@ -542,14 +547,14 @@ void R_ProjectSprite (mobj_t* thing)
     }
     
     // calculate edges of the shape
-    tx -= spriteoffset[lump];	
+    tx -= FixedMul(spriteoffset[lump], size); // Gridhollow: size, here and below
     x1 = (centerxfrac + FixedMul (tx,xscale) ) >>FRACBITS;
 
     // off the right side?
     if (x1 > viewwidth)
 	return;
     
-    tx +=  spritewidth[lump];
+    tx += FixedMul(spritewidth[lump], size);
     x2 = ((centerxfrac + FixedMul (tx,xscale) ) >>FRACBITS) - 1;
 
     // off the left side
@@ -564,11 +569,12 @@ void R_ProjectSprite (mobj_t* thing)
     vis->gx = thing->x;
     vis->gy = thing->y;
     vis->gz = thing->z;
-    vis->gzt = thing->z + spritetopoffset[lump];
-    vis->texturemid = vis->gzt - viewz;
+    vis->gzt = thing->z + FixedMul(spritetopoffset[lump], size);
+    vis->size = size;
+    vis->texturemid = size == FRACUNIT ? vis->gzt - viewz : FixedDiv(vis->gzt - viewz, size);
     vis->x1 = x1 < 0 ? 0 : x1;
     vis->x2 = x2 >= viewwidth ? viewwidth-1 : x2;	
-    iscale = FixedDiv (FRACUNIT, xscale);
+    iscale = FixedDiv (FRACUNIT, size == FRACUNIT ? xscale : FixedMul(xscale, size));
 
     if (flip)
     {
@@ -710,6 +716,7 @@ void R_DrawPSprite (pspdef_t* psp)
     vis->x1 = x1 < 0 ? 0 : x1;
     vis->x2 = x2 >= viewwidth ? viewwidth-1 : x2;	
     vis->scale = pspritescale<<detailshift;
+    vis->size = FRACUNIT; // Gridhollow
     
     if (flip)
     {

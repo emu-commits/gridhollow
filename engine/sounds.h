@@ -272,6 +272,16 @@ typedef enum
     sfx_kepdth,
     sfx_kepslm,
     sfx_hunted,
+    // Gridhollow: the other keepers
+    sfx_hedsit,
+    sfx_heddth,
+    sfx_hlksit,
+    sfx_sersit,
+    sfx_serdth,
+    sfx_dive,
+    sfx_stksit,
+    sfx_stkdth,
+    sfx_spit,
     NUMSFX
 } sfxenum_t;
 

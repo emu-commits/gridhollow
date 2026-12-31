@@ -2276,7 +2276,7 @@ static void Vaults(void)
             GH_MakeFloor(MODE_REACH, 1, gh_run.seed);
             bad += Sound(name, seed);
             ring &= TwoWays();
-            one &= Count(GH_KEEPER) == 1;
+            one &= Count(GH_KeeperOf(gh_run.look)) == 1;
             for (i = 0; i < 12; i++) if (Count(GH_RELICS + i)) one &= Count(GH_RELICS + i) == 1 && i == (gh_run.lone >> 4) - 1;
             WalkFloor(0, 1);
             sealed &= b_dist[gh_map.exity][gh_map.exitx] < 0;
@@ -2316,7 +2316,7 @@ static void Vaults(void)
     }
 }
 
-static int Keepers(mobj_t *mo) { return mo->type == MT_KEEP && mo->health > 0; }
+static int Keepers(mobj_t *mo) { return GH_IsKeeper(mo->type) && mo->health > 0; }
 static int Hunters(mobj_t *mo) { return mo->type == MT_HUNT && mo->health > 0; }
 static int BootPrints(mobj_t *mo) { return mo->type == MT_PRINT; }
 static int Wearers(mobj_t *mo) { return mo->gh.wears && (mo->flags & MF_COUNTKILL) && mo->health > 0; }

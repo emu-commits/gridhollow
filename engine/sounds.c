@@ -276,5 +276,15 @@ sfxinfo_t S_sfx[] =
   SOUND("kepdth", 90),
   SOUND("kepslm", 80),
   SOUND("hunted", 90),
+  // Gridhollow: the other keepers
+  SOUND("hedsit", 90),
+  SOUND("heddth", 90),
+  SOUND("hlksit", 90),
+  SOUND("sersit", 90),
+  SOUND("serdth", 90),
+  SOUND("dive", 70),
+  SOUND("stksit", 90),
+  SOUND("stkdth", 90),
+  SOUND("spit", 70),
 };
 

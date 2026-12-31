@@ -104,10 +104,11 @@ typedef struct
     int prev;                // the moon before this one, one more than MOON_*
     int arms[2], carried;    // what the one ahead has: weapons (one more than wp_*), and a bit for each relic (gh_ahead.c)
     int told;                // TOLD_*: what is said only once
-    int spare3[9];
+    int dawn;                // DAWN_*: how the game began (gh_dawn.c)
+    int spare3[8];
 } gh_run_t;
 
-enum { TOLD_FAR = 1, TOLD_WAIT = 2, TOLD_EMPTY = 4 };
+enum { TOLD_FAR = 1 };
 
 enum { BARE_CAVE = 1, BARE_LONE = 2, BARE_VAULT = 4, BARE_DEEP = 8 };
 enum { WAKE_PAD, WAKE_HATCH, WAKE_VAULT };

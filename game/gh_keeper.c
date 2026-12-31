@@ -26,6 +26,7 @@
 #include "gh_keeper.h"
 #include "gh_boss.h"
 #include "gh_ahead.h"
+#include "gh_dawn.h"
 #include "gh_fall.h"
 #include "gh_live.h"
 #include "gh_monster.h"
@@ -106,7 +107,7 @@ void A_GhAfter(mobj_t *mo)
     if (!GH_Live() || t == NULL || t->health <= 0 || !P_CheckSight(mo, t))
         return;
     d = GH_Far(mo, t);
-    if (d < RUN_FROM || d > RUN_TO || abs(t->z - mo->z) > 48 * FRACUNIT || GH_Rnd(100) >= (mo->health * 3 > GH_FullOf(mo) * 2 ? 40 : 75))
+    if (GH_Dawn() ? d < 90 : d < RUN_FROM || d > RUN_TO || abs(t->z - mo->z) > 48 * FRACUNIT || GH_Rnd(100) >= (mo->health * 3 > GH_FullOf(mo) * 2 ? 40 : 75))
         return;
     A_FaceTarget(mo);
     S_StartSound(mo, sfx_kepsit);
@@ -120,7 +121,7 @@ void A_GhCharge(mobj_t *mo)
     mobj_t *t = mo->target;
     int moved = P_AproxDistance(mo->x - mo->gh.fromx, mo->y - mo->gh.fromy);
     angle_t to, lean = ANG45 / 24;
-    if (!GH_Live() || t == NULL || t->health <= 0 || ++mo->movecount > RUN_LOOKS)
+    if (!GH_Live() || t == NULL || t->health <= 0 || ++mo->movecount > (GH_Dawn() ? 5 * RUN_LOOKS : RUN_LOOKS))
     {
         mo->momx = mo->momy = 0;
         P_SetMobjState(mo, S_KEEP_RUN1);
@@ -139,6 +140,12 @@ void A_GhCharge(mobj_t *mo)
     }
     if (mo->movecount > 4 && moved < 6 * FRACUNIT)
     {
+        if (GH_Dawn())                  // it doesn't so much as shake its head
+        {
+            mo->momx = mo->momy = 0;
+            P_SetMobjState(mo, S_KEEP_RUN1);
+            return;
+        }
         // Into the wall: now is the time.
         S_StartSound(mo, sfx_kepslm);
         mo->momx = mo->momy = 0;
@@ -148,7 +155,9 @@ void A_GhCharge(mobj_t *mo)
     mo->gh.fromx = mo->x;
     mo->gh.fromy = mo->y;
     to = R_PointToAngle2(mo->x, mo->y, t->x, t->y) - mo->angle;     // it leans after him, a little
-    if (to < ANG90)
+    if (GH_Dawn())
+        mo->angle += to;
+    else if (to < ANG90)
         mo->angle += to < lean ? to : lean;
     else if (to > ANG270)
         mo->angle -= -to < lean ? -to : lean;
@@ -201,7 +210,7 @@ mobj_t *GH_Rival(void)
     thinker_t *th;
     mobj_t *mo, *best = NULL;
     int near = 1300;
-    if (gh_run.place != PLACE_VAULT || Him() == NULL)
+    if ((gh_run.place != PLACE_VAULT && !GH_Dawn()) || Him() == NULL)
         return NULL;
     for (th = thinkercap.next; th != &thinkercap; th = th->next)
     {

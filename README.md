@@ -43,6 +43,8 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   went out here eleven years ago and fell silent; somebody has lit their beacons again, and
   there is a camp on the way to every vault. Behind the last beacon are two doors: one leads
   home, the other on, to seven more moons that are harder.
+- **The beginning** ([game/gh_dawn.c](game/gh_dawn.c)). A new game opens with a fight that can't
+  be won. It takes a minute, costs you what you landed with and counts for nothing else.
 - **Full speed** ([game/gh_live.c](game/gh_live.c)), the way a new game plays.
   Doom's own movement and monsters, on twin sticks, with the player at a pace a
   thumb can steer: a full push covers 233 units a second, about Skyrim's sprint for

@@ -8,6 +8,7 @@
 //     .KEY       press it and run one tic only (to stop inside a scene)
 //     cam=X,Y,HEIGHT,DEGREES  look from anywhere (units)
 //     at=MOONS,LOOK,PLACE  a new game, that many moons behind him, on that one (MOON_*, PLACE_*)
+//     begin      what New game does, without the landing
 //     deaths=N   the at= that follows is of somebody who died N times and lost three relics
 //     by=EDNUM,D look north at the first thing of that number, from D units
 //     +N         run N tics            tap=X,Y      tap a screen row
@@ -20,6 +21,7 @@
 #include "doomgeneric.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "gh_dawn.h"
 #include "gh_fall.h"
 #include "gh_look.h"
 #include "gh_moon.h"
@@ -111,6 +113,7 @@ int main(int argc, char **argv)
             while (a-- > 0) ghn_tic();
         }
         else if (c[0] == '+') { for (a = atoi(c + 1); a > 0; a--) ghn_tic(); }
+        else if (!strcmp(c, "begin")) { GH_UiOpen(UI_NONE); GH_BeginGame(MODE_REACH | MODE_LIVE, ghn_seed ? ghn_seed : 100); ghn_settle(100); GH_SceneSkip(); ghn_settle(100); }
         else if (!strcmp(c, "log")) { for (a = 11; a >= 0; a--) if (GH_LogLine(a, &b)) printf("%4d %s\n", b, GH_LogLine(a, NULL)); }
         else
         {

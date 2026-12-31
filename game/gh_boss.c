@@ -70,7 +70,7 @@ int GH_KeeperOf(int look)
         [MOON_FEN] = GH_STALKER, [MOON_SCRAP] = GH_SIEGE, [MOON_NIGHT] = GH_KEEPER,      // that one comes last (above)
     };
     if (GH_LastMoon())
-        return GH_Ahead() ? GH_AHEAD : 0;
+        return GH_AHEAD;
     return of[look];
 }
 

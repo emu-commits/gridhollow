@@ -2,7 +2,7 @@
 # Run the native check groups side by side. Usage: run_checks.sh dir wad
 # Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 DIR="$1"; WAD="$2"; fail=0; pids=""
-for g in rules save look scene arms cave builds live livewalk levels monsters small floors open opensmall views views2 ship vault fall last lastturns moon1 moon2 moon3 moon4 moon5 moon6; do
+for g in rules save look scene arms cave builds live livewalk levels monsters small floors open opensmall views views2 ship vault fall dawn last lastturns moon1 moon2 moon3 moon4 moon5 moon6; do
   "$DIR/check" "$WAD" $g > "$DIR/check-$g.txt" 2>&1 &
   pids="$pids $g:$!"
 done

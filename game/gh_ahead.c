@@ -13,9 +13,8 @@
 //   there when he lands: the weapon that stands by the fifth fire, and on the sixth moon
 //   somebody far off (MT_FAR), who keeps about ten cells ahead on the way to the vault,
 //   walks while he walks and stands while he stands. They can't be reached or hit.
-// - In the hall of the seventh vault they wait by a fire (MT_AHED), if GH_Ahead says so.
-//   They stand there until he comes near or shoots.
-// - They fight with two weapons (Arms) and with relics (Relics), which float round them.
+// - In the hall of the seventh vault they wait by a fire (MT_AHED). They stand there until he comes near, or shoots where they can see it.
+// - They fight with two weapons (Arms) and with relics (Relics), which float round them, one for each moment (Wears).
 //   s_ways says how each weapon is used: what flies, how many, how often. The relics each
 //   do about what they do for him (gh_relic.c), only smaller.
 // - They keep their distance and step aside, unless what they hold is a blade. All that is
@@ -30,6 +29,7 @@
 #include "gh_ahead.h"
 #include "gh_arms.h"
 #include "gh_boss.h"
+#include "gh_dawn.h"
 #include "gh_fall.h"
 #include "gh_gen.h"
 #include "gh_keeper.h"
@@ -65,8 +65,6 @@ static player_t *Pl(void) { return &players[consoleplayer]; }
     for (th = thinkercap.next; th != &thinkercap; th = th->next) \
         if (th->function.acp1 == (actionf_p1)P_MobjThinker && (mo = (mobj_t *)th))
 
-int GH_Ahead(void) { return gh_run.deaths > 0 || gh_run.cycle > 0; }
-
 static mobj_t *Find(int type)
 {
     thinker_t *th;
@@ -101,15 +99,15 @@ static mobj_t *Hang(mobj_t *who, int which, int place)
     return mo;
 }
 
-static int Lost(void)               // the first of them, or -1
+static int Lost(void)               // one of them, or -1: the first of all only if there is no other
 {
     int i;
     if (gh_run.taken)
         return gh_run.taken - 1;
     for (i = 0; i < 12; i++)
-        if (gh_run.lost[i] || gh_run.carried >> i & 1)
+        if (i != DAWN_RELIC && (gh_run.lost[i] || gh_run.carried >> i & 1))
             return i;
-    return -1;
+    return gh_run.lost[DAWN_RELIC] || gh_run.carried >> DAWN_RELIC & 1 ? DAWN_RELIC : -1;
 }
 
 // ---------------------------------------------------------------------------
@@ -154,7 +152,7 @@ void GH_AheadLand(void)
         mo = P_SpawnMobj(mo->x + 34 * FRACUNIT, mo->y + 14 * FRACUNIT, ONFLOORZ, type > 0 ? type : MT_GUN);
         mo->flags &= ~MF_SPECIAL;
     }
-    if (gh_run.moon == 5 && GH_Ahead() && gh_map.ngates > 3)
+    if (gh_run.moon == 5 && gh_map.ngates > 3)
     {
         int x = gh_map.startx, y = gh_map.starty;
         GH_FallWays(gh_map.gates[3].ax, gh_map.gates[3].ay);
@@ -270,7 +268,17 @@ static int Relics(void)
             bits |= 1 << i;
     return bits | (gh_run.taken ? 1 << (gh_run.taken - 1) : 0);
 }
-static int Wears(int row, int el) { return Relics() >> (row * 3 + el - 1) & 1; }
+// They carry them all, but use one for each moment, as he does.
+static int Wears(int row, int el)
+{
+    int i, bits = Relics() >> (row * 3) & 7;
+    if (row == DAWN_RELIC / 3 && bits & ~(1 << DAWN_RELIC % 3))
+        bits &= ~(1 << DAWN_RELIC % 3);
+    for (i = 1; i < el; i++)
+        if (bits >> (i - 1) & 1)
+            return 0;
+    return bits >> (el - 1) & 1;
+}
 
 enum { W_BULLETS, W_SHOTS, W_BLADE };
 static const struct { signed char wp, how, n; short type; short apart, wait; signed char again; } s_ways[] = {
@@ -316,7 +324,7 @@ static int Harm(mobj_t *mo, int damage)
     if (Wears(RL_STRIKE, EL_FROST) && GH_Live() && gh_run.chill < 45)
         gh_run.chill = 45;
     if (Wears(RL_STRIKE, EL_BLOOD) && mo->health > 0)     // not from a shot that lands when they lie there
-        mo->health += damage / 4;
+        mo->health += damage / 8;
     if (mo->health > GH_FullOf(mo))
         mo->health = GH_FullOf(mo);
     return damage;
@@ -489,7 +497,7 @@ void GH_AheadHurt(mobj_t *mo)
             AllRound(mo, MT_SHIV, 8);
         if (Wears(RL_KILL, EL_BLOOD))
         {
-            mo->health += GH_FullOf(mo) / 8;
+            mo->health += GH_FullOf(mo) / 12;
             S_StartSound(mo, sfx_itemup);
             GH_Log("They tear open a medkit.");
         }
@@ -497,7 +505,7 @@ void GH_AheadHurt(mobj_t *mo)
     if (leveltime < mo->gh.fromx)
         return;
     mo->gh.fromx = leveltime + 30;
-    if (Wears(RL_HURT, EL_BLOOD))
+    if (Wears(RL_HURT, EL_BLOOD) && leveltime > mo->gh.toy + 3 * TICRATE)      // it cools between
         mo->gh.toy = leveltime + 2 * TICRATE;
     if (Wears(RL_HURT, EL_FIRE) && d < 120)
         GH_FoeStrikes(mo, him, 2, 5);
@@ -565,15 +573,6 @@ void GH_AheadFalls(mobj_t *mo)
     GH_Log("It is quiet.");
 }
 
-void GH_AheadCamp(void)
-{
-    if (GH_Ahead() || gh_run.told & TOLD_EMPTY)
-        return;
-    gh_run.told |= TOLD_EMPTY;
-    GH_Notice("Nobody is here", "The wood is stacked. It was never lit.");
-    GH_Log("Nobody is here. The wood is stacked. It was never lit.");
-}
-
 void GH_AheadLight(void)
 {
     if (gh_run.lit)
@@ -585,7 +584,7 @@ void GH_AheadLight(void)
     GH_OpenSeals(45, gh_map.h);
     if (!GH_Live())
         GH_DoorsUp();
-    GH_Notice("The last beacon", GH_Ahead() ? "All seven are burning." : "Somebody behind you will see it.");
+    GH_Notice("The last beacon", "All seven are burning.");
     GH_Log("The last beacon burns. Two ways lead on.");
 }
 

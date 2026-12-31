@@ -30,6 +30,7 @@
 #include "gh_turn.h"
 #include "gh_level.h"
 #include "gh_live.h"
+#include "gh_dawn.h"
 #include "gh_fall.h"
 #include "gh_look.h"
 #include "gh_monster.h"
@@ -725,6 +726,7 @@ int GH_TurnTic(void)
                 GH_ArmsStock();
             GH_LiveNewFloor();
             GH_SceneFloorStarted();
+            GH_DawnWakes();
         }
         s_save_due = 1;
         if (GH_SceneActive())

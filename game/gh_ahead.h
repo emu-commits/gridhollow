@@ -12,11 +12,9 @@
 
 struct mobj_s;
 
-int GH_Ahead(void);                         // is there anybody at the end of the road?
 void GH_AheadLand(void);                    // he has just landed: what they left, or where they walk
 void GH_AheadTic(void);
 int GH_AheadLeft(void);                     // the weapon that stands at the fifth camp (wp_*), or -1
-void GH_AheadCamp(void);                    // he stands by the last one
 void GH_AheadLight(void);                   // and on the last beacon: it burns
 
 // The fight.

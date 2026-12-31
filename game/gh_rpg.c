@@ -23,6 +23,7 @@
 #include "gh_rpg.h"
 #include "gh_ahead.h"
 #include "gh_boss.h"
+#include "gh_dawn.h"
 #include "gh_arms.h"
 #include "gh_fall.h"
 #include "gh_keeper.h"
@@ -591,6 +592,8 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         if (GH_RelicGuards())
             damage = (damage + 1) / 2;
         damage -= gh_run.tough / 3;
+        if (GH_Dawn())
+            damage = GH_DawnHarm(damage);
         if (damage < 1)
             damage = 1;
         if (p->armortype)
@@ -722,6 +725,8 @@ static void Practise(int sk, int n)
     static const char *const what[NUM_SK] = {
         "Your blades cut deeper.", "Your shots do more harm.", "Wands, staffs and relics do more.", "You can take more."
     };
+    if (GH_Dawn())
+        return;                     // nothing he does there is kept
     if (!ByUse())
         return;
     gh_run.use[sk] += n;
@@ -1719,6 +1724,11 @@ void GH_FloorStarted(void)
     {
         p->health = p->mo->health = gh_run.maxhp;
         p->ammo[am_clip] = GH_Live() ? 80 : 40;
+        if (GH_Dawn())
+        {
+            GH_DawnLand();
+            return;
+        }
         GH_Log(GH_MODE() == MODE_GATEHOUSE
                ? "The gatehouse. Find the blue key, then the way down."
                : GH_MODE() == MODE_REACH
@@ -1874,10 +1884,7 @@ static void AtCamp(void)
     int at = gh_run.moon % GH_GAME_MOONS;
     char line[64];
     if (GH_LastMoon())
-    {
-        GH_AheadCamp();
-        return;
-    }
+        return;                     // that one needs no words (gh_ahead.c)
     if (gh_run.camp >> gh_run.moon & 1)
         return;
     gh_run.camp |= 1 << gh_run.moon;
@@ -1895,6 +1902,8 @@ void GH_CheckExit(void)
     mobj_t *mo = Pl()->mo;
     int cx = GH_CellOf(mo->x, 0), cy = GH_CellOf(mo->y, 1);
     int feat = cx >= 0 && cy >= 0 && cx < gh_map.w && cy < gh_map.h ? gh_map.c[cy][cx].feat : FEAT_NONE;
+    if (GH_Dawn())
+        return;                     // no way out of that
     if (feat == FEAT_EXIT)
         GH_NextFloor();
     else if (feat == FEAT_GATE && GH_GateHere(cx, cy) >= 0)

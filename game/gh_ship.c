@@ -27,7 +27,7 @@
 #include <string.h>
 
 #include "gh_ship.h"
-#include "gh_ahead.h"
+#include "gh_dawn.h"
 #include "gh_fall.h"
 #include "gh_gen.h"
 #include "gh_level.h"
@@ -223,21 +223,11 @@ static const stop_t s_stops[GH_GAME_MOONS - 1] = {
     },
 };
 
-// After he fell under a beacon: he comes to in his bunk.
-// For whoever never fell: there is less to hear about the last one.
-static const stop_t s_alone = {
-    "Six. And the last one is dark. First time since you started. No landing call, no lamp, nothing on the camera. "
-    "I don't think there's anybody down there, nine.",
-    { "Then who lit the others?", "I'm going down." },
-    { "They were lit when I looked. Old relays, maybe. I'd stopped asking. It'll have to be you, this time.",
-      "I know you are. I'll leave the channel open. I'll be here." },
-    { { BEACON ", the last moon", "No landing on record. Lamp in order, never used. Somebody has stacked wood by the door." },
-      { SURVEY ", day 1", "Seven moons, seven beacons. Oda says we'll be home before the coffee runs out." } },
-};
-// And the first call, when he has heard it before.
+// The first call, when he has heard it before.
 static const char s_again[] = "Salvage nine, this is Marrow Station. Your beacon is lit. That's one of seven. Have we done this before? "
     "It's the night desk. After a while it all sounds the same. The next one came on an hour before yours.";
 
+// After he fell under a beacon: he comes to in his bunk.
 static const char *const s_fall[2] = {
     "There you are. I lost you for nine hours. Its beacon is lit, but not by you, as far as I can hear. Then your ship "
     "came up by itself, with you in the bunk and the hatch still sealed. I've given up arguing with ships.",
@@ -265,10 +255,7 @@ static int StopNo(void)
     return n < 0 ? 0 : n > GH_GAME_MOONS - 2 ? GH_GAME_MOONS - 2 : n;
 }
 
-static const stop_t *Stop(void)
-{
-    return StopNo() == GH_GAME_MOONS - 2 && !GH_Ahead() ? &s_alone : &s_stops[StopNo()];
-}
+static const stop_t *Stop(void) { return &s_stops[StopNo()]; }
 
 static int Owns(void)
 {
@@ -588,6 +575,7 @@ void GH_ShipLend(void)
 void GH_VaultSkip(void)
 {
     gh_run.moon = 1;
+    gh_run.lost[DAWN_RELIC] = 1;
     gh_run.look = GH_MoonOffer(gh_run.seed >> 3 & 1);
     gh_run.been |= 1 << gh_run.look;
     gh_run.offer = GH_RelicOffer(gh_run.seed >> 3 & 1);
@@ -596,22 +584,24 @@ void GH_VaultSkip(void)
     s_lent = 1;
 }
 
-void GH_LastSkip(int alone)
+void GH_LastSkip(int lucky)
 {
     gh_run.moon = GH_GAME_MOONS - 1;
     gh_run.look = MOON_NIGHT;
     gh_run.been = (1 << NUM_MOONS) - 1;
     gh_run.camp = (1 << (GH_GAME_MOONS - 1)) - 1;
     gh_run.offer = GH_RelicOffer(0);
-    gh_run.deaths = alone ? 0 : 2;          // before the ground is made: who is at the end of it hangs on that
+    gh_run.deaths = lucky ? 0 : 2;
     GH_FallLand();
-    s_lent = alone ? 3 : 2;
+    gh_run.lost[DAWN_RELIC] = 1;
+    s_lent = lucky ? 3 : 2;
     GH_SceneArm();
 }
 
 void GH_ShipSkip(void)
 {
     gh_run.turns = 1;
+    gh_run.lost[DAWN_RELIC] = 1;
     s_lent = 1;                 // the gear is handed over aboard
     GH_SceneArmLeave();
 }

@@ -449,6 +449,20 @@ await waitFor(() => mod._gh_state(63) > 10, 5000);
 await tap(13);
 await waitFor(() => mod._gh_state(63) === 0 && st().asleep, 3000);
 {
+  // A game's first minute: something comes that he can't beat, and he wakes where it began.
+  const from = st();
+  mod._gh_stick(0, 0, 0, 1);
+  await waitFor(() => mod._gh_state(63) === 0 && st().leveltime > 35 * 6, 12000); shot('begin.png');
+  check(await waitFor(() => ui() === UI.dead, 60000), 'and he falls soon after');
+  mod._gh_stick(0, 0, 0, 0);
+  await waitFor(() => st().asleep, 3000); shot('fallen.png');
+  mod = await boot();
+  await waitFor(() => ui() === UI.title && st().asleep, 8000);
+  await tap(13);
+  check(await waitFor(() => st().active && st().asleep && ui() === UI.none, 8000) && mod._gh_state(15) === 80 && st().x === from.x && st().y === from.y, 'Continue wakes him where the game began');
+  shot('woken.png');
+}
+{
   const place = () => mod._gh_state(66), relic = () => mod._gh_state(64);
   const walk = async (cell, facing, until, ms) => {
     mod._gh_test(14, cell); mod._gh_test(15, facing);

@@ -294,15 +294,15 @@ static void Cells(const gh_moon_t *m)
         }
 }
 
-// What stands in the last hall: somebody's fire, or wood that nobody ever lit.
+// What stands in the last hall: somebody's fire.
 static void LastCamp(void)
 {
     static const struct { signed char dx, dy; short type; } fire[] = {
         { 0, 0, GH_RING }, { 0, 0, GH_CAMPFIRE }, { -1, 1, GH_BED }, { 1, -1, GH_CUPS }, { 2, 1, 9107 },
-    }, cold[] = { { 0, 0, GH_PYRE }, { -1, 1, GH_BED }, { 1, -1, GH_CUPS } };
-    int i, x, y, cx = MID, cy = HALL_Y + 6, warm = GH_Ahead();
-    for (i = 0; i < (warm ? 5 : 3); i++)
-        PutAt(cx + (warm ? fire[i].dx : cold[i].dx), cy + (warm ? fire[i].dy : cold[i].dy), warm ? fire[i].type : cold[i].type, 0);
+    };
+    int i, x, y, cx = MID, cy = HALL_Y + 6;
+    for (i = 0; i < (int)(sizeof(fire) / sizeof(fire[0])); i++)
+        PutAt(cx + fire[i].dx, cy + fire[i].dy, fire[i].type, 0);
     for (y = HALL_Y; y < HALL_Y + HALL_H; y++)
         for (x = HALL_X; x < HALL_X + HALL_W; x++)
         {
@@ -310,7 +310,7 @@ static void LastCamp(void)
             int far = abs(x - cx) > abs(y - cy) ? abs(x - cx) : abs(y - cy), light = 255 - 8 * far;
             if (far <= 4)
                 c->feat = FEAT_CAMP;
-            if (warm && c->light < light)
+            if (c->light < light)
                 c->light = light;
         }
 }
@@ -429,8 +429,7 @@ void GH_Vault(void)
         GH_MapAddThing(x, 3, 1, 90);
         s_taken[3][x] = 1;
     }
-    if (!GH_LastMoon() || GH_Ahead())
-        gh_map.c[HALL_Y + HALL_H][MID].door = DOOR_SEALED;
+    gh_map.c[HALL_Y + HALL_H][MID].door = DOOR_SEALED;
     // The beacon: a red pad under open sky, a mast to either side. Behind it the way on, down.
     for (y = 47; y <= 49; y++)
         for (k = MID - 1; k <= MID + 1; k++)

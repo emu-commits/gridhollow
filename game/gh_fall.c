@@ -30,6 +30,7 @@
 #include "gh_fall.h"
 #include "gh_ahead.h"
 #include "gh_boss.h"
+#include "gh_dawn.h"
 #include "gh_gen.h"
 #include "gh_keeper.h"
 #include "gh_level.h"
@@ -427,6 +428,7 @@ void GH_FallTurn(void)
 {
     if (GH_MODE() == MODE_REACH && Pl()->health > 0)
         Hunt();
+    GH_DawnTurn();
 }
 
 void GH_FallTic(void)
@@ -435,6 +437,7 @@ void GH_FallTic(void)
     if (gh_run.chill > 0)
         gh_run.chill--;
     GH_AheadTic();
+    GH_DawnTic();
     if (!gh_run.taken || gh_run.place != PLACE_VAULT || (relic = Worn()) == NULL)
         return;
     who = Bearer();
@@ -652,6 +655,13 @@ int GH_Fall(void)
     int i, few, was = gh_run.place;
     if (GH_MODE() != MODE_REACH || was == PLACE_SHIP)
         return 0;
+    if (GH_Dawn())
+    {
+        GH_DawnFalls();
+        return 1;
+    }
+    if (gh_run.dawn)
+        gh_run.dawn = DAWN_PAST;
     gh_run.deaths++;
     gh_run.stole = 0;
     gh_run.chill = 0;
@@ -714,6 +724,8 @@ int GH_Fall(void)
     return 1;
 }
 
+void GH_FallPrints(int x, int y) { Prints(x, y, gh_map.gates[3].ax, gh_map.gates[3].ay, PRINTS, PRINTS_END); }
+
 void GH_FallWoken(void)
 {
     thinker_t *th, *next;
@@ -758,6 +770,8 @@ const char *GH_FellLine(int n)
     const gh_monster_t *m = GH_MonsterInfo(gh_run.thief);
     if (GH_MODE() != MODE_REACH)
         return NULL;
+    if (gh_run.dawn == DAWN_WOKEN)
+        return GH_DawnLine(n);
     if (gh_run.fell == FELL_BELOW)
         return n == 0 ? "All that this moon gave you is gone." : n == 1 ? "But its light burns, and the ship came." : NULL;
     if (gh_run.stole)

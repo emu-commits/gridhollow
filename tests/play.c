@@ -4,11 +4,12 @@
 //   moons: how many to light in Ochre Wake before it counts as won (1: until the ship leaves the first)
 #include <stdio.h>
 #include "bot.c.inc"
+#include "gh_dawn.h"
 extern boolean nodrawers;
 int main(int argc, char **argv)
 {
     int mode = atoi(argv[2]), seed = atoi(argv[3]), runs = atoi(argv[4]), i, bad = 0, wins = 0, moons;
-    int died[10] = { 0 }, falls[10] = { 0 }, whole = 0, by[4] = { 0 };
+    int died[10] = { 0 }, falls[10] = { 0 }, whole = 0, dawns = 0, by[4] = { 0 };
     long turns = 0;
     bot_verbose = argc > 5 ? atoi(argv[5]) : 0;
     moons = argc > 7 ? atoi(argv[7]) : 1;
@@ -21,7 +22,9 @@ int main(int argc, char **argv)
     {
         int r = 1, moon, was, lives = 0, idle = 0;
         GH_UiOpen(UI_NONE);
-        GH_NewRun(mode, seed + i);
+        GH_BeginGame(mode, seed + i);
+        ghn_settle(300);
+        GH_SceneSkip();
         ghn_settle(300);
         while (r == 1 && !gh_run.over && gh_run.moon < moons)
         {
@@ -42,6 +45,15 @@ int main(int argc, char **argv)
             r = GH_Live() ? LiveFloor(35 * 60 * 25) : BotFloor(4000);
             idle = gh_run.turns - was < 3 ? idle + 1 : 0;
             if (idle > 30) r = -2;          // in and out of the same hole
+            if (r == -1 && gh_run.dawn == DAWN_WOKEN)
+            {
+                // The fall that every game begins with.
+                if (bot_verbose) printf("seed %d: fell at once\n", seed + i);
+                dawns++;
+                b_hurt = b_khurt = b_ktics = 0;
+                r = BotWake() ? 1 : -2;
+                continue;
+            }
             if (r == -1 && !gh_run.over)
             {
                 // On a moon it wakes again, up to a dozen times.
@@ -107,5 +119,6 @@ int main(int argc, char **argv)
         printf("; %d above, %d under, %d below", by[FELL_OPEN], by[FELL_UNDER], by[FELL_BELOW]);
     }
     printf("\n");
+    if ((mode & MODE_BASE) == MODE_REACH && dawns != runs) { printf("only %d of %d began with the fall\n", dawns, runs); bad++; }
     return bad != 0;
 }

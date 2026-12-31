@@ -17,6 +17,7 @@
 
 #include "gh_ui.h"
 #include "gh_arms.h"
+#include "gh_dawn.h"
 #include "gh_fall.h"
 #include "gh_keeper.h"
 #include "gh_boss.h"
@@ -963,8 +964,8 @@ static void Back(void)
 
 #define START_ABOARD 0x100      // begin as the ship leaves the first moon, for trying things out
 #define START_VAULT 0x200       // or at the bottom of a vault's stairs
-#define START_LAST 0x400        // or on the last moon, with somebody ahead
-#define START_LASTALONE 0x800   // or nobody
+#define START_LAST 0x400        // or on the last moon, having lost things on the way
+#define START_LASTALONE 0x800   // or nothing since the beginning
 
 // A new game replaces the saved one, so ask first when there is one.
 static void Begin(int mode)
@@ -977,15 +978,18 @@ static void Begin(int mode)
     }
     GH_SaveDelete();
     s_ui = UI_NONE;
+    if (!(mode & (START_ABOARD | START_VAULT | START_LAST | START_LASTALONE)))
+    {
+        GH_BeginGame(mode, GH_PlatSeed());
+        return;
+    }
     GH_NewRun(mode & ~(START_ABOARD | START_VAULT | START_LAST | START_LASTALONE), GH_PlatSeed());
     if (mode & START_ABOARD)
         GH_ShipSkip();
     else if (mode & START_VAULT)
         GH_VaultSkip();
-    else if (mode & (START_LAST | START_LASTALONE))
-        GH_LastSkip((mode & START_LASTALONE) != 0);
     else
-        GH_SceneArm();
+        GH_LastSkip((mode & START_LASTALONE) != 0);
 }
 
 static void Choose(int id)
@@ -1066,8 +1070,7 @@ static void Choose(int id)
             break;
         case ROW_AGAIN:
             s_ui = UI_NONE;
-            GH_NewRun(gh_run.mode, GH_PlatSeed());
-            GH_SceneArm();
+            GH_BeginGame(gh_run.mode, GH_PlatSeed());
             break;
         default:
             if (id >= ROW_PERK && id < ROW_PERK + NUM_PK)

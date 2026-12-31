@@ -22,6 +22,7 @@ struct mobj_s;
 
 // A moon begins and ends.
 void GH_FallLand(void);             // he is on his way down to a new moon: nothing taken, nothing owed
+void GH_FallPrints(int x, int y);   // from this cell of the surface on to the vault
 void GH_FallNote(void);             // and stands on it: remember what he brought
 void GH_FallLeave(void);            // the ship is away: what he left behind is gone
 

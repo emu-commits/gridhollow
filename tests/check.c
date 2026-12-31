@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "bot.c.inc"
+#include "gh_dawn.h"
 #include "gh_gen.h"
 #include "gh_live.h"
 #include "gh_look.h"
@@ -1801,8 +1802,7 @@ static void FromMenu(int live, int row, int seed)
     if (row == 2 && !live)  // no menu starts it in turns any more; old saved runs can be
     {
         GH_UiOpen(UI_NONE);
-        GH_NewRun(MODE_REACH, seed);
-        GH_SceneArm();
+        GH_BeginGame(MODE_REACH, seed);
         ghn_tic(); ghn_tic();
         return;
     }
@@ -1845,7 +1845,10 @@ static void Scene(int live)
     fixed_t top;
 
     // What the run is without a scene.
-    Start(MODE_REACH | live, 77);
+    GH_UiOpen(UI_NONE);
+    GH_BeginGame(MODE_REACH | live, 77);
+    GH_SceneSkip();
+    ghn_settle(300);
     plain = GH_WorldHash();
     top = R_PointInSubsector(1824 << FRACBITS, 608 << FRACBITS)->sector->floorheight;
     D_Display();
@@ -2302,10 +2305,10 @@ static void Vaults(void)
             GH_MakeFloor(MODE_REACH, 1, gh_run.seed);
             bad += Sound(name, seed);
             ring &= TwoWays();
-            one &= look == MOON_NIGHT ? Count(GH_AHEAD) == (seed & 1) && Count(GH_CAMPFIRE) == (seed & 1) && Count(GH_PYRE) == !(seed & 1) : Count(GH_KeeperOf(gh_run.look)) == 1;
+            one &= look == MOON_NIGHT ? Count(GH_AHEAD) == 1 && Count(GH_CAMPFIRE) == 1 : Count(GH_KeeperOf(gh_run.look)) == 1;
             for (i = 0; i < 12; i++) if (Count(GH_RELICS + i)) one &= Count(GH_RELICS + i) == 1 && i == (gh_run.lone >> 4) - 1;
             WalkFloor(0, 1);
-            sealed &= (b_dist[gh_map.exity][gh_map.exitx] < 0) == (look != MOON_NIGHT || (seed & 1));
+            sealed &= b_dist[gh_map.exity][gh_map.exitx] < 0;
             if (seed <= 12)
             {
                 GH_BuildLumps();
@@ -2574,6 +2577,7 @@ static void LastMoon(int live, int deaths)
 
     Start(MODE_REACH | live, 51 + deaths);
     gh_run.moon = 6; gh_run.deaths = deaths;
+    gh_run.lost[DAWN_RELIC] = 1;
     if (deaths) gh_run.lost[4] = 2, gh_run.lost[9] = 1;
     gh_run.rack[0] = 1; GH_RelicWear(0, 1);
     GH_LandOn(MOON_NIGHT);
@@ -2587,16 +2591,17 @@ static void LastMoon(int live, int deaths)
     for (i = 0; i < gh_map.w * gh_map.h; i++) ground[i] = gh_map.c[i / gh_map.w][i % gh_map.w].floor + 1000;
     Check(n <= 2 && BX() == 28 && Things(Keepers) == 0, "%s: the ground is the same in every game", how);
     Leave(3);
-    Check(Things(Aheads) == (deaths > 0) && GH_DoorClosed(22, 43) == (deaths > 0), "%s: somebody waits, or nobody does", how);
-    if (deaths)
+    Check(Things(Aheads) == 1 && GH_DoorClosed(22, 43), "%s: somebody waits", how);
+    GH_Noise(60); GH_MonstersWake();
+    Check(Find(Aheads)->target == NULL, "%s: and doesn't come for a shot heard from far off", how);
     {
         BP()->health = BP()->mo->health = gh_run.maxhp = 5000;
         Go(22, 32);
         if (live) { GH_LiveStick(30, 0, 0, 1); Tics(40); GH_LiveStick(0, 0, 0, 0); Tics(4); } else PressN("wz");
         ghn_settle(200);
-        Check(Things(Hung) == 2, "%s: with both relics he lost (%d)", how, Things(Hung));
+        Check(Things(Hung) == (deaths ? 3 : 1), "%s: with the relics he lost (%d)", how, Things(Hung));
         GH_SaveNow(); h = GH_WorldHash(); Reload();
-        Check(GH_WorldHash() == h && Things(Hung) == 2 && Things(Aheads) == 1, "%s: and a saved run comes back to that", how);
+        Check(GH_WorldHash() == h && Things(Hung) == (deaths ? 3 : 1) && Things(Aheads) == 1, "%s: and a saved run comes back to that", how);
         // Shots of theirs that are still in the air hurt, and bring nobody back.
         mo = Find(Aheads);
         n = mo->health;
@@ -2605,7 +2610,7 @@ static void LastMoon(int live, int deaths)
         Check(n > 300 && mo->health <= 0, "%s: they can be beaten", how);
         Wait(4); if (live) Tics(60); ghn_settle(300);
         for (i = n = 0; i < 4; i++) { thinker_t *th; for (th = thinkercap.next; th != &thinkercap; th = th->next) if (th->function.acp1 == (actionf_p1)P_MobjThinker && Relic((mobj_t *)th) && ((mobj_t *)th)->gh.wears) { Take((mobj_t *)th); n++; break; } }
-        Check(gh_run.rack[4] == 2 && gh_run.rack[9] == 1 && !gh_run.lost[4] && !gh_run.lost[9], "%s: what was his lies there", how);
+        Check(gh_run.rack[DAWN_RELIC] == 1 && !gh_run.lost[DAWN_RELIC] && gh_run.rack[4] == (deaths ? 2 : 0) && gh_run.rack[9] == (deaths > 0) && !gh_run.lost[4] && !gh_run.lost[9], "%s: what was his lies there", how);
         Check(!GH_DoorClosed(22, 43), "%s: and the slab goes up", how);
     }
     Check(GH_DoorClosed(16, 48) && GH_DoorClosed(28, 48) && !gh_run.lit, "%s: the beacon is dark, both ways are shut", how);
@@ -2625,7 +2630,7 @@ static void LastMoon(int live, int deaths)
     Check(n && gh_run.cycle == 1 && gh_run.moon == 0 && gh_run.place == PLACE_SURFACE && !gh_run.lit && !gh_run.over, "%s: the left one leads on, to the first moon", how);
     Check(gh_run.level == 12 && gh_run.lore == 9 && x == 0 && BP()->weaponowned[wp_pistol] && !BP()->weaponowned[wp_crossbow] && !BP()->weaponowned[wp_eye], "%s: with what he learned and nothing else", how);
     y = 0; for (i = 0; i < 12; i++) y += gh_run.carried >> i & 1;
-    Check(GH_Ahead() && gh_run.arms[0] == wp_crossbow + 1 && gh_run.arms[1] == wp_eye + 1 && y == (deaths ? 3 : 1) && !was, "%s: and the last hall is told (%d)", how, y);
+    Check(gh_run.arms[0] == wp_crossbow + 1 && gh_run.arms[1] == wp_eye + 1 && y == (deaths ? 3 : 1) && !was, "%s: and the last hall is told (%d)", how, y);
     GH_SaveNow(); h = GH_WorldHash(); Reload();
     Check(GH_WorldHash() == h && gh_run.cycle == 1, "%s: and it saves", how);
 
@@ -2646,10 +2651,9 @@ static void LastMoon(int live, int deaths)
 
     // Six behind him, and somebody far off.
     Start(MODE_REACH | live, 52);
-    gh_run.moon = 5; gh_run.deaths = deaths;
+    gh_run.moon = 5; gh_run.deaths = deaths; gh_run.lost[DAWN_RELIC] = 1;
     GH_LandOn(MOON_CINDER); Tics(4); GH_SceneSkip(); ghn_settle(200);
-    Check(Things(Fars) == (deaths > 0), "%s: on the sixth somebody walks far ahead, or nobody", how);
-    if (deaths)
+    Check(Things(Fars) == 1, "%s: on the sixth somebody walks far ahead", how);
     {
         mo = Find(Fars);
         KillAll();
@@ -2663,6 +2667,81 @@ static void LastMoon(int live, int deaths)
         mo = Find(Fars);
         Check(n && (!mo || x != mo->x || y != mo->y), "%s: who walks when he does, and stands when he does", how);
     }
+}
+
+// ---------------------------------------------------------------------------
+// How every game begins
+
+static int Lying(mobj_t *mo) { return mo->type == MT_LYING; }
+static int Finds(mobj_t *mo) { return (mo->flags & MF_SPECIAL) != 0; }
+
+// Run from it: 0 stand, 1 to 8 in one direction, 9 round it, 10 away from it. How long it took.
+static int Flee(int live, int way)
+{
+    int n;
+    for (n = 0; n < 400 && gh_run.dawn == DAWN_ON; n++)
+    {
+        mobj_t *mo = Find(Keepers), *me = BP()->mo;
+        angle_t to = mo ? R_PointToAngle2(me->x, me->y, mo->x, mo->y) : 0;
+        if (live)
+        {
+            if (way && BP()->health > 0) me->angle = way < 9 ? (angle_t)(way - 1) * ANG45 : way == 9 ? to + ANG90 : to + ANG180;
+            GH_LiveStick(way ? 50 : 0, 0, 0, 1);
+            Tics(7);
+        }
+        else if (BP()->health > 0 && GH_UiScreen() == UI_NONE)
+        {
+            GH_DebugOp(15, way < 9 ? way & 3 : ((to >> 30) + (way == 9 ? 1 : 2)) & 3);
+            int t = gh_run.turns;
+            PressN(way ? "w" : "z");
+            if (gh_run.turns == t && gh_run.dawn == DAWN_ON) PressN("z");      // up against a rock
+        }
+        else ghn_settle(300);
+    }
+    GH_LiveStick(0, 0, 0, 0);
+    ghn_settle(300);
+    return gh_run.dawn == DAWN_WOKEN ? n : 10000;
+}
+
+static void Dawn(int live)
+{
+    const char *how = live ? "beginning" : "beginning, in turns";
+    int way, i, n, longest = 0, prints = 0;
+    unsigned int h;
+    mobj_t *mo;
+    GH_UiOpen(UI_NONE);
+    GH_BeginGame(MODE_REACH | live, 61);
+    ghn_settle(300); GH_SceneSkip(); ghn_settle(300);
+    Check(GH_Dawn() && Things(Keepers) == 1 && Shootable() == 1 && Things(Finds) == 0 && Things(Lying) == 0 && gh_run.relic[RL_STRIKE] == EL_FROST && BP()->health == 80, "%s: a relic, one keeper, and nothing else", how);
+    Go(gh_map.gates[0].x, gh_map.gates[0].y); GH_CheckExit(); ghn_settle(50);
+    Check(gh_run.place == PLACE_SURFACE, "%s: no way leads out of it", how);
+    Go(28, 15);
+    if (live) { GH_LiveStick(20, 0, 0, 1); Tics(40); GH_LiveStick(0, 0, 0, 0); Tics(2); } else PressN("ww");
+    mo = Find(Keepers);
+    for (i = 0; i < 40; i++) { P_DamageMobj(mo, BP()->mo, BP()->mo, 900); if (i % 4 == 3) GH_DawnTic(); }
+    Check(mo->target == BP()->mo && Things(Keepers) == 1, "%s: it comes, and can't be beaten", how);
+    GH_SaveNow(); h = GH_WorldHash(); Reload();
+    Check(GH_WorldHash() == h && GH_Dawn() && Things(Keepers) == 1, "%s: a saved run comes back to it", how);
+    for (way = 0; way <= 10; way++)
+    {
+        GH_UiOpen(UI_NONE);
+        GH_BeginGame(MODE_REACH | live, 70 + way);
+        ghn_settle(300); GH_SceneSkip(); ghn_settle(300);
+        n = Flee(live, way);
+        if (n > longest) longest = n;
+        prints += Things(BootPrints) > 20;
+        ghn_press(13); ghn_settle(300);
+    }
+    Check(longest < 10000, "%s: whatever he does, he falls (after %d %s at most)", how, live ? longest / 5 : longest, live ? "seconds" : "turns");
+    Check(prints == 11, "%s: and boot prints lead on (%d of 11)", how, prints);
+    Check(gh_run.dawn == DAWN_WOKEN && BX() == gh_map.startx && BY() == gh_map.starty && !gh_run.deaths && !gh_run.falls && !gh_run.shift && gh_run.level == 1 && gh_run.lore == 3 && gh_run.tough == 3 && gh_run.turns <= 1 && !gh_run.relic[RL_STRIKE] && !gh_run.rack[DAWN_RELIC] && gh_run.lost[DAWN_RELIC] == 1 && BP()->ammo[am_clip] == (live ? 80 : 40),
+          "%s: then the game begins, as if new, without the relic", how);
+    Check(Shootable() > 20 && Things(Finds) > 20 && Things(Lying) == 1 && Things(Keepers) == 0, "%s: with all that lives and lies there", how);
+    GH_SaveNow(); h = GH_WorldHash(); Reload();
+    Check(GH_WorldHash() == h && gh_run.dawn == DAWN_WOKEN, "%s: and saved like any other", how);
+    Die(NULL);
+    Check(gh_run.deaths == 1 && gh_run.dawn == DAWN_PAST && GH_FellLine(0) && !strstr(GH_FellLine(0), "star"), "%s: the next fall is his own", how);
+    Enter();
 }
 
 // Settings, Test levels: the two rows that begin there.
@@ -2680,7 +2759,7 @@ static void LastRows(void)
         Tics(6); GH_SceneSkip();
         ghn_settle(300);
         for (n = 0; n < 12 && !gh_run.lost[n]; n++) {}
-        Check(gh_run.place == PLACE_SURFACE && gh_run.moon == 6 && gh_run.look == MOON_NIGHT && gh_run.level == 18 && GH_ArmsCarried() == 2 && BP()->health == gh_run.maxhp && GH_UiScreen() == UI_NONE && GH_Ahead() == !row && (n < 12) == !row,
+        Check(gh_run.place == PLACE_SURFACE && gh_run.moon == 6 && gh_run.look == MOON_NIGHT && gh_run.level == 18 && GH_ArmsCarried() == 2 && BP()->health == gh_run.maxhp && GH_UiScreen() == UI_NONE && (gh_run.deaths > 0) == !row && gh_run.lost[DAWN_RELIC] && n < 12,
               "last moon: test row %d begins there, with the gear for it", row + 1);
         GH_SaveNow(); n = GH_WorldHash(); Reload();
         Check((int)GH_WorldHash() == n && gh_run.level == 18, "last moon: and is saved like any other");
@@ -2706,6 +2785,7 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "ship")) { Ship(); gh_small = 1; GH_SetSmall(1); Ship(); GH_SetSmall(0); }
     if (!*g || !strcmp(g, "vault")) Vaults();
     if (!*g || !strcmp(g, "fall")) { Falls(MODE_LIVE); Falls(0); }
+    if (!*g || !strcmp(g, "dawn")) { Dawn(MODE_LIVE); Dawn(0); }
     if (!*g || !strcmp(g, "last")) { LastRows(); LastMoon(MODE_LIVE, 2); LastMoon(MODE_LIVE, 0); }
     if (!*g || !strcmp(g, "lastturns")) { LastMoon(0, 2); LastMoon(0, 0); }
     if (!strncmp(g, "moon", 4)) Moon(atoi(g + 4));      // moon1 to moon6

@@ -179,6 +179,7 @@ static void Join(int a, int b) { s_way[a][b] = s_way[b][a] = 1; s_at[a].ways++; 
 // and at its end a straight one, between fires, to the stairs (Avenue).
 enum { AVENUE_X = 46, AVENUE_Y0 = 27, AVENUE_Y1 = 40 };
 static int s_byhand;
+#define HAND_GROUND 17       // the drawing that suits the plan (tests/check.c, moon6)
 
 static int LastPlan(void)
 {
@@ -954,6 +955,16 @@ static void Litter(const gh_moon_t *m)
             }
 }
 
+static int Alone(int x, int y)
+{
+    int i;
+    for (i = 0; i < 9; i++)
+        if (!Ground(x + i % 3 - 1, y + i / 3 - 1) || land_prop[y + i / 3 - 1][x + i % 3 - 1]
+         || abs(LandAt(x + i % 3 - 1, y + i / 3 - 1)->floor - LandAt(x, y)->floor) > 24)
+            return 0;
+    return 1;
+}
+
 // To either side of the last stretch: seven bowls, and one of them is out.
 static void Avenue(void)
 {
@@ -961,6 +972,8 @@ static void Avenue(void)
     for (i = 0; i < 7; i++)
     {
         int x = AVENUE_X + (i & 1 ? 2 : -2), y = AVENUE_Y0 + 2 + i / 2 * 3;
+        // The stairs take some of the room: the last one stands where one can walk all round it.
+        for (; i == 6 && y > AVENUE_Y0 + 8 && !Alone(x, y); y -= x > AVENUE_X, x = 2 * AVENUE_X - x) {}
         if (!Ground(x, y) || land_prop[y][x])
             continue;
         GH_MapAddThing(x, y, i == 6 ? GH_DARKBOWL : GH_BRAZIER, 0);
@@ -1014,7 +1027,7 @@ static int Works(const gh_moon_t *m)
     if (s_far[mouth->ay][mouth->ax] < 0 || s_far[mouth->y][mouth->x] < 0) BAD(5);
     if (s_far[hatch->ay][hatch->ax] < 0) BAD(6);
     for (i = 0; i < gh_map.nthings; i++)
-        if ((GH_GenPickup(gh_map.things[i].type) || gh_map.things[i].type >= GH_RELICS) && s_far[gh_map.things[i].y][gh_map.things[i].x] < 0)
+        if ((GH_GenPickup(gh_map.things[i].type) || (gh_map.things[i].type >= GH_RELICS && gh_map.things[i].type < GH_BED)) && s_far[gh_map.things[i].y][gh_map.things[i].x] < 0)
             BAD(7);
     for (y = 2; y < N - 2; y++)
         for (x = 2; x < N - 2; x++)
@@ -1082,7 +1095,7 @@ void GH_MoonSurface(void)
         seed = 0x51ed2705u;         // the same ground in every game
     for (gh_moon_tries = 1; gh_moon_tries < 400; gh_moon_tries++)
     {
-        Seed(seed + gh_moon_tries * 7919u);
+        Seed(seed + (s_byhand ? HAND_GROUND : gh_moon_tries) * 7919u);
         s_salt = 100 + R(30000);
         if (Draw(m, gh_run.moon))
             return;

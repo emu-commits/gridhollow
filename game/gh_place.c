@@ -161,7 +161,7 @@ void GH_Arrive(void)
 {
     // Not by a gate: from the pad, or where he had got to.
     gh_gate_t pad = { 0, 0, 0, 0, gh_map.startx, gh_map.starty, 90, 0 };
-    const gh_gate_t *g = s_arriving >= 0 ? &gh_map.gates[s_arriving] : s_waking && gh_run.wake ? &gh_map.gates[gh_run.wake == WAKE_HATCH ? 1 : 3] : &pad;
+    const gh_gate_t *g = s_arriving >= 0 && s_arriving < gh_map.ngates ? &gh_map.gates[s_arriving] : s_waking && gh_run.wake ? &gh_map.gates[gh_run.wake == WAKE_HATCH ? 1 : 3] : &pad;
     mobj_t *mo = players[consoleplayer].mo;
     int cx = g->ax, cy = g->ay, r, x, y, fresh = !GH_RestoreWorld(gh_run.place), woken = s_waking, lifting = s_lifting;
 

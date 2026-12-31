@@ -11,6 +11,7 @@
 #include "gh_monster.h"
 #include "gh_gen.h"
 #include "gh_keeper.h"
+#include "gh_ahead.h"
 #include "gh_boss.h"
 #include "gh_place.h"
 #include "gh_relic.h"

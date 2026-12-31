@@ -91,6 +91,7 @@ int main(int argc, char **argv)
                 printf("\n");
             }
         }
+        if (bot_verbose) printf("seed %d saw: camps %d told %d after %d falls\n", seed + i, gh_run.camp, gh_run.told, lives);
         turns += gh_run.turns;
         if (r == -1 && bot_verbose) printf("KILLED on %d by %s, potions bag %d %d\n", gh_run.depth, gh_run.killer, gh_run.bag[IT_STIM], gh_run.bag[IT_MEDKIT]);
         if (gh_run.over == 2 || gh_run.moon >= moons) wins++, whole += !lives;

@@ -849,9 +849,9 @@ static void Camp(void)
     for (k = 0; k < (int)(sizeof(left) / sizeof(left[0])); k++)
         if (left[k].moon == gh_run.moon)
             Lay(cx + left[k].dx, cy + left[k].dy, left[k].type);
-    for (y = cy - 1; y <= cy + 1; y++)
-        for (x = cx - 1; x <= cx + 2; x++)
-            if (Ground(x, y) && LandAt(x, y)->feat == FEAT_NONE)
+    for (y = cy - 3; y <= cy + 3; y++)              // near enough to see what it is
+        for (x = cx - 3; x <= cx + 3; x++)
+            if (LandInside(x, y, 1, 1, N - 2, N - 2) && Ground(x, y) && LandAt(x, y)->feat == FEAT_NONE)
                 LandAt(x, y)->feat = FEAT_CAMP;
 }
 

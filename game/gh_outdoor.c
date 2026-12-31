@@ -523,8 +523,8 @@ static void Leavings(void)
     int x, y;
     for (i = 0; i < sizeof(list) / sizeof(list[0]); i++)
         LandProp(list[i][0], list[i][1], list[i][2], list[i][3]);
-    for (y = 19; y <= 22; y++)
-        for (x = 23; x <= 26; x++)
+    for (y = 18; y <= 24; y++)
+        for (x = 22; x <= 28; x++)
             if (land_kind[y][x] == K_GROUND && LandAt(x, y)->feat == FEAT_NONE)
                 LandAt(x, y)->feat = FEAT_CAMP;
 }

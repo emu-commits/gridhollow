@@ -909,6 +909,11 @@ static int Works(const gh_moon_t *m)
                 if (!b->solid && !a->rail && b->floor < a->floor - 24 && s_far[ny][nx] < 0 && b->feat != FEAT_HAZARD)
                     BAD(7);
             }
+    Walk(1);
+    for (y = 2; y < N - 2; y++)
+        for (x = 2; x < N - 2; x++)
+            if (land_kind[y][x] == K_GROUND && s_far[y][x] < 0 && !LandAt(x, y)->peak && !land_prop[y][x])
+                BAD(7);
     return 1;
 }
 
@@ -930,6 +935,7 @@ static int Draw(const gh_moon_t *m, int n)
     Stairs(m);
     if (!Ledge(m)) BAD(1);
     if (!Mouth(m)) BAD(2);
+    CloseOff(m);        // what those have cut off, too: a pocket between rocks is a trap at full speed
     gh_map.ngates = 4;
     Landmark();
     Camp();

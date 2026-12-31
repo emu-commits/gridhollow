@@ -528,7 +528,8 @@ int LiveFloor(int maxtics)
             BStyle(t, best, off, tics, &fwd, &side);
             // Dancing in and out of its sight for half a minute: stand and turn to it.
             if (t != foe || t->health != foehp) { foe = t; foehp = t->health; dance = 0; }
-            else if (++dance > 260) fwd = side = 0;
+            else if (++dance > 520) goto walk;      // something is in between: leave it
+            else if (dance > 260) fwd = side = 0;
         }
         else
         walk:

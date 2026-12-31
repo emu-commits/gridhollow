@@ -1570,7 +1570,7 @@ static int Heal(int n)
 {
     player_t *p = Pl();
     int before = p->health;
-    if (before >= gh_run.maxhp)
+    if (before <= 0 || before >= gh_run.maxhp)      // what a relic or a blast does after his death can't help him
         return 0;
     p->health = before + n > gh_run.maxhp ? gh_run.maxhp : before + n;
     p->mo->health = p->health;

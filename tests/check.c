@@ -511,6 +511,8 @@ static void Descent(void)
     hp = BP()->health;
     for (i = 0; i < 200 && GH_UiScreen() != UI_DEAD; i++) ghn_tic();
     Check(hp <= 0 && GH_UiScreen() == UI_DEAD, "a level gained while dying doesn't undo the death");
+    BP()->health = 0;
+    Check(GH_Mend(9) == 0 && BP()->health == 0, "nor does a relic that heals him");
     // Picking a level, with a frame drawn before the level loads: once sent
     // you back to the title.
     GH_UiOpen(UI_TITLE);

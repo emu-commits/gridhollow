@@ -70,8 +70,16 @@ int main(int argc, char **argv)
         }
         if (r != 1 && r != -1 && bot_verbose)
         {
-            int x, y;
+            int x, y, t;
             printf("ended at %d,%d on moon %d place %d, exit %d,%d; floor heights, r: rail, #: solid\n", BX(), BY(), gh_run.look, gh_run.place, gh_map.exitx, gh_map.exity);
+            for (t = 0; t < gh_map.ngates; t++)
+                printf("   gate %d at %d,%d to place %d gate %d, comes out at %d,%d\n", t, gh_map.gates[t].x, gh_map.gates[t].y, gh_map.gates[t].place, gh_map.gates[t].gate, gh_map.gates[t].ax, gh_map.gates[t].ay);
+            for (thinker_t *th = thinkercap.next; th != &thinkercap; th = th->next)
+            {
+                mobj_t *mo = (mobj_t *)th;
+                if (th->function.acp1 == (actionf_p1)P_MobjThinker && P_AproxDistance(mo->x - BP()->mo->x, mo->y - BP()->mo->y) < 160 * FRACUNIT)
+                    printf("   type %d (thing %d) at %d,%d z %d flags %x health %d\n", mo->type, mo->info->doomednum, mo->x >> 16, mo->y >> 16, mo->z >> 16, mo->flags, mo->health);
+            }
             for (y = BY() + 5; y >= BY() - 5; y--)
             {
                 for (x = BX() - 6; x <= BX() + 6; x++)

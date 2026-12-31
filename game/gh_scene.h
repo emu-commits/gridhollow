@@ -24,6 +24,7 @@ void GH_SceneArm(void);          // a run starts from the menu: play its level's
 void GH_SceneFloorStarted(void); // the player stands in the level: an armed scene begins
 void GH_SceneArmLeave(void);     // or it opens with the ship leaving, for trying things out
 int GH_SceneHome(void);          // the ship leaves the last one, and GH_FlyHome's end follows
+void GH_HomePicture(void);
 int GH_SceneOn(void);            // somebody goes on down, and GH_WalkOn follows
 int GH_SceneLeave(void);         // the ship leaves this moon, and GH_LeaveMoon follows; 0: no scene here
 void GH_SceneForget(void);       // the level is going away

@@ -940,6 +940,8 @@ static int Homeward(int t)
     int rows = GH_ViewRows(), i, look = 0;
     if (t <= GONE)
         return 0;
+    if (t >= HOME)
+        rows = GH_ScreenRows();
     memset(I_VideoBuffer, 0, SCREENWIDTH * rows);
     GH_Stars(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 260, 4321);
     for (i = GH_GAME_MOONS - 1; i >= 0; i--)
@@ -964,6 +966,8 @@ static int Homeward(int t)
     return 1;
 }
 
+void GH_HomePicture(void) { Homeward(HOME); }      // what the last screen stands on
+
 static void HomeAfter(void)
 {
     GH_FallLeave();
@@ -980,14 +984,14 @@ static mobj_t *s_goer;
 
 static void OnBegin(void)
 {
-    float x = (gh_map.exitx - 5.6f) * GH_CELL, y = (gh_map.exity + 0.5f) * GH_CELL;
+    float x = (gh_map.exitx - 4.1f) * GH_CELL, y = (gh_map.exity + 0.5f) * GH_CELL;
     s_goer = P_SpawnMobj((int)(x * 65536), (int)(y * 65536), ONFLOORZ, MT_FAR);
     s_goer->angle = ANG180;
 }
 
 static void OnTic(int t)
 {
-    float x = (gh_map.exitx - 5.6f) * GH_CELL - (t > 14 ? (t - 14) * 3.1f : 0), y = (gh_map.exity + 0.5f) * GH_CELL;
+    float x = (gh_map.exitx - 4.1f) * GH_CELL - (t > 14 ? (t - 14) * 3.1f : 0), y = (gh_map.exity + 0.5f) * GH_CELL;
     if (s_goer)
     {
         P_UnsetThingPosition(s_goer);
@@ -997,7 +1001,7 @@ static void OnTic(int t)
         s_goer->z = s_goer->subsector->sector->floorheight;
         P_SetMobjState(s_goer, t > 14 ? S_FAR_RUN1 + (t / 6 & 3) : S_FAR_STND);
     }
-    Camera((gh_map.exitx - 1.2f) * GH_CELL, y + 6, gh_map.c[gh_map.exity][gh_map.exitx - 4].floor + 50, ANG180, -6 - (int)(10 * Smooth(t, 30, 150)));
+    Camera((gh_map.exitx - 2.6f) * GH_CELL, y + 4, gh_map.c[gh_map.exity][gh_map.exitx - 4].floor + 46, ANG180, -4 - (int)(14 * Smooth(t, 30, 130)));
 }
 
 static void NoSprites(int t) { (void)t; }

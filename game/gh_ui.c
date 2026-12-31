@@ -796,7 +796,14 @@ static void DrawEnd(int won)
 {
     char buf[80];
     int y = gh_small ? 34 : 44, i;
-    GH_TitlePicture(won ? 14 : 22);
+    if (won && GH_MODE() == MODE_REACH)
+    {
+        GH_HomePicture();
+        for (i = 0; i < SCREENWIDTH * GH_ScreenRows(); i++)
+            I_VideoBuffer[i] = colormaps[14 * 256 + I_VideoBuffer[i]];
+    }
+    else
+        GH_TitlePicture(won ? 14 : 22);
     GH_LettersCentred(gh_small ? 24 : 32, !won ? "You died" : GH_MODE() == MODE_REACH ? "You flew home" : "You made it out", LETTERS_SMALL);
     if (won)
         snprintf(buf, sizeof(buf), GH_MODE() == MODE_GATEHOUSE

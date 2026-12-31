@@ -333,7 +333,7 @@ static void TwoDoors(const gh_moon_t *m, int hall)
             c->room = 0;
             c->floor = hall * 8 + (i > 1 ? (side ? 16 : -16) * (i - 1) : 0);
             c->ceil = c->floor + 112;
-            c->light = side ? 128 + 14 * i : 112 - 12 * i;
+            c->light = side ? 144 + 12 * i : 176 - 20 * i;
             if (i == 8)
                 c->feat = side ? FEAT_HOME : FEAT_ON;
         }
@@ -452,8 +452,8 @@ void GH_Vault(void)
         gh_map.exitx = MID;
         gh_map.exity = 48;
     }
-    GH_MapAddThing(MID - 3, 48, 48, 0);
-    GH_MapAddThing(MID + 3, 48, 48, 0);
+    GH_MapAddThing(MID - 3, GH_LastMoon() ? 50 : 48, 48, 0);        // there, out of the way of the two doors
+    GH_MapAddThing(MID + 3, GH_LastMoon() ? 50 : 48, 48, 0);
     gh_map.ngates = 1;
     if (GH_LastMoon())
     {

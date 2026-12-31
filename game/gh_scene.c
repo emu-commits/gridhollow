@@ -9,8 +9,8 @@
 //
 // How it works
 // - A scene is a line in s_scenes: how long it is, what to do at its start, on
-//   every tic and at its end, and what to add to the picture. Two so far: the ship
-//   coming down on a moon, and the ship leaving one.
+//   every tic and at its end, and what to add to the picture. So far: the ship coming
+//   down on a moon, leaving one, flying home, and somebody going on down.
 // - The landing plays when a new run starts from the menu, and whenever the ship sets
 //   him down. The run is saved first, so a run that is continued never shows it again.
 // - Leaving plays when he steps on a moon's red pad: the ship lifts off, then a look
@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "gh_scene.h"
+#include "gh_fall.h"
 #include "gh_level.h"
 #include "gh_look.h"
 #include "gh_monster.h"
@@ -294,6 +295,8 @@ static item_t *PutCloud(float x, float y, float z, float r, float flat, int tone
 static int Shut(void)           // is there still a slab before the beacon?
 {
     int x, y;
+    if (GH_LastMoon())
+        return !gh_run.lit;
     for (y = 0; y < gh_map.h; y++)
         for (x = 0; x < gh_map.w; x++)
             if (gh_map.c[y][x].door == DOOR_SEALED && GH_DoorClosed(x, y))
@@ -313,8 +316,8 @@ static void Beam(void)
     float x = (gh_map.exitx + 0.5f) * GH_CELL, y = (gh_map.exity + 0.5f) * GH_CELL, z = c->floor, sx, sy, tx, ty = -1e6f, rx, far;
     vissprite_t *v;
     item_t *it;
-    if (!gh_run.active || GH_MODE() != MODE_REACH || gh_run.place == PLACE_SHIP || (under && Shut()))
-        return;
+    if (!gh_run.active || GH_MODE() != MODE_REACH || gh_run.place == PLACE_SHIP || ((under || GH_LastMoon()) && Shut()))
+        return;                             // over the last vault there is none until he lights it
     if (under && gh_run.place != PLACE_VAULT && gh_run.place != PLACE_DEEP)
         return;
     if (roof && !under)
@@ -842,41 +845,11 @@ static void Glow(float x, float y, float r, int tone, float alpha)
     Paint(&it, x - r, x + r);
 }
 
-// The moon falls away behind; ahead, the next ones, each with a light on it.
-static int Space(int t)
+// The ship, small against the dark: the picture that comes nearest to the size it has by now.
+static void ShipAway(float wide, float x, float y)
 {
-    float k = (t - GONE) / (float)(AWAY - GONE), go = 1 - (1 - k) * (1 - k), wide, x, y;
-    int rows = GH_ViewRows(), i, best = 0, bestw = 0;
-    float up = gh_small ? 0.85f : 1;
+    int i, best = 0, bestw = 0;
     item_t it;
-    if (t <= GONE)
-        return 0;
-    memset(I_VideoBuffer, 0, SCREENWIDTH * rows);
-    GH_Stars(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 260, 1234 + gh_run.moon);
-    for (i = 0; i < 2; i++)
-    {
-        int look = GH_MoonOffer(i);
-        float r = i ? 5.5f : 8.5f;
-        x = i ? 271 : 238;
-        y = (i ? 60 : 43) * up;
-        if (look < 0)
-            continue;
-        GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, x, y, r, look, 0.75f, -0.4f, 0.4f);
-        I_VideoBuffer[(int)(y + r * 0.3f) * SCREENWIDTH + (int)(x - r * 0.4f)] = 161;
-    }
-    {
-        float r = 236 - 84 * go, top = 56 + 52 * go;
-        GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 118 - 20 * go, (top + r) * up, r, gh_run.look, 0.75f, -0.5f, 0.42f);
-        // The beacon he has lit.
-        x = 118 - 20 * go - 0.42f * r;
-        y = (top + 0.34f * r) * up;
-        Glow(x, y, 9 - 3 * go + Any(t, 50), TONE_EMBER, 0.75f);
-        Glow(x, y, 3.2f - go, TONE_WHITE, 1);
-    }
-    // The ship: the picture that comes nearest to the size it has by now.
-    wide = 92 * (1 - go) * (1 - go) + 5;
-    x = 96 + 126 * go;
-    y = (120 - 70 * go) * up;
     for (i = 0; i < (int)(sizeof(s_leavepics) / sizeof(s_leavepics[0])); i++)
     {
         char name[9];
@@ -908,15 +881,140 @@ static int Space(int t)
         Glow(x - wide * 0.08f, y + wide * 0.05f, 2.5f + wide * 0.16f, TONE_EMBER, 0.75f);
         Glow(x - wide * 0.08f, y + wide * 0.05f, 1.5f + wide * 0.06f, TONE_WHITE, 0.9f);
     }
+}
+
+
+// The moon falls away behind; ahead, the next ones, each with a light on it.
+static int Space(int t)
+{
+    float k = (t - GONE) / (float)(AWAY - GONE), go = 1 - (1 - k) * (1 - k), x, y;
+    int rows = GH_ViewRows(), i;
+    float up = gh_small ? 0.85f : 1;
+    if (t <= GONE)
+        return 0;
+    memset(I_VideoBuffer, 0, SCREENWIDTH * rows);
+    GH_Stars(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 260, 1234 + gh_run.moon);
+    for (i = 0; i < 2; i++)
+    {
+        int look = GH_MoonOffer(i);
+        float r = i ? 5.5f : 8.5f;
+        x = i ? 271 : 238;
+        y = (i ? 60 : 43) * up;
+        if (look < 0)
+            continue;
+        GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, x, y, r, look, 0.75f, -0.4f, 0.4f);
+        if (gh_run.moon < GH_GAME_MOONS - 2)        // the last of them is dark
+            I_VideoBuffer[(int)(y + r * 0.3f) * SCREENWIDTH + (int)(x - r * 0.4f)] = 161;
+    }
+    {
+        float r = 236 - 84 * go, top = 56 + 52 * go;
+        GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 118 - 20 * go, (top + r) * up, r, gh_run.look, 0.75f, -0.5f, 0.42f);
+        // The beacon he has lit.
+        x = 118 - 20 * go - 0.42f * r;
+        y = (top + 0.34f * r) * up;
+        Glow(x, y, 9 - 3 * go + Any(t, 50), TONE_EMBER, 0.75f);
+        Glow(x, y, 3.2f - go, TONE_WHITE, 1);
+    }
+    ShipAway(92 * (1 - go) * (1 - go) + 5, 96 + 126 * go, (120 - 70 * go) * up);
+    return 1;
+}
+// ---------------------------------------------------------------------------
+
+// Flying home: the same ship from the same pad; then all seven, seen from far off, and the
+// light on each goes out, the first one first.
+#define OUT_FROM (GONE + 58)
+#define OUT_EACH 17
+#define HOME (OUT_FROM + 7 * OUT_EACH + 62)
+
+static int HomeDark(int t)
+{
+    if (t < GONE + 8)
+        return LeavingDark(t);
+    return t > HOME - 26 ? (t - HOME + 26) * 31 / 26 : 0;
+}
+
+static int Homeward(int t)
+{
+    static const short at[GH_GAME_MOONS][3] = { { 52, 112, 27 }, { 118, 74, 18 }, { 74, 34, 11 }, { 170, 116, 14 }, { 176, 42, 9 }, { 232, 82, 11 }, { 262, 38, 6 } };
+    float k = (t - GONE) / (float)(HOME - GONE), up = gh_small ? 0.85f : 1;
+    int rows = GH_ViewRows(), i, look = 0;
+    if (t <= GONE)
+        return 0;
+    memset(I_VideoBuffer, 0, SCREENWIDTH * rows);
+    GH_Stars(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 260, 4321);
+    for (i = GH_GAME_MOONS - 1; i >= 0; i--)
+    {
+        float r = at[i][2] * (1.12f - 0.2f * k), x = 160 + (at[i][0] - 160) * (1.1f - 0.16f * k), y = (80 + (at[i][1] - 80) * (1.1f - 0.16f * k)) * up;
+        int out = t - (OUT_FROM + i * OUT_EACH);
+        look = i == GH_GAME_MOONS - 1 ? gh_run.look : i < gh_run.look ? i : i + 1;
+        GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, x, y, r, look, 0.75f, -0.4f, 0.42f);
+        x -= r * 0.36f;
+        y += r * 0.3f;
+        if (out > 8)
+            continue;
+        Glow(x, y, (3.5f + r * 0.16f) * (out > 0 ? 1 - out / 9.0f : 1) + Any(t + i, 50) * 0.8f, TONE_EMBER, 0.75f);
+        Glow(x, y, 1.6f + r * 0.03f, TONE_WHITE, out > 0 ? 0.5f : 1);
+    }
+    {
+        float go = Clampf((t - GONE) / 150.0f, 0, 1);
+        go = 1 - (1 - go) * (1 - go);
+        if (go < 1)
+            ShipAway(58 * (1 - go) * (1 - go) + 4, 214 + 92 * go, (132 - 18 * go) * up);
+    }
     return 1;
 }
 
-// ---------------------------------------------------------------------------
+static void HomeAfter(void)
+{
+    GH_FallLeave();
+    gh_run.over = 2;
+    GH_Log("You flew home.");
+    GH_SaveDelete();
+    GH_UiOpen(UI_WON);
+}
 
-enum { SC_LANDING, SC_LEAVING };
+// Going on: from beside the last beacon, somebody walks off down the stair behind the left
+// of the two doors, into the dark.
+#define ON 176
+static mobj_t *s_goer;
+
+static void OnBegin(void)
+{
+    float x = (gh_map.exitx - 5.6f) * GH_CELL, y = (gh_map.exity + 0.5f) * GH_CELL;
+    s_goer = P_SpawnMobj((int)(x * 65536), (int)(y * 65536), ONFLOORZ, MT_FAR);
+    s_goer->angle = ANG180;
+}
+
+static void OnTic(int t)
+{
+    float x = (gh_map.exitx - 5.6f) * GH_CELL - (t > 14 ? (t - 14) * 3.1f : 0), y = (gh_map.exity + 0.5f) * GH_CELL;
+    if (s_goer)
+    {
+        P_UnsetThingPosition(s_goer);
+        s_goer->x = (int)((x < (gh_map.exitx - 13.6f) * GH_CELL ? (gh_map.exitx - 13.6f) * GH_CELL : x) * 65536);
+        s_goer->y = (int)(y * 65536);
+        P_SetThingPosition(s_goer);
+        s_goer->z = s_goer->subsector->sector->floorheight;
+        P_SetMobjState(s_goer, t > 14 ? S_FAR_RUN1 + (t / 6 & 3) : S_FAR_STND);
+    }
+    Camera((gh_map.exitx - 1.2f) * GH_CELL, y + 6, gh_map.c[gh_map.exity][gh_map.exitx - 4].floor + 50, ANG180, -6 - (int)(10 * Smooth(t, 30, 150)));
+}
+
+static void NoSprites(int t) { (void)t; }
+static void OnEnd(void)
+{
+    if (s_goer)
+        P_RemoveMobj(s_goer);
+    s_goer = NULL;
+}
+static int OnDark(int t) { return t < 10 ? 20 - 2 * t : t > ON - 60 ? (t - ON + 60) * 31 / 60 : 0; }
+
+enum { SC_LANDING, SC_LEAVING, SC_HOME, SC_ON };
 static const scene_t s_scenes[] = {
     { OVER, NULL, LandingBegin, LandingTic, LandingSprites, LandingEnd, NULL, LandingDark, NULL },
     { AWAY, "", LeavingBegin, LeavingTic, LeavingSprites, LeavingEnd, GH_LeaveMoon, LeavingDark, Space },
+    { HOME, "", LeavingBegin, LeavingTic, LeavingSprites, LeavingEnd, HomeAfter, HomeDark, Homeward },
+    { ON, "", OnBegin, OnTic, NoSprites, OnEnd, GH_WalkOn, OnDark, NULL },
 };
 
 static const scene_t *SceneFor(int mode, int depth)
@@ -989,6 +1087,22 @@ int GH_SceneLeave(void)
     if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_SURFACE)
         return 0;
     Play(&s_scenes[SC_LEAVING]);
+    return 1;
+}
+
+int GH_SceneHome(void)
+{
+    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_SURFACE)
+        return 0;
+    Play(&s_scenes[SC_HOME]);
+    return 1;
+}
+
+int GH_SceneOn(void)
+{
+    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_VAULT)
+        return 0;
+    Play(&s_scenes[SC_ON]);
     return 1;
 }
 

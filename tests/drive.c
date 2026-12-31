@@ -8,6 +8,7 @@
 //     .KEY       press it and run one tic only (to stop inside a scene)
 //     cam=X,Y,HEIGHT,DEGREES  look from anywhere (units)
 //     at=MOONS,LOOK,PLACE  a new game, that many moons behind him, on that one (MOON_*, PLACE_*)
+//     deaths=N   the at= that follows is of somebody who died N times and lost three relics
 //     by=EDNUM,D look north at the first thing of that number, from D units
 //     +N         run N tics            tap=X,Y      tap a screen row
 //     look=YAW,ROWS  drag the picture (65536 to a circle, left is +; rows, up is +)
@@ -46,7 +47,7 @@ static void Shot(const char *path)
 
 int main(int argc, char **argv)
 {
-    int i = 2;
+    int i = 2, died = 0;
     for (; i < argc; i++)
     {
         if (!strcmp(argv[i], "small")) gh_small = 1;
@@ -78,6 +79,7 @@ int main(int argc, char **argv)
             // straight to place d (PLACE_*) of moon b (MOON_*), a moons behind him, with a crossbow
             GH_UiOpen(UI_NONE);
             GH_NewRun(MODE_REACH | MODE_LIVE, ghn_seed ? ghn_seed : 100);
+            if (died) gh_run.deaths = died, gh_run.lost[0] = gh_run.lost[5] = gh_run.lost[10] = 1;
             gh_run.moon = a, gh_run.look = b, gh_run.been |= 1 << b;
             GH_FallLand();
             gh_run.place = d;
@@ -85,6 +87,7 @@ int main(int argc, char **argv)
             GH_DebugOp(20, 11);
             ghn_settle(200);
         }
+        else if (sscanf(c, "deaths=%d", &a) == 1) died = a;     // for the at= that follows
         else if (sscanf(c, "st=%d", &a) == 1) printf("st %d = %d\n", a, GH_DebugState(a));
         else if (sscanf(c, "by=%d,%d", &a, &b) == 2)
         {

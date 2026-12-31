@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "gh_sky.h"
+#include "gh_rpg.h"
 #include "gh_level.h"
 #include "gh_moon.h"
 
@@ -329,6 +330,8 @@ void GH_SkySpace(int left, int right)
             continue;
         // Columns run from right to left on the screen; so does its light.
         GH_Globe(sky, ROWS, 1, COLS, ROWS, cx, cy, r, look, 0.75f, -0.4f, 0.42f);
+        if (gh_run.moon >= GH_GAME_MOONS - 1)
+            continue;                       // the last one is dark
         // One beacon, on the side that lies in the dark.
         for (y = -3; y <= 3; y++)
             for (x = -3; x <= 3; x++)

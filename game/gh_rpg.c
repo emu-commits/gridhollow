@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "gh_rpg.h"
+#include "gh_ahead.h"
 #include "gh_boss.h"
 #include "gh_arms.h"
 #include "gh_fall.h"
@@ -32,8 +33,10 @@
 #include "gh_place.h"
 #include "gh_relic.h"
 #include "gh_scene.h"
+#include "gh_save.h"
 #include "gh_ship.h"
 #include "gh_turn.h"
+#include "gh_ui.h"
 
 #include "doomdef.h"
 #include "doomstat.h"
@@ -451,6 +454,14 @@ static int Survive(player_t *p, int damage);
 #define KEEP_FIERCE 22          // the keepers begin hard and grow less
 #endif
 
+// And every time he walked on past the last beacon (GH_WalkOn): he keeps his health and
+// his skills then, but not his weapons and relics.
+#ifndef CYCLE_TOUGH
+#define CYCLE_TOUGH 70
+#define CYCLE_FIERCE 220
+#define CYCLE_KEEP 90
+#endif
+
 static int Harder(int damage, int times, int by)
 {
     if (times == by)
@@ -463,7 +474,7 @@ int GH_MoonTough(void)
 {
     if (GH_MODE() != MODE_REACH)
         return 100;
-    return (100 + gh_run.moon * MOON_TOUGH) * (GH_Live() ? FOE_HEALTH : 100) / 100 * GH_FallTough() / 100;
+    return (100 + gh_run.moon * MOON_TOUGH + gh_run.cycle * CYCLE_TOUGH) * (GH_Live() ? FOE_HEALTH : 100) / 100 * GH_FallTough() / 100;
 }
 
 static void Practise(int sk, int n);
@@ -535,6 +546,8 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             return 0;
         }
         damage = DepthDamage(GH_Dice(src->rdice, src->rsides));
+        if (source->type == MT_AHED)
+            damage = GH_AheadHarm(source, inflictor->type, damage);
         if (p && GH_Live() && inflictor->type == MT_SHIV && gh_run.chill < 40)
             gh_run.chill = 40;          // cold: he is slow for a second
     }
@@ -556,6 +569,8 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
                          16 * m->xp * (damage < t->health ? damage : t->health) / GH_FullOf(t));
             if (!s_burning)
                 GH_RelicStrike(t, damage);
+            if (t->type == MT_AHED && damage < t->health)
+                GH_AheadHurt(t);
         }
     }
     else
@@ -570,7 +585,7 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
         if (source && GH_IsKeeper(source->type) && !GH_Live())
             damage = damage * 2 / 5;    // its dice are for a fight where he can step aside
         if (source != t)
-            damage = GH_FallHarm(source, Harder(damage, (source && GH_IsKeeper(source->type) ? 100 + gh_run.moon * KEEP_FIERCE : 100 + gh_run.moon * MOON_FIERCE) * GH_FallFierce() / 100, 100));
+            damage = GH_FallHarm(source, Harder(damage, (source && GH_IsKeeper(source->type) ? 100 + gh_run.moon * KEEP_FIERCE + gh_run.cycle * CYCLE_KEEP : 100 + gh_run.moon * MOON_FIERCE + gh_run.cycle * CYCLE_FIERCE) * GH_FallFierce() / 100, 100));
         if (gh_run.fx[FX_WARD] > 0)
             damage = (damage + 1) / 2;
         if (GH_RelicGuards())
@@ -1158,12 +1173,14 @@ void A_GhSeek(mobj_t *orb)
     angle_t to, lean = ANG45 / 5;
     if (!(orb->flags & MF_MISSILE))
         return;
+    if (orb->target && !orb->target->player)        // somebody else's: it looks for him
+        best = Pl()->health > 0 && P_CheckSight(orb, Pl()->mo) ? Pl()->mo : NULL;
     for (th = thinkercap.next; th != &thinkercap; th = th->next)
     {
         mobj_t *t = (mobj_t *)th;
         fixed_t d;
         angle_t off;
-        if (th->function.acp1 != (actionf_p1)P_MobjThinker || !(t->flags & MF_COUNTKILL) || t->health <= 0)
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || !(t->flags & MF_COUNTKILL) || t->health <= 0 || (orb->target && !orb->target->player))
             continue;
         d = P_AproxDistance(t->x - orb->x, t->y - orb->y);
         off = R_PointToAngle2(orb->x, orb->y, t->x, t->y) - orb->angle;
@@ -1174,6 +1191,12 @@ void A_GhSeek(mobj_t *orb)
     }
     if (best == NULL)
         return;
+    if (best->player)
+    {
+        near = P_AproxDistance(best->x - orb->x, best->y - orb->y);
+        speed = speed / 8 * GH_LIVE_BALL;
+        lean = ANG45 / 18;
+    }
     to = R_PointToAngle2(orb->x, orb->y, best->x, best->y) - orb->angle;
     if (to < ANG180)
         orb->angle += to < lean ? to : lean;
@@ -1205,6 +1228,8 @@ int GH_IdleFrame(state_t *st)
 void A_GhShatter(mobj_t *shard)
 {
     thinker_t *th;
+    if (shard->target && !shard->target->player)
+        return;
     for (th = thinkercap.next; th != &thinkercap; th = th->next)
     {
         mobj_t *t = (mobj_t *)th;
@@ -1709,16 +1734,20 @@ void GH_FloorStarted(void)
             GH_Log("Floor %d.", gh_run.depth);
         else if (gh_run.place == PLACE_SURFACE)
         {
-            GH_Log("%s. The light stands over the vault.", gh_moons[gh_run.look].name);
+            if (GH_LastMoon())
+                GH_Log("%s. No light here. Follow the fires.", gh_moons[gh_run.look].name);
+            else
+                GH_Log("%s. The light stands over the vault.", gh_moons[gh_run.look].name);
             GH_Log("There is a cave, if you want one.");
         }
     }
     if (GH_MODE() == MODE_REACH && gh_run.place != PLACE_SHIP)
     {
-        if (gh_run.place != PLACE_SURFACE)
+        if (gh_run.place != PLACE_SURFACE || GH_LastMoon())
             GH_ShipLend();          // a test level begins under the ground
         GH_FallNote();
         GH_FallArrive(1);
+        GH_AheadLand();
     }
 }
 
@@ -1731,10 +1760,13 @@ void GH_NextFloor(void)
             GH_LeaveMoon();
         return;
     }
+    if (GH_MODE() == MODE_REACH)
+    {
+        GH_FlyHome();
+        return;
+    }
     if (GH_MODE() != MODE_DESCENT || gh_run.depth >= GH_LAST_FLOOR)
     {
-        if (GH_MODE() == MODE_REACH)
-            GH_FallLeave();
         gh_run.over = 2;
         GH_Log("You made it out.");
         return;
@@ -1769,8 +1801,54 @@ void GH_LeaveMoon(void)
     NewPlace(PLACE_SHIP);
 }
 
+// The ship is seen leaving the last moon, and what it leaves behind.
+void GH_FlyHome(void)
+{
+    if (GH_Lift())
+        return;
+    if (GH_SceneHome())
+        return;
+    GH_FallLeave();
+    gh_run.over = 2;
+    GH_SaveDelete();
+    GH_UiOpen(UI_WON);
+}
+
+// All seven again, and what lives there is harder. What he has learned he keeps; what he
+// carries he doesn't.
+void GH_WalkOn(void)
+{
+    gh_run_t was = gh_run;
+    player_t *p = Pl();
+    int i, n = 0;
+    was.arms[0] = was.arms[1] = 0;
+    for (i = 0; i < NUMWEAPONS; i++)
+        if (i != wp_fist && p->weaponowned[i] && n < 2)
+            was.arms[n++] = i + 1;
+    was.carried = 0;
+    for (i = 0; i < 12; i++)
+        if (was.rack[i] || was.lost[i] || was.taken == i + 1)
+            was.carried |= 1 << i;
+    GH_NewRun(was.mode, was.seed * 2654435761u + 77);
+    gh_run.cycle = was.cycle + 1;
+    gh_run.arms[0] = was.arms[0];
+    gh_run.arms[1] = was.arms[1];
+    gh_run.carried = was.carried;
+    gh_run.level = was.level;
+    gh_run.xp = was.xp;
+    gh_run.might = was.might;
+    gh_run.aim = was.aim;
+    gh_run.tough = was.tough;
+    gh_run.lore = was.lore;
+    memcpy(gh_run.use, was.use, sizeof(gh_run.use));
+    gh_run.maxhp = was.maxhp;
+    gh_run.kills = was.kills;
+    GH_SceneArm();
+}
+
 void GH_LandOn(int look)
 {
+    gh_run.prev = gh_run.look + 1;
     gh_run.look = look;
     gh_run.been |= 1 << look;
     GH_FallLand();
@@ -1778,18 +1856,38 @@ void GH_LandOn(int look)
     GH_SceneArm();
 }
 
-// By the fire of whoever is ahead. Each says a little, and only once.
+int GH_LastMoon(void) { return GH_MODE() == MODE_REACH && gh_run.moon >= GH_GAME_MOONS - 1; }
+
+// Where somebody has stopped before him. Each place says a little, and only once; what
+// lies there is in Camp (gh_moon.c), Leavings (gh_outdoor.c) and Hall (gh_vault.c).
 static void AtCamp(void)
 {
-    static const char *const line[GH_GAME_MOONS] = {
-        "", "The fire is warm. Nobody is here.", "One bedroll. One cup. Both washed.", "Boot prints lead on from here, towards the light.",
-        "The coffee is still hot.", "They mended a glove here. It's the left one, like yours.", "The fire was laid for two.",
+    static const char *const say[GH_GAME_MOONS][2] = {
+        { "A body", "Not one of the crew. The suit is a salvager's." },
+        { "The survey's maps", "Nine of them, of one vault. No two agree." },
+        { "Recorded today", "" },
+        { "The seventh surveyor", "Dead for years. That is the whole crew." },
+        { "A warm fire", "" },
+        { "Nobody is here", "The fire was laid for two." },
+        { "", "" },
     };
+    int at = gh_run.moon % GH_GAME_MOONS;
+    char line[64];
+    if (GH_LastMoon())
+    {
+        GH_AheadCamp();
+        return;
+    }
     if (gh_run.camp >> gh_run.moon & 1)
         return;
     gh_run.camp |= 1 << gh_run.moon;
-    GH_Notice("A camp", line[gh_run.moon % GH_GAME_MOONS]);
-    GH_Log("A camp. %s", line[gh_run.moon % GH_GAME_MOONS]);
+    snprintf(line, sizeof(line), "%s", say[at][1]);
+    if (at == 2)
+        snprintf(line, sizeof(line), "\"%s was easy. On to the next.\"", gh_run.prev ? gh_moons[gh_run.prev - 1].name : "That one");
+    if (at == 4)
+        snprintf(line, sizeof(line), "A %s stands beside it, worn like yours.", GH_WeaponName(GH_AheadLeft() >= 0 ? GH_AheadLeft() : wp_pistol));
+    GH_Notice(say[at][0], line);
+    GH_Log("%s. %s", say[at][0], line);
 }
 
 void GH_CheckExit(void)
@@ -1805,6 +1903,19 @@ void GH_CheckExit(void)
         AtCamp();
     else if (feat == FEAT_BRINK)
         GH_Notice("Deeper", "Die down there, and you lose all this moon gave you.");
+    else if (feat == FEAT_LAMP)
+        GH_AheadLight();
+    else if (feat == FEAT_SIGNON)
+        GH_Notice("Walk on", "Seven more, and harder. You keep what you learned.");
+    else if (feat == FEAT_SIGNHOME)
+        GH_Notice("Fly home", "The ship is waiting. This is the end of it.");
+    else if (feat == FEAT_ON)
+    {
+        if (!GH_SceneOn())
+            GH_WalkOn();
+    }
+    else if (feat == FEAT_HOME)
+        GH_FlyHome();
 }
 
 void GH_EndTurn(void)

@@ -67,8 +67,10 @@ int GH_KeeperOf(int look)
 {
     static const short of[NUM_MOONS] = {
         [MOON_OCHRE] = GH_KEEPER, [MOON_PALE] = GH_IDOL, [MOON_CINDER] = GH_HULK, [MOON_SALT] = GH_DIVER,
-        [MOON_FEN] = GH_STALKER, [MOON_SCRAP] = GH_SIEGE, [MOON_NIGHT] = GH_KEEPER,
+        [MOON_FEN] = GH_STALKER, [MOON_SCRAP] = GH_SIEGE, [MOON_NIGHT] = GH_KEEPER,      // that one comes last (above)
     };
+    if (GH_LastMoon())
+        return GH_Ahead() ? GH_AHEAD : 0;
     return of[look];
 }
 

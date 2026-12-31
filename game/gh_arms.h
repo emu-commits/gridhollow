@@ -31,4 +31,6 @@ int GH_ArmsKill(struct mobj_s *t);      // what a fallen creature leaves. 1: not
 void GH_ArmsSupply(struct mobj_s *t, int percent);  // the same, by chance or for certain
 void GH_ArmsTrim(struct player_s *p);   // a save from when he carried them all: the best two stay
 
+int GH_ArmsType(int wp);        // how it lies on the floor: a mobjtype_t, or -1
+
 #endif

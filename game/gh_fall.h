@@ -46,4 +46,8 @@ int GH_Fall(void);                  // the body lies still: 1 if he gets another
 void GH_FallWoken(void);            // he is back on the surface
 const char *GH_FellLine(int n);     // for the screen after it: lines 0, 1, ...; NULL past the last
 
+// Steps from there to every cell he can walk; and what that says of one of them.
+void GH_FallWays(int x, int y);
+int GH_FallWay(int x, int y);
+
 #endif

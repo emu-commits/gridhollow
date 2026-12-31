@@ -39,7 +39,9 @@ enum { DOOR_NONE, DOOR_PLAIN, DOOR_BLUE, DOOR_YELLOW, DOOR_RED,
 enum { FEAT_NONE, FEAT_START, FEAT_EXIT, FEAT_HAZARD, FEAT_BOSS,
        FEAT_GATE,          // leads to another place, see gh_gate_t
        FEAT_CAMP,          // by a fire that somebody lit (GH_CheckExit)
-       FEAT_BRINK };       // before the way down past the beacon
+       FEAT_BRINK,         // before the way down past the beacon
+       FEAT_LAMP,          // the last beacon: he lights it by hand
+       FEAT_SIGNON, FEAT_ON, FEAT_SIGNHOME, FEAT_HOME };   // and the two ways from there
 
 typedef struct
 {

@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gh_ahead.h"
 #include "gh_boss.h"
 #include "gh_gen.h"
 #include "gh_level.h"
@@ -137,15 +138,23 @@ static const char *const s_halls[][HALL_H] = {
         "===x===========", "===xxx====xx===", "=========F=====", "===============", "F==============" },
 };
 
+// The last one: bare, but for a camp in the middle of it.
+static const char *const s_lasthall[HALL_H] = {
+    "F==========F===", "===============", "===============", "====oo=========", "====oo=========",
+    "===============", "===============", "F==============", "===============", "===============",
+    "====oo=========", "====oo=========", "===============", "===============", "F==============",
+};
+
 static void Hall(void)
 {
     static const signed char big[6][2] = { { 5, 4 }, { 5, 9 }, { 22, 4 }, { 22, 9 }, { 13, 1 }, { 13, 1 } };
     int i, x, y, plan = R(3), whose = GH_KeeperOf(gh_run.look) - GH_IDOL;
-    if (whose >= 0 && whose < (int)(sizeof(s_halls) / sizeof(s_halls[0])))
+    if (GH_LastMoon() || (whose >= 0 && whose < (int)(sizeof(s_halls) / sizeof(s_halls[0]))))
     {
+        const char *const *rows = GH_LastMoon() ? s_lasthall : s_halls[whose];
         for (y = 0; y < HALL_H; y++)
             for (x = 0; x < HALL_W; x++)
-                s_ch[HALL_Y + y][HALL_X + x] = s_halls[whose][HALL_H - 1 - y][x < HALL_W / 2 ? x : HALL_W - 1 - x];
+                s_ch[HALL_Y + y][HALL_X + x] = rows[HALL_H - 1 - y][x < HALL_W / 2 ? x : HALL_W - 1 - x];
         return;
     }
     switch (plan)
@@ -204,7 +213,7 @@ static void Light(short d[H][W])
     int x, y, again = 1;
     for (y = 0; y < H; y++)
         for (x = 0; x < W; x++)
-            d[y][x] = s_ch[y][x] == 'F' ? 0 : s_ch[y][x] == '~' ? 3 : 99;
+            d[y][x] = s_ch[y][x] == 'F' && !(GH_LastMoon() && s_room[y][x] >= ROOM_HALL && s_room[y][x] <= ROOM_BEACON) ? 0 : s_ch[y][x] == '~' ? 3 : 99;
     while (again)
         for (again = 0, y = 1; y < H - 1; y++)
             for (x = 1; x < W - 1; x++)
@@ -225,14 +234,14 @@ static void Light(short d[H][W])
 static void Cells(const gh_moon_t *m)
 {
     static short fire[H][W];
-    int x, y, night = gh_run.look == MOON_NIGHT ? 24 : 0;
+    int x, y, night = gh_run.look == MOON_NIGHT ? 24 : 0, last = GH_LastMoon();
     Light(fire);
     for (y = 1; y < H - 1; y++)
         for (x = 1; x < W - 1; x++)
         {
             gh_cell_t *c = &gh_map.c[y][x];
             char ch = s_ch[y][x];
-            int room = s_room[y][x], light = 240 - 9 * fire[y][x], least = (room == ROOM_HALL ? 160 : room ? 144 : 128) - night;
+            int room = s_room[y][x], light = 240 - 9 * fire[y][x], least = (last && room >= ROOM_HALL && room <= ROOM_BEACON ? 172 : room == ROOM_HALL ? 160 : room ? 144 : 128) - night;
             if (ch == '#')
                 continue;
             if (ch == 'o')
@@ -278,11 +287,62 @@ static void Cells(const gh_moon_t *m)
                     c->light = 255;
                     break;
                 case 'F':
-                    GH_MapAddThing(x, y, GH_BRAZIER, 0);
+                    GH_MapAddThing(x, y, last && room >= ROOM_HALL && room <= ROOM_BEACON ? GH_DARKBOWL : GH_BRAZIER, 0);
                     s_taken[y][x] = 1;
                     break;
             }
         }
+}
+
+// What stands in the last hall: somebody's fire, or wood that nobody ever lit.
+static void LastCamp(void)
+{
+    static const struct { signed char dx, dy; short type; } fire[] = {
+        { 0, 0, GH_RING }, { 0, 0, GH_CAMPFIRE }, { -1, 1, GH_BED }, { 1, -1, GH_CUPS }, { 2, 1, 9107 },
+    }, cold[] = { { 0, 0, GH_PYRE }, { -1, 1, GH_BED }, { 1, -1, GH_CUPS } };
+    int i, x, y, cx = MID, cy = HALL_Y + 6, warm = GH_Ahead();
+    for (i = 0; i < (warm ? 5 : 3); i++)
+        PutAt(cx + (warm ? fire[i].dx : cold[i].dx), cy + (warm ? fire[i].dy : cold[i].dy), warm ? fire[i].type : cold[i].type, 0);
+    for (y = HALL_Y; y < HALL_Y + HALL_H; y++)
+        for (x = HALL_X; x < HALL_X + HALL_W; x++)
+        {
+            gh_cell_t *c = &gh_map.c[y][x];
+            int far = abs(x - cx) > abs(y - cy) ? abs(x - cx) : abs(y - cy), light = 255 - 8 * far;
+            if (far <= 4)
+                c->feat = FEAT_CAMP;
+            if (warm && c->light < light)
+                c->light = light;
+        }
+}
+
+// Past the last beacon two ways lead on, each behind a slab: to the left down into the
+// dark, to the right up to the ship. They open when it burns (GH_AheadLight).
+static void TwoDoors(const gh_moon_t *m, int hall)
+{
+    int i, side;
+    for (side = 0; side < 2; side++)
+        for (i = 0; i < 9; i++)
+        {
+            int x = side ? MID + 6 + i : MID - 6 - i;
+            gh_cell_t *c = &gh_map.c[48][x];
+            *c = gh_map.c[46][MID];
+            c->feat = FEAT_NONE;
+            c->ff = FL_FLOOR4_8;
+            c->cf = m->cavedeepfloor;
+            c->wall = i ? m->cavewall : TX_STONE2;
+            c->room = 0;
+            c->floor = hall * 8 + (i > 1 ? (side ? 16 : -16) * (i - 1) : 0);
+            c->ceil = c->floor + 112;
+            c->light = side ? 128 + 14 * i : 112 - 12 * i;
+            if (i == 8)
+                c->feat = side ? FEAT_HOME : FEAT_ON;
+        }
+    gh_map.c[48][MID - 6].door = gh_map.c[48][MID + 6].door = DOOR_SEALED;
+    for (i = 47; i <= 49; i++)
+    {
+        gh_map.c[i][MID - 5].feat = FEAT_SIGNON;
+        gh_map.c[i][MID + 5].feat = FEAT_SIGNHOME;
+    }
 }
 
 int gh_vault_last;              // the chamber before the hall, for gh_fall.c
@@ -352,7 +412,8 @@ void GH_Vault(void)
     Way(MID, HALL_Y + HALL_H, 2, 1, 1, hall, hall);
     Rect(MID - 5, 45, 11, 7, hall, ROOM_BEACON);
     s_ch[45][MID - 5] = s_ch[45][MID + 5] = 'F';
-    Way(MID, 52, 2, 1, 1, hall, hall - 6);
+    if (!GH_LastMoon())
+        Way(MID, 52, 2, 1, 1, hall, hall - 6);
     Cells(m);
 
     // Up to the surface, by the stairs.
@@ -368,7 +429,8 @@ void GH_Vault(void)
         GH_MapAddThing(x, 3, 1, 90);
         s_taken[3][x] = 1;
     }
-    gh_map.c[HALL_Y + HALL_H][MID].door = DOOR_SEALED;
+    if (!GH_LastMoon() || GH_Ahead())
+        gh_map.c[HALL_Y + HALL_H][MID].door = DOOR_SEALED;
     // The beacon: a red pad under open sky, a mast to either side. Behind it the way on, down.
     for (y = 47; y <= 49; y++)
         for (k = MID - 1; k <= MID + 1; k++)
@@ -392,17 +454,32 @@ void GH_Vault(void)
     }
     GH_MapAddThing(MID - 3, 48, 48, 0);
     GH_MapAddThing(MID + 3, 48, 48, 0);
-    for (k = MID - 1; k <= MID + 1; k++)
-        gh_map.c[51][k].feat = FEAT_BRINK;
-    for (y = 52; y <= 53; y++)
+    gh_map.ngates = 1;
+    if (GH_LastMoon())
     {
-        gh_cell_t *c = &gh_map.c[y][MID];
-        c->light = y == 52 ? 112 : 64;
-        c->wall = m->cavedeep;
-        c->feat = y == 52 ? FEAT_BRINK : FEAT_GATE;
+        gh_cell_t *c = &gh_map.c[48][MID];
+        c->feat = FEAT_LAMP;            // dark until he lights it
+        c->ff = FL_AQF057;
+        c->special = 0;
+        for (y = 46; y <= 50; y++)
+            for (k = MID - 4; k <= MID + 4; k++)
+                gh_map.c[y][k].light = 144;
+        TwoDoors(m, hall);
     }
-    gh_map.gates[1] = (gh_gate_t){ MID, 53, PLACE_DEEP, 0, MID, 51, 270, 0 };
-    gh_map.ngates = 2;
+    else
+    {
+        for (k = MID - 1; k <= MID + 1; k++)
+            gh_map.c[51][k].feat = FEAT_BRINK;
+        for (y = 52; y <= 53; y++)
+        {
+            gh_cell_t *c = &gh_map.c[y][MID];
+            c->light = y == 52 ? 112 : 64;
+            c->wall = m->cavedeep;
+            c->feat = y == 52 ? FEAT_BRINK : FEAT_GATE;
+        }
+        gh_map.gates[1] = (gh_gate_t){ MID, 53, PLACE_DEEP, 0, MID, 51, 270, 0 };
+        gh_map.ngates = 2;
+    }
 
     // Who lives here, harder towards the hall.
     for (i = 0; i < 6; i++)
@@ -424,7 +501,10 @@ void GH_Vault(void)
         if (i == niche)
             Put(cx, cy, CH_W, CH_H, prize[R(6)]);
     }
-    PutAt(MID, HALL_Y + 8, GH_KeeperOf(gh_run.look), 270);
+    if (GH_LastMoon())
+        LastCamp();
+    if (GH_KeeperOf(gh_run.look))
+        PutAt(MID, HALL_Y + 8, GH_KeeperOf(gh_run.look), 270);
     for (i = 0; i < 4; i++)
         PutAt(HALL_X + (i & 1 ? HALL_W - 3 : 2), HALL_Y + (i & 2 ? HALL_H - 2 : 1), i == 0 ? 2012 : i == 3 ? 2011 : ammo[R(6)], 0);
     Put(HALL_X, HALL_Y, HALL_W, HALL_H, ammo[R(6)]);

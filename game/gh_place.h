@@ -28,7 +28,8 @@ int GH_Lift(void);                   // from the beacon under a moon to the ship
 int GH_Arriving(void);               // a journey waits for its level
 void GH_Arrive(void);                // the level is up: put it back as it was, and come out
 void GH_PlaceReady(void);            // after any arrival or load: open what has been opened
-void GH_OpenSeals(void);             // the slabs of this place grind up and stay up
+void GH_OpenSeals(int y0, int y1);   // the slabs of this place, in these rows, grind up and stay up
+void GH_LampLit(void);               // the last beacon burns: how its pad looks then
 void GH_ForgetPlaces(void);          // a new run
 
 #endif

@@ -27,6 +27,7 @@
 #include <string.h>
 
 #include "gh_ship.h"
+#include "gh_ahead.h"
 #include "gh_fall.h"
 #include "gh_gen.h"
 #include "gh_level.h"
@@ -194,8 +195,8 @@ static const stop_t s_stops[GH_GAME_MOONS - 1] = {
           { SURVEY ", day 251", "Only four of us still answer. The other three are down on their moons. We can see their lamps "
             "from up here. They go round and round." } },
     }, {
-        "Four. Bad news with it. They've found the survey ship, drifting. All seven of them aboard, dead for two years. "
-        "So it isn't one of them ahead of you.",
+        "Four. Your suit camera caught a body by that camp. I ran the name. It's the seventh. That's the whole survey, "
+        "nine, and they've been dead for eleven years. So it isn't one of them ahead of you.",
         { "Then who is it?", "Did you know them?" },
         { "I asked the registry. The registry says there's nobody out there. It also says I retired in spring.",
           "One of them. She owed me a coat. Go on, nine. Finish it, and we can all stop looking up there." },
@@ -223,6 +224,20 @@ static const stop_t s_stops[GH_GAME_MOONS - 1] = {
 };
 
 // After he fell under a beacon: he comes to in his bunk.
+// For whoever never fell: there is less to hear about the last one.
+static const stop_t s_alone = {
+    "Six. And the last one is dark. First time since you started. No landing call, no lamp, nothing on the camera. "
+    "I don't think there's anybody down there, nine.",
+    { "Then who lit the others?", "I'm going down." },
+    { "They were lit when I looked. Old relays, maybe. I'd stopped asking. It'll have to be you, this time.",
+      "I know you are. I'll leave the channel open. I'll be here." },
+    { { BEACON ", the last moon", "No landing on record. Lamp in order, never used. Somebody has stacked wood by the door." },
+      { SURVEY ", day 1", "Seven moons, seven beacons. Oda says we'll be home before the coffee runs out." } },
+};
+// And the first call, when he has heard it before.
+static const char s_again[] = "Salvage nine, this is Marrow Station. Your beacon is lit. That's one of seven. Have we done this before? "
+    "It's the night desk. After a while it all sounds the same. The next one came on an hour before yours.";
+
 static const char *const s_fall[2] = {
     "There you are. I lost you for nine hours. Its beacon is lit, but not by you, as far as I can hear. Then your ship "
     "came up by itself, with you in the bunk and the hatch still sealed. I've given up arguing with ships.",
@@ -248,6 +263,11 @@ static int StopNo(void)
 {
     int n = gh_run.moon - 1;
     return n < 0 ? 0 : n > GH_GAME_MOONS - 2 ? GH_GAME_MOONS - 2 : n;
+}
+
+static const stop_t *Stop(void)
+{
+    return StopNo() == GH_GAME_MOONS - 2 && !GH_Ahead() ? &s_alone : &s_stops[StopNo()];
 }
 
 static int Owns(void)
@@ -277,7 +297,7 @@ int GH_RadioUnheard(void)
 
 static void Load(int part)
 {
-    const stop_t *s = &s_stops[StopNo()];
+    const stop_t *s = Stop();
     const char *text = "", *from = MARROW;
     s_part = part;
     s_answer = -1;
@@ -285,7 +305,7 @@ static void Load(int part)
     switch (part)
     {
         case P_FALL: text = s_fall[gh_run.falls > 1]; break;
-        case P_CALL: text = s->call; break;
+        case P_CALL: text = gh_run.cycle && StopNo() == 0 ? s_again : s->call; break;
         case P_NOTE:
             text = Owns() ? "One more thing. I looked at the scan of what you brought up. It's older than the moon it was under. "
                             "Wear it if it helps. Your suit will carry four, if no two do the same work."
@@ -324,7 +344,7 @@ const char *GH_RadioReply(int n)
 {
     if (s_answer >= 0 || (s_part != P_CALL && s_part != P_FALL))
         return NULL;
-    return s_part == P_FALL ? s_fallsay[n] : s_stops[StopNo()].say[n];
+    return s_part == P_FALL ? s_fallsay[n] : Stop()->say[n];
 }
 
 int GH_RadioHurry(void)
@@ -351,7 +371,7 @@ void GH_RadioAnswer(int n)
         if (s_part == P_CALL)
             gh_run.said |= 1 << (StopNo() * 2 + n);
         s_answer = n;
-        snprintf(s_text, sizeof(s_text), "%s", s_part == P_FALL ? s_fallback[n] : s_stops[StopNo()].back[n]);
+        snprintf(s_text, sizeof(s_text), "%s", s_part == P_FALL ? s_fallback[n] : Stop()->back[n]);
         s_shown = 0;
     }
     Keep();
@@ -493,10 +513,49 @@ static void Glide(void)
 
 // ---------------------------------------------------------------------------
 
+// About what six moons leave a man with.
+static void LendMore(int fell)
+{
+    static const signed char arms[] = { wp_crossbow, wp_scepter }, worn[] = { RL_STRIKE * 3 + EL_FROST - 1, RL_KILL * 3 + EL_FIRE - 1, RL_HURT * 3 + EL_BLOOD - 1 };
+    int i;
+    s_lent = 0;
+    gh_run.level = 18;
+    gh_run.aim = gh_run.lore = 10;
+    gh_run.might = 4;
+    gh_run.tough = 9;
+    gh_run.maxhp = 230;
+    Pl()->weaponowned[wp_pistol] = false;
+    for (i = 0; i < 2; i++)
+        Pl()->weaponowned[(int)arms[i]] = true;
+    for (i = 0; i < NUMAMMO; i++)
+        Pl()->ammo[i] = Pl()->maxammo[i] * 3 / 4;
+    Pl()->armorpoints = Pl()->armortype = 0;
+    gh_run.bag[IT_MEDKIT] = 2;
+    for (i = 0; i < 3; i++)
+    {
+        gh_run.rack[(int)worn[i]] = 1;
+        GH_RelicWear(worn[i] / 3, worn[i] % 3 + 1);
+    }
+    if (fell)
+    {
+        gh_run.deaths = 2;
+        gh_run.lost[RL_MOVE * 3 + EL_FIRE - 1] = gh_run.lost[RL_STRIKE * 3 + EL_BLOOD - 1] = 1;
+    }
+    Pl()->health = Pl()->mo->health = gh_run.maxhp;
+    Pl()->pendingweapon = wp_nochange;
+    Pl()->readyweapon = wp_crossbow;
+    P_SetupPsprites(Pl());
+}
+
 static void Lend(void)
 {
     static const signed char arms[] = { wp_crossbow, wp_blade };
     int i;
+    if (s_lent > 1)
+    {
+        LendMore(s_lent == 2);
+        return;
+    }
     s_lent = 0;
     while (gh_run.level < 8)
         GH_GiveXp(GH_XpFor(gh_run.level) - gh_run.xp);
@@ -535,6 +594,19 @@ void GH_VaultSkip(void)
     GH_FallLand();
     gh_run.place = PLACE_VAULT;
     s_lent = 1;
+}
+
+void GH_LastSkip(int alone)
+{
+    gh_run.moon = GH_GAME_MOONS - 1;
+    gh_run.look = MOON_NIGHT;
+    gh_run.been = (1 << NUM_MOONS) - 1;
+    gh_run.camp = (1 << (GH_GAME_MOONS - 1)) - 1;
+    gh_run.offer = GH_RelicOffer(0);
+    gh_run.deaths = alone ? 0 : 2;          // before the ground is made: who is at the end of it hangs on that
+    GH_FallLand();
+    s_lent = alone ? 3 : 2;
+    GH_SceneArm();
 }
 
 void GH_ShipSkip(void)

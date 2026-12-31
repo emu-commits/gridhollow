@@ -267,7 +267,7 @@ int GH_RelicTouch(mobj_t *relic)
             mo->flags &= ~MF_SPECIAL;
             P_SetMobjState(mo, S_CRUMBLE1);
         }
-    GH_OpenSeals();
+    GH_OpenSeals(0, gh_map.h);
     return 1;
 }
 

@@ -117,9 +117,26 @@ int GH_Lift(void)
 int GH_Arriving(void) { return s_arriving >= 0 || s_waking || s_lifting; }
 void GH_ForgetPlaces(void) { s_arriving = -1; s_waking = s_lifting = 0; GH_DropWorlds(); }
 
+void GH_LampLit(void)
+{
+    int x, y;
+    for (y = gh_map.exity - 3; y <= gh_map.exity + 3; y++)
+        for (x = gh_map.exitx - 5; x <= gh_map.exitx + 5; x++)
+            if (!gh_map.c[y][x].solid)
+            {
+                sector_t *s = SectorOf(x, y);
+                int far = abs(x - gh_map.exitx) > abs(y - gh_map.exity) ? abs(x - gh_map.exitx) : abs(y - gh_map.exity);
+                s->lightlevel = 255 - far * 12;
+                if (far == 0)
+                    s->floorpic = R_FlatNumForName("GATE1");
+            }
+}
+
 void GH_PlaceReady(void)
 {
     int i, k, side;
+    if (gh_run.lit && gh_run.place == PLACE_VAULT && GH_LastMoon())
+        GH_LampLit();
     for (i = 0; i < gh_map.ngates; i++)
     {
         const gh_gate_t *g = &gh_map.gates[i];
@@ -176,7 +193,9 @@ void GH_Arrive(void)
     GH_LiveNewFloor();
     if (lifting)
     {
-        if (!GH_SceneLeave())
+        if (GH_LastMoon())
+            GH_FlyHome();
+        else if (!GH_SceneLeave())
             GH_LeaveMoon();
         return;
     }
@@ -192,10 +211,10 @@ void GH_Arrive(void)
 }
 
 // Every sealed slab of the place goes up for good.
-void GH_OpenSeals(void)
+void GH_OpenSeals(int y0, int y1)
 {
     int x, y;
-    for (y = 0; y < gh_map.h; y++)
+    for (y = y0; y <= y1 && y < gh_map.h; y++)
         for (x = 0; x < gh_map.w; x++)
         {
             sector_t *s;

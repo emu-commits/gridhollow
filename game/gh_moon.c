@@ -11,6 +11,7 @@
 // - gh_moons lists the seven: what each is made of, who lives there, what the chart
 //   says. The first, Ochre Reach, is made by hand (gh_outdoor.c). The other six are a
 //   deck: the ship offers two of those left, and a moon that was visited doesn't return.
+//   Nightglass is always the last, and its ground is laid out by hand (LastPlan).
 // - A surface is a graph first: fourteen places on a loose grid, and a maze through
 //   them from the landing pad (Plan). The way down to the deep vault (gh_vault.c) is in
 //   the last row, at least four places away. A light stands over it (gh_scene.c).
@@ -46,7 +47,7 @@ const gh_moon_t gh_moons[NUM_MOONS] = {
         .pool = FL_NUKAGE1, .poolrise = TX_GHROUGH, .burns = 1,
         .packs = { { GH_RATMAN, GH_RATMAN, 2 }, { GH_SERPENT, GH_IMP, 2 }, { GH_FIEND, GH_RATMAN, 2 }, { GH_ORC, GH_WRAITH, 2 } },
         .guard = GH_DEMON },
-    [MOON_PALE] = { "Palefield", "Bone-white dust, and no wind to move it.", "The survey's own dead", "a minigun", 1,
+    [MOON_PALE] = { "Palefield", "Bone-white dust, and no wind to move it.", "The dead of older crews", "a minigun", 1,
         { FL_FLAT19, FL_AQF025, FL_MFLR8_3 }, { TX_GHPALE, TX_GHPOCK, TX_GHSTON }, TX_STONE4, FL_AQF025,
         FL_AQF025, TX_GHPOCK, 0, 1, 216, 0, 118, 5,
         TX_STONE4, TX_A_ROCK, FL_AQF025, FL_MFLR8_4, "Under Palefield",
@@ -112,15 +113,15 @@ int GH_MoonOffer(int which)
         order[i] = order[j];
         order[j] = t;
     }
-    // Nightglass is no place to begin.
-    if (order[0] == MOON_NIGHT || order[1] == MOON_NIGHT)
-    {
-        i = order[0] == MOON_NIGHT ? 0 : 1;
-        order[i] = order[NUM_MOONS - 2];
-        order[NUM_MOONS - 2] = MOON_NIGHT;
-    }
+    // Nightglass is where it ends: always the last of them, and never beside another.
+    for (i = 0; i < NUM_MOONS - 2; i++)
+        if (order[i] == MOON_NIGHT)
+        {
+            order[i] = order[NUM_MOONS - 2];
+            order[NUM_MOONS - 2] = MOON_NIGHT;
+        }
     for (i = k = 0; i < NUM_MOONS - 1; i++)
-        if (!(gh_run.been >> order[i] & 1) && k++ == which)
+        if (!(gh_run.been >> order[i] & 1) && (order[i] != MOON_NIGHT || k == 0) && k++ == which)
             return order[i];
     return -1;
 }
@@ -174,11 +175,46 @@ static void Depths(void)
 
 static void Join(int a, int b) { s_way[a][b] = s_way[b][a] = 1; s_at[a].ways++; s_at[b].ways++; }
 
+// The last moon is laid out by hand: one long road in the dark, past a few quiet places,
+// and at its end a straight one, between fires, to the stairs (Avenue).
+enum { AVENUE_X = 46, AVENUE_Y0 = 27, AVENUE_Y1 = 40 };
+static int s_byhand;
+
+static int LastPlan(void)
+{
+    static const signed char at[PLACES][3] = {      // x, y, how high
+        { 8, 32, 2 }, { 18, 26, 1 }, { 36, 27, 1 }, { 38, 41, 3 }, { 11, 43, 3 }, { 23, 43, 3 }, { 29, 34, 2 }, { 46, 25, 0 },
+        { 20, 34, 2 }, { 17, 49, 3 }, { 32, 48, 3 }, { 46, 43, 0 }, { 10, 12, 1 }, { 46, 12, 1 }, { 28, 20, 0 },
+    };
+    static const signed char ways[][2] = {
+        { START, 1 }, { 1, 0 }, { 0, 4 }, { 4, 5 }, { 5, 6 }, { 6, 2 }, { 2, 7 }, { 7, 11 },     // the road
+        { START, SIDE_W }, { 7, SIDE_E }, { 1, 8 }, { 4, 9 }, { 5, 10 }, { 6, 3 },
+    };
+    int i;
+    memset(s_way, 0, sizeof(s_way));
+    memset(s_at, 0, sizeof(s_at));
+    for (i = 0; i < PLACES; i++)
+    {
+        s_at[i].x = at[i][0];
+        s_at[i].y = at[i][1];
+        s_at[i].h = at[i][2];
+        s_at[i].r = i == START ? 40 : i == 11 ? 62 : 34 + i % 3 * 5;
+    }
+    for (i = 0; i < (int)(sizeof(ways) / sizeof(ways[0])); i++)
+        Join(ways[i][0], ways[i][1]);
+    s_end = 11;
+    Depths();
+    return 1;
+}
+
 static int Plan(const gh_moon_t *m)
 {
     static const signed char col[COLS] = { 9, 22, 35, 47 }, row[ROWS] = { 26, 36, 46 };
     int stack[PLACES], n = 0, i, k, best = -1;
     unsigned char in[PLACES] = { 0 };
+
+    if (s_byhand)
+        return LastPlan();
 
     memset(s_way, 0, sizeof(s_way));
     memset(s_at, 0, sizeof(s_at));
@@ -318,6 +354,14 @@ static void Lie(const gh_moon_t *m)
                         }
             }
         }
+    if (s_byhand)
+        for (y = AVENUE_Y0; y <= AVENUE_Y1; y++)
+            for (x = AVENUE_X - 3; x <= AVENUE_X + 3; x++)
+            {
+                land_kind[y][x] = K_GROUND;
+                fixed[y][x] = 1;
+                h[y][x] = 0;
+            }
     // The ship's own ground.
     for (y = 2; y < 19; y++)
         for (x = 20; x <= 36; x++)
@@ -502,7 +546,7 @@ static void Stairs(const gh_moon_t *m)
     LandBlock(cx, cy + 2, 'm');
     GH_MapAddThing(cx, cy + 2, 48, 0);
     land_prop[cy + 2][cx] = 1;
-    for (x = -2; x <= 2; x += 4)
+    for (x = -2; x <= 2 && !s_byhand; x += 4)
     {
         GH_MapAddThing(cx + x, cy - 2, GH_BRAZIER, 0);
         LandAt(cx + x, cy - 2)->stands = 40;
@@ -691,6 +735,21 @@ static int Put(int p, int reach, int type, int angle)
 
 static int s_landmark, s_camp;
 
+// Something that lies or stands just there, if there is room for it.
+static int Bare(int x, int y)
+{
+    return LandInside(x, y, 2, 2, N - 3, N - 3) && Ground(x, y) && !land_prop[y][x] && LandAt(x, y)->feat == FEAT_NONE && LandAt(x, y)->ceil >= LAND_SKYTOP;
+}
+
+static int Lay(int x, int y, int type)
+{
+    if (!Bare(x, y))
+        return 0;
+    LandProp(x, y, type, 0);
+    land_prop[y][x] = 1;
+    return 1;
+}
+
 static void Landmark(void)
 {
     int p, best = -1, x, y;
@@ -710,6 +769,22 @@ static void Landmark(void)
         case MOON_FEN: LandStamp(s_stores, 3, x - 1, y + 1); break;
         case MOON_SCRAP: LandStamp(s_hull, 3, x - 2, y + 1); break;
         default: LandStamp(s_wreck, 4, x - 2, y + 1); break;
+    }
+    // And round it what tells what it was: a garden, a tower that fell silent, a pump house,
+    // a store that drowned, a breaker's yard, the survey's furthest mast.
+    {
+        static const struct { signed char look, dx, dy; short type; } round[] = {
+            { MOON_PALE, 3, 1, 9104 }, { MOON_PALE, 3, -1, 9104 }, { MOON_PALE, -3, 0, 9120 }, { MOON_PALE, -2, -2, 9120 },
+            { MOON_CINDER, 3, 2, 9103 }, { MOON_CINDER, 3, -1, 9107 }, { MOON_CINDER, -3, 2, 9102 },
+            { MOON_SALT, 3, 0, 9100 }, { MOON_SALT, -3, 1, 9102 }, { MOON_SALT, -3, -1, 9107 }, { MOON_SALT, 2, -3, 9107 },
+            { MOON_FEN, 3, 2, 9101 }, { MOON_FEN, -3, 1, 9107 }, { MOON_FEN, 3, -1, 9107 },
+            { MOON_SCRAP, 3, 1, 9101 }, { MOON_SCRAP, -3, 2, 9100 }, { MOON_SCRAP, 3, -2, 9107 }, { MOON_SCRAP, -3, -1, 9107 }, { MOON_SCRAP, 0, -3, 9102 },
+            { MOON_NIGHT, 3, 1, 9103 }, { MOON_NIGHT, -3, 1, 9102 }, { MOON_NIGHT, 2, -2, 9107 },
+        };
+        int i;
+        for (i = 0; i < (int)(sizeof(round) / sizeof(round[0])); i++)
+            if (round[i].look == gh_run.look)
+                Lay(x + round[i].dx, y + round[i].dy, round[i].type);
     }
 }
 
@@ -737,21 +812,45 @@ static int Lone(void)
     return 0;
 }
 
+// Halfway to the vault somebody has stopped before him. What is left there follows how far
+// he has come, not which moon it is (AtCamp in gh_rpg.c has the words).
 static void Camp(void)
 {
-    int p = s_end, k, x, y;
+    static const struct { signed char moon, dx, dy; short type; } left[] = {
+        { 1, 1, 1, GH_SHEETS }, { 1, -1, 0, GH_BED }, { 1, 2, 0, 9107 }, { 1, -2, -2, 9122 }, { 1, 2, -2, 9122 },
+        { 2, 1, 1, GH_RECORDER }, { 2, -1, 0, GH_BED }, { 2, 1, -1, GH_CUPS }, { 2, -2, 2, 9122 },
+        { 3, 1, 1, 9122 }, { 3, 2, 0, 9107 }, { 3, -1, 1, GH_SHEETS }, { 3, -2, 0, 9103 },
+        { 4, -1, 0, GH_BED }, { 4, 1, -1, GH_CUPS }, { 4, 2, 1, 9107 },
+        { 5, -1, 0, GH_BED }, { 5, 2, 0, GH_BED }, { 5, 0, -1, GH_CUPS }, { 5, 2, 2, 9107 },
+    };
+    int p = s_end, k, x, y, cx = 0, cy = 0, most = 0;
     for (k = s_at[s_end].depth / 2; k > 0 && s_at[p].from >= 0; k--)
         p = s_at[p].from;
     s_camp = p;
-    x = s_at[p].x; y = s_at[p].y;
-    if (!Ground(x, y) || !Ground(x + 1, y) || land_prop[y][x] || land_prop[y][x + 1])
+    if (gh_run.moon >= GH_GAME_MOONS - 1)
+        return;                     // the last one is under the ground
+    // Where the most of it finds room, as near the middle of the clearing as may be.
+    for (y = s_at[p].y - 4; y <= s_at[p].y + 4; y++)
+        for (x = s_at[p].x - 4; x <= s_at[p].x + 4; x++)
+        {
+            int room = Bare(x, y) ? 100 - LandDist(x, y, s_at[p].x, s_at[p].y) / 32 : 0;
+            for (k = 0; room && k < (int)(sizeof(left) / sizeof(left[0])); k++)
+                if (left[k].moon == gh_run.moon && Bare(x + left[k].dx, y + left[k].dy)
+                 && abs(LandAt(x + left[k].dx, y + left[k].dy)->floor - LandAt(x, y)->floor) <= 8)
+                    room += 20;
+            if (room > most)
+                most = room, cx = x, cy = y;
+        }
+    if (!most)
         return;
-    GH_MapAddThing(x, y, GH_BRAZIER, 0);
-    LandProp(x + 1, y, 9107, 0);
-    land_prop[y][x] = 1;
-    LandAt(x, y)->stands = 40;
-    for (y = s_at[p].y - 1; y <= s_at[p].y + 1; y++)
-        for (x = s_at[p].x - 1; x <= s_at[p].x + 2; x++)
+    Lay(cx, cy, gh_run.moon == 3 ? GH_ASH : GH_RING);
+    if (gh_run.moon != 3)
+        GH_MapAddThing(cx, cy, GH_CAMPFIRE, 0);
+    for (k = 0; k < (int)(sizeof(left) / sizeof(left[0])); k++)
+        if (left[k].moon == gh_run.moon)
+            Lay(cx + left[k].dx, cy + left[k].dy, left[k].type);
+    for (y = cy - 1; y <= cy + 1; y++)
+        for (x = cx - 1; x <= cx + 2; x++)
             if (Ground(x, y) && LandAt(x, y)->feat == FEAT_NONE)
                 LandAt(x, y)->feat = FEAT_CAMP;
 }
@@ -855,11 +954,28 @@ static void Litter(const gh_moon_t *m)
             }
 }
 
+// To either side of the last stretch: seven bowls, and one of them is out.
+static void Avenue(void)
+{
+    int i;
+    for (i = 0; i < 7; i++)
+    {
+        int x = AVENUE_X + (i & 1 ? 2 : -2), y = AVENUE_Y0 + 2 + i / 2 * 3;
+        if (!Ground(x, y) || land_prop[y][x])
+            continue;
+        GH_MapAddThing(x, y, i == 6 ? GH_DARKBOWL : GH_BRAZIER, 0);
+        LandAt(x, y)->stands = 40;
+        land_prop[y][x] = 1;
+    }
+}
+
 // Where the sun never comes up, the way to the vault is lit: a fire in every clearing
 // on it, and light on the ground round every fire there is.
 static void Fires(void)
 {
     int p, i, x, y, t;
+    if (s_byhand)
+        Avenue();
     for (p = s_at[s_end].from; p >= 0 && p != START; p = s_at[p].from)
         for (t = 0; t < 40 && p != s_camp; t++)
         {
@@ -877,7 +993,7 @@ static void Fires(void)
             for (x = gh_map.things[i].x - 4; x <= gh_map.things[i].x + 4; x++)
             {
                 int light = 248 - LandDist(x, y, gh_map.things[i].x, gh_map.things[i].y) * 5 / 2;
-                if (gh_map.things[i].type != GH_BRAZIER || x < 1 || y < 1 || x >= N - 1 || y >= N - 1)
+                if ((gh_map.things[i].type != GH_BRAZIER && gh_map.things[i].type != GH_CAMPFIRE) || x < 1 || y < 1 || x >= N - 1 || y >= N - 1)
                     continue;
                 light = light / 16 * 16;            // rings, so that the ground stays in few pieces
                 if (LandAt(x, y)->light < light)
@@ -940,8 +1056,10 @@ static int Draw(const gh_moon_t *m, int n)
     Landmark();
     Camp();
     Boulders(m);
-    if (gh_run.look == MOON_NIGHT)
+    if (gh_run.look == MOON_NIGHT || gh_run.moon >= GH_GAME_MOONS - 1)
         Fires();
+    if (s_byhand)
+        Seed(gh_run.seed * 3266489917u ^ (unsigned)gh_moon_tries);      // who and what is there is each game's own
     LandSteepen();
     Walk(0);
     GH_MapAddThing(28, 14, 1, 90);
@@ -959,6 +1077,9 @@ void GH_MoonSurface(void)
 {
     const gh_moon_t *m = &gh_moons[gh_run.look];
     unsigned int seed = gh_run.seed * 2654435761u ^ (unsigned)gh_run.look * 40503u ^ 0x2545f491u;
+    s_byhand = gh_run.look == MOON_NIGHT && gh_run.moon >= GH_GAME_MOONS - 1;
+    if (s_byhand)
+        seed = 0x51ed2705u;         // the same ground in every game
     for (gh_moon_tries = 1; gh_moon_tries < 400; gh_moon_tries++)
     {
         Seed(seed + gh_moon_tries * 7919u);

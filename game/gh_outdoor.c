@@ -515,11 +515,18 @@ static void Leavings(void)
         { 34, 39, 9101, 225 }, { 33, 38, 9122, 0 }, { 35, 41, 9107, 0 },    // the hauler that nearly got home
         { 37, 43, 9102, 225 }, { 21, 43, 9107, 0 },                         // the outpost's dish
         { 8, 42, 9103, 0 },                                                 // a mast on the lookout
-        { 12, 26, 9122, 0 }, { 42, 30, 9122, 0 }, { 46, 18, 9122, 0 },
+        { 12, 26, 9122, 0 }, { 46, 18, 9122, 0 },
+        // Not theirs: a cold ring of stones in sight of the pad, and who stopped there.
+        { 24, 20, GH_ASH, 0 }, { 23, 20, GH_BED, 0 }, { 25, 21, GH_LYING, 0 }, { 23, 22, 9107, 0 },
     };
     unsigned i;
+    int x, y;
     for (i = 0; i < sizeof(list) / sizeof(list[0]); i++)
         LandProp(list[i][0], list[i][1], list[i][2], list[i][3]);
+    for (y = 19; y <= 22; y++)
+        for (x = 23; x <= 26; x++)
+            if (land_kind[y][x] == K_GROUND && LandAt(x, y)->feat == FEAT_NONE)
+                LandAt(x, y)->feat = FEAT_CAMP;
 }
 
 // Loose rock and dry plants over the open ground. What blocks the way only stands

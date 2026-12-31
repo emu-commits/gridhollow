@@ -74,6 +74,15 @@ static int WeaponOf(const mobj_t *mo)
     for (th = thinkercap.next; th != &thinkercap; th = th->next) \
         if (th->function.acp1 == (actionf_p1)P_MobjThinker && (mo = (mobj_t *)th))
 
+int GH_ArmsType(int wp)
+{
+    int i;
+    for (i = 0; i < NUM_ARMS; i++)
+        if (s_arms[i].wp == wp)
+            return s_arms[i].type;
+    return -1;
+}
+
 int GH_ArmsCarried(void)
 {
     int i, n = 0;

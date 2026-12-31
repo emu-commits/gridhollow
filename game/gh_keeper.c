@@ -25,6 +25,7 @@
 
 #include "gh_keeper.h"
 #include "gh_boss.h"
+#include "gh_ahead.h"
 #include "gh_fall.h"
 #include "gh_live.h"
 #include "gh_monster.h"
@@ -184,7 +185,12 @@ void GH_KeeperDies(mobj_t *mo)
     if (!GH_IsKeeper(mo->type) || gh_run.place != PLACE_VAULT)
         return;
     mo->flags &= ~MF_SHADOW;
-    GH_OpenSeals();
+    GH_OpenSeals(0, 44);
+    if (mo->type == MT_AHED)
+    {
+        GH_AheadFalls(mo);
+        return;
+    }
     GH_Notice("The keeper has fallen", "The beacon is open to you.");
 }
 
@@ -218,12 +224,14 @@ mobj_t *GH_Rival(void)
 // ---------------------------------------------------------------------------
 // How they look: the keeper in the colours of its moon, the hunter as a shadow.
 
-static unsigned char s_tint[NUM_MOONS][256], s_shade[256];
+static unsigned char s_tint[NUM_MOONS][256], s_shade[256], s_worn[256];
 
 unsigned char *GH_KeeperTint(mobj_t *mo)
 {
     if (mo->type == MT_HUNT)
         return s_shade;
+    if (mo->type == MT_AHED || mo->type == MT_FAR || mo->type == MT_LYING)
+        return s_worn;
     return mo->type == MT_KEEP && gh_run.look != MOON_OCHRE ? s_tint[gh_run.look] : NULL;
 }
 
@@ -255,6 +263,7 @@ void GH_KeeperInit(void)
             s_tint[m][i] = glows ? i : Nearest(pal, l * hide[m][0] / 100 > 255 ? 255 : l * hide[m][0] / 100,
                                                l * hide[m][1] / 100 > 255 ? 255 : l * hide[m][1] / 100,
                                                l * hide[m][2] / 100 > 255 ? 255 : l * hide[m][2] / 100);
+        s_worn[i] = glows ? i : Nearest(pal, l * 92 / 100, l * 84 / 100, l * 72 / 100);
         s_shade[i] = glows ? i : Nearest(pal, l * 26 / 100, l * 24 / 100, l * 30 / 100);
     }
 }

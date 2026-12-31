@@ -626,7 +626,7 @@ void GH_MonstersWake(void)
         if (mo->target == NULL)
         {
             // Asleep. Seeing needs the player ahead of it, or very close.
-            if (!hears && !(sees && (d <= 2 || (d <= 9 && Ahead(mo, pmo)))))
+            if (mo->type == MT_AHED ? s_noise < 10 && !(sees && d <= 4) : !hears && !(sees && (d <= 2 || (d <= 9 && Ahead(mo, pmo)))))
                 continue;
             mo->target = pmo;
             mo->gh.lost = 0;

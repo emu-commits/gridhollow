@@ -42,10 +42,11 @@
 #include "s_sound.h"
 
 #define SAVE_MAGIC 0x31534847   // "GHS1"
-#define SAVE_VERSION 7          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
+#define SAVE_VERSION 8          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
                                 // 4: relics, and places kept while the player is elsewhere; 5: more than one moon, the ship
                                 // 6: all twelve relics, two weapons, skills by use
                                 // 7: the deep vault, marks, and dying is not the end
+                                // 8: the last moon, and going on after it
 #define MAX_SAVE (1024 * 1024)
 #define SLOT_SHIP 2             // versions 5 and 6 kept a copy here; only cleared away now
 
@@ -100,7 +101,7 @@ static int First(void) { return Before(2); }
 static int RunSize(int version)
 {
     return (version < 4 ? (int)offsetof(gh_run_t, place) : version < 5 ? (int)offsetof(gh_run_t, moon)
-          : version < 6 ? (int)offsetof(gh_run_t, sip) : version < 7 ? (int)offsetof(gh_run_t, marks) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
+          : version < 6 ? (int)offsetof(gh_run_t, sip) : version < 7 ? (int)offsetof(gh_run_t, marks) : version < 8 ? (int)offsetof(gh_run_t, cycle) : (int)sizeof(gh_run_t)) - (NUMWEAPONS - Weapons(version)) * (int)sizeof(int);
 }
 static int RecordSize(int version)
 {

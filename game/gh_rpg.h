@@ -98,7 +98,16 @@ typedef struct
     int took, bare;          // BARE_*: relics of this moon he has had; and those that were gone when a place was drawn
     int met;                 // the keeper has seen him
     int spare2[4];
+    // From save version 8 on: the way through all seven, and what comes after it.
+    int cycle;               // how often he has walked on past the last beacon
+    int lit;                 // the last beacon burns
+    int prev;                // the moon before this one, one more than MOON_*
+    int arms[2], carried;    // what the one ahead has: weapons (one more than wp_*), and a bit for each relic (gh_ahead.c)
+    int told;                // TOLD_*: what is said only once
+    int spare3[9];
 } gh_run_t;
+
+enum { TOLD_FAR = 1, TOLD_WAIT = 2, TOLD_EMPTY = 4 };
 
 enum { BARE_CAVE = 1, BARE_LONE = 2, BARE_VAULT = 4, BARE_DEEP = 8 };
 enum { WAKE_PAD, WAKE_HATCH, WAKE_VAULT };
@@ -123,6 +132,7 @@ const char *GH_PerkHelp(int pk);
 void GH_TakePerk(int pk);
 #define GH_HAS(pk) (gh_run.perks >> (pk) & 1)
 #define GH_GAME_MOONS 7      // moons in a game, the first one included
+int GH_LastMoon(void);       // this is the seventh
 
 // Randomness for rules: one seeded stream, saved with the run.
 unsigned int GH_Rand(void);
@@ -181,6 +191,8 @@ void GH_GiveXp(int n);
 void GH_NextFloor(void);
 void GH_LeaveMoon(void);                // the ship is up and away: on to it
 void GH_LandOn(int look);               // down to that moon
+void GH_FlyHome(void);                  // the end of it
+void GH_WalkOn(void);                   // or the beginning: all seven again, harder, with what he has learned
 
 // Set when the player's weapon has gone off this turn; monsters act after it.
 extern int gh_shot_done;

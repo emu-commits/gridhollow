@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include "gh_fall.h"
+#include "gh_ahead.h"
 #include "gh_boss.h"
 #include "gh_gen.h"
 #include "gh_keeper.h"
@@ -174,6 +175,9 @@ static void Ways(int x0, int y0, int seals)
     }
 }
 
+void GH_FallWays(int x, int y) { Ways(x, y, 1); }
+int GH_FallWay(int x, int y) { return OnMap(x, y) ? s_way[y][x] : NOWHERE; }
+
 // Any cell for which fits() is true and that nobody holds; 0 if there is none.
 static int Pick(int (*fits)(int x, int y), int *fx, int *fy)
 {
@@ -210,6 +214,14 @@ int GH_FallFierce(void) { return 100 + MARK_FIERCE * gh_run.marks; }
 // The moment one is in his hand. Where he got it, for a place that is drawn again.
 int GH_FallTouch(mobj_t *relic, int which)
 {
+    if (relic->gh.wears && gh_run.taken != which + 1)
+    {
+        // One he had left behind for good, and has met again.
+        gh_run.rack[which] = gh_run.lost[which] > 0 ? gh_run.lost[which] : 1;
+        gh_run.lost[which] = 0;
+        gh_run.when[which] = ++gh_run.found;
+        return 1;
+    }
     if (relic->gh.wears)
     {
         gh_run.rack[which] = gh_run.takenrank > 0 ? gh_run.takenrank : 1;
@@ -256,7 +268,7 @@ static mobj_t *Worn(void)
     thinker_t *th;
     mobj_t *mo;
     FOR_EACH(mo)
-        if (mo->gh.wears && !(mo->flags & (MF_COUNTKILL | MF_SPECIAL)))
+        if (mo->gh.wears == gh_run.taken && !(mo->flags & (MF_COUNTKILL | MF_SPECIAL)))
             return mo;
     return NULL;
 }
@@ -422,6 +434,7 @@ void GH_FallTic(void)
     mobj_t *relic, *who;
     if (gh_run.chill > 0)
         gh_run.chill--;
+    GH_AheadTic();
     if (!gh_run.taken || gh_run.place != PLACE_VAULT || (relic = Worn()) == NULL)
         return;
     who = Bearer();

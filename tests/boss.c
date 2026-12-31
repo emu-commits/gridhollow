@@ -4,6 +4,7 @@
 //   He has the levels and skills that whole games give by then, one good weapon, no relics.
 #include <stdio.h>
 #include "bot.c.inc"
+#include "gh_moon.h"
 extern boolean nodrawers;
 
 static mobj_t *Keeper(void)
@@ -48,6 +49,11 @@ int main(int argc, char **argv)
                 GH_UiOpen(UI_NONE);
                 GH_NewRun(mode, 100 + i);
                 gh_run.moon = moon;
+                if (atoi(l) == MOON_NIGHT)      // BOSS_LOST: relics lost before, a bit each
+                {
+                    gh_run.deaths = 1;
+                    for (w = 0; w < 12; w++) gh_run.lost[w] = (getenv("BOSS_LOST") ? atoi(getenv("BOSS_LOST")) : 0) >> w & 1;
+                }
                 gh_run.look = atoi(l);
                 GH_FallLand();
                 gh_run.place = PLACE_VAULT;

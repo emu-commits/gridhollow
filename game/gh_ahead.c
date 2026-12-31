@@ -276,16 +276,16 @@ enum { W_BULLETS, W_SHOTS, W_BLADE };
 static const struct { signed char wp, how, n; short type; short apart, wait; signed char again; } s_ways[] = {
     // wp           how        n  what flies  degrees  tics  so many times
     { wp_pistol,    W_BULLETS, 1, 0,          3,  24, 2 },
-    { wp_shotgun,   W_BULLETS, 6, 0,          9,  50, 1 },
-    { wp_chaingun,  W_BULLETS, 1, 0,          5,  44, 5 },
-    { wp_missile,   W_SHOTS,   1, MT_ROCKET,  0,  62, 1 },
-    { wp_plasma,    W_SHOTS,   1, MT_PLASMA,  4,  48, 4 },
+    { wp_shotgun,   W_BULLETS, 5, 0,         15,  56, 1 },
+    { wp_chaingun,  W_BULLETS, 1, 0,          6,  46, 5 },
+    { wp_missile,   W_SHOTS,   1, MT_ROCKET,  5,  40, 2 },
+    { wp_plasma,    W_SHOTS,   1, MT_PLASMA,  5,  34, 7 },
     { wp_bfg,       W_SHOTS,   3, MT_PLASMA,  8,  56, 2 },
-    { wp_wand,      W_SHOTS,   1, MT_WBOLT,   3,  40, 3 },
-    { wp_crossbow,  W_SHOTS,   3, MT_BOLT,    5,  46, 1 },
-    { wp_scepter,   W_SHOTS,   1, MT_SHARD,   2,  40, 2 },
+    { wp_wand,      W_SHOTS,   1, MT_WBOLT,   4,  30, 5 },
+    { wp_crossbow,  W_SHOTS,   3, MT_BOLT,    5,  38, 1 },
+    { wp_scepter,   W_SHOTS,   1, MT_SHARD,   4,  30, 4 },
     { wp_skull,     W_SHOTS,   1, MT_ORB,     0,  58, 1 },
-    { wp_eye,       W_SHOTS,   1, MT_DRAIN,   3,  38, 2 },
+    { wp_eye,       W_SHOTS,   1, MT_DRAIN,   4,  30, 4 },
     { wp_chainsaw,  W_BLADE,   0, 0,          0,  16, 1 },
     { wp_staff,     W_BLADE,   0, 0,          0,  26, 1 },
     { wp_blade,     W_BLADE,   0, 0,          0,  26, 1 },
@@ -325,8 +325,8 @@ static int Harm(mobj_t *mo, int damage)
 int GH_AheadHarm(mobj_t *mo, int missile, int damage)
 {
     static const struct { short type, percent; } share[] = {
-        { MT_BOLT, 110 }, { MT_BOLTS, 45 }, { MT_WBOLT, 50 }, { MT_SHARD, 75 }, { MT_ORB, 110 }, { MT_DRAIN, 60 }, { MT_FLAME, 40 },
-        { MT_PLASMA, 40 }, { MT_ROCKET, 110 }, { MT_SHIV, 45 },
+        { MT_BOLT, 160 }, { MT_BOLTS, 65 }, { MT_WBOLT, 70 }, { MT_SHARD, 100 }, { MT_ORB, 90 }, { MT_DRAIN, 60 }, { MT_FLAME, 40 },
+        { MT_PLASMA, 75 }, { MT_ROCKET, 110 }, { MT_SHIV, 45 },
     };
     int i;
     if (!GH_Live())

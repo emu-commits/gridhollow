@@ -29,6 +29,7 @@ int bot_verbose, bot_actions, bot_trades;
 int bot_caves;          // down every moon's cave before the beacon
 int bot_lone;           // takes the relics that stand alone, too
 int bot_deep;           // goes on down past every beacon
+int bot_on;             // at the last beacon: goes on so many times, then home
 int bot_direct;         // straight to the cave, picking up only what lies near the way
 int bot_relic;          // the relic it goes for (EL_*); 0: the nearest
 int bot_style;          // at full speed: how it moves in a fight (STYLE_*)
@@ -319,7 +320,11 @@ static int BGoal(int *gx, int *gy, int *retries)
             return -2;
         }
         bx = gh_map.exitx; by = gh_map.exity;
-        if (bot_deep && gh_run.place == PLACE_VAULT) { bx = gh_map.gates[1].x; by = gh_map.gates[1].y; }
+        if (gh_run.place == PLACE_VAULT && GH_LastMoon() && gh_run.lit)
+            for (y = 0; y < gh_map.h; y++)
+                for (x = 0; x < gh_map.w; x++)
+                    if (gh_map.c[y][x].feat == (gh_run.cycle < bot_on ? FEAT_ON : FEAT_HOME)) { bx = x; by = y; }
+        if (bot_deep && gh_run.place == PLACE_VAULT && !GH_LastMoon()) { bx = gh_map.gates[1].x; by = gh_map.gates[1].y; }
     }
     *gx = bx; *gy = by;
     return 0;

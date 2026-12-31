@@ -13,6 +13,7 @@ int main(int argc, char **argv)
     bot_verbose = argc > 5 ? atoi(argv[5]) : 0;
     moons = argc > 7 ? atoi(argv[7]) : 1;
     if (argc > 6) { bot_relic = atoi(argv[6]) % 10; bot_direct = atoi(argv[6]) >= 10; bot_caves = bot_lone = atoi(argv[6]) >= 20; bot_deep = atoi(argv[6]) >= 30; bot_direct = bot_direct && !bot_caves; }
+    bot_on = getenv("PLAY_ON") ? atoi(getenv("PLAY_ON")) : 0;     // goes on from the last beacon so many times before it flies home
     ghn_start(argv[1]);
     nodrawers = true; // rules only, about ten times faster
     ghn_settle(100);
@@ -50,7 +51,7 @@ int main(int argc, char **argv)
             if (bot_verbose)
             {
                 int k;
-                printf("seed %d moon %d floor %d: result %d, level %d, hp %d/%d, %d kills, %d turns (%d here); might %d aim %d lore %d tough %d; relics", seed + i,
+                printf("seed %d.%d moon %d floor %d: result %d, level %d, hp %d/%d, %d kills, %d turns (%d here); might %d aim %d lore %d tough %d; relics", seed + i, gh_run.cycle,
                     moon, gh_run.depth, r, gh_run.level, BP()->health, gh_run.maxhp, gh_run.kills, gh_run.turns, gh_run.turns - was, gh_run.might, gh_run.aim, gh_run.lore, gh_run.tough);
                 for (k = 0; k < NUM_RL; k++) if (gh_run.relic[k]) printf(" %s%s", GH_RelicName(k, gh_run.relic[k]), gh_run.rank[k] ? "+" : "");
                 printf("; weapons");

@@ -161,7 +161,7 @@ static const gh_monster_t s_monsters[] = {
     { MT_DIVE,      "great serpent",  340, 4, 5,   8, 7,  4, 5,  MT_SHIV,        8, 500,   6, 0, 9133 },
     { MT_STLK,      "stalker",        400, 5, 5,   6, 7,  5, 6,  MT_GOB,        10, 500,   8, 0, 9134 },
     { MT_SIEG,      "siege tripod",   430, 4, 5,   9, 8,  4, 6,  MT_ROCKET,      8, 500,   5, 0, 9135 },
-    { MT_AHED,      "stranger",       330, 5, 6,   6, 8,  5, 7,  MT_WBOLT,      10, 600,  30, 0, 9136 },
+    { MT_AHED,      "stranger",       380, 5, 6,   6, 8,  5, 7,  MT_WBOLT,      10, 600,  30, 0, 9136 },
     { MT_HUNT,      "hunter",          60, 4, 4,   3, 5,  0, 0,  -1,            11,  25,  50, 0, 9149 },
 };
 #define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))

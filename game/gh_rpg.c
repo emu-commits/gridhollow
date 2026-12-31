@@ -1906,7 +1906,7 @@ void GH_CheckExit(void)
     else if (feat == FEAT_LAMP)
         GH_AheadLight();
     else if (feat == FEAT_SIGNON)
-        GH_Notice("Walk on", "Seven more, and harder. You keep what you learned.");
+        GH_Notice("Walk on", "Seven more, harder. Skills stay, gear does not.");
     else if (feat == FEAT_SIGNHOME)
         GH_Notice("Fly home", "The ship is waiting. This is the end of it.");
     else if (feat == FEAT_ON)

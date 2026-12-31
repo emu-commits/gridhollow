@@ -433,8 +433,8 @@ static void BuildRows(void)
             Row(ROW_DESCENT, "The Descent", "Six floors, new every time.");
             Row(ROW_SHIP, "After Ochre Reach", "Begin as the ship leaves, with the gear for it.");
             Row(ROW_VAULT, "The deep vault", "Begin at its door on a second moon, with the gear.");
-            Row(ROW_LAST, "The last moon", "Land there with the gear for it, having died twice.");
-            Row(ROW_LASTALONE, "The last moon, unhurt", "The same for somebody who never died.");
+            Row(ROW_LAST, "The last moon", "Land there with the gear for it.");
+            Row(ROW_LASTALONE, "The last moon, again", "The same, after a luckier run.");
             Row(ROW_BACK, "Back", "");
             break;
         case UI_SHIP:

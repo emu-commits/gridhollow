@@ -1827,7 +1827,7 @@ void GH_WalkOn(void)
             was.arms[n++] = i + 1;
     was.carried = 0;
     for (i = 0; i < 12; i++)
-        if (was.rack[i] || was.lost[i] || was.taken == i + 1)
+        if (was.relic[i / 3] == i % 3 + 1 || was.lost[i] || was.taken == i + 1)
             was.carried |= 1 << i;
     GH_NewRun(was.mode, was.seed * 2654435761u + 77);
     gh_run.cycle = was.cycle + 1;

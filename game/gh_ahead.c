@@ -583,6 +583,8 @@ void GH_AheadLight(void)
     S_StartSound(NULL, sfx_relic);
     Pl()->bonuscount += 40;
     GH_OpenSeals(45, gh_map.h);
+    if (!GH_Live())
+        GH_DoorsUp();
     GH_Notice("The last beacon", GH_Ahead() ? "All seven are burning." : "Somebody behind you will see it.");
     GH_Log("The last beacon burns. Two ways lead on.");
 }

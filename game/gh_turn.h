@@ -42,6 +42,7 @@ int GH_Blink(void);              // jump the player to a random far cell
 // so the platform can stop running tics and stop drawing.
 int GH_CanSleep(void);
 void GH_HurryDoors(void);        // open faster than Doom's two seconds
+void GH_DoorsUp(void);
 
 // Test/debug read-out and helpers (see tests/smoke.mjs).
 int GH_DebugState(int what);

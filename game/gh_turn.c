@@ -381,6 +381,21 @@ static void HurryDoors(void)
 
 void GH_HurryDoors(void) { HurryDoors(); }
 
+// What the end of a turn sets off is over at once: the world stands still from there on.
+void GH_DoorsUp(void)
+{
+    thinker_t *th, *next;
+    for (th = thinkercap.next; th != &thinkercap; th = next)
+    {
+        next = th->next;
+        if (th->function.acp1 == (actionf_p1)T_VerticalDoor && ((vldoor_t *)th)->direction == 1)
+        {
+            ((vldoor_t *)th)->speed = 1024 * FRACUNIT;
+            T_VerticalDoor((vldoor_t *)th);
+        }
+    }
+}
+
 static int PlayerShotFlying(void)
 {
     thinker_t *th;

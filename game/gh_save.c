@@ -42,11 +42,11 @@
 #include "s_sound.h"
 
 #define SAVE_MAGIC 0x31534847   // "GHS1"
-#define SAVE_VERSION 8          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
+#define SAVE_VERSION 9          // 2: four more weapons, two more kinds of ammo, burning; 3: four more weapons, helpers called
                                 // 4: relics, and places kept while the player is elsewhere; 5: more than one moon, the ship
                                 // 6: all twelve relics, two weapons, skills by use
                                 // 7: the deep vault, marks, and dying is not the end
-                                // 8: the last moon, and going on after it
+                                // 8: the last moon, and going on after it; 9: every moon has a way out of its own
 #define MAX_SAVE (1024 * 1024)
 #define SLOT_SHIP 2             // versions 5 and 6 kept a copy here; only cleared away now
 
@@ -439,7 +439,7 @@ static void IoKept(void)
         GH_DropWorlds();
     if (Before(4))
         return;
-    for (i = 0; i < (Before(5) ? 2 : Before(7) ? 4 : NUM_PLACES); i++)
+    for (i = 0; i < (Before(5) ? 2 : Before(7) ? 4 : Before(9) ? 6 : NUM_PLACES); i++)
     {
         n = i == gh_run.place ? 0 : s_kept[i].n;    // the one he is in is written live
         IoInt(&n);
@@ -602,6 +602,7 @@ void GH_SaveApply(void)
         gh_run.lastx = gh_run.markx = p->mo->x;
         gh_run.lasty = gh_run.marky = p->mo->y;
         GH_SpendPoints();
+        GH_PlaceReady();            // its beacon may burn already
         GH_Log("The game changed since you saved. This floor starts over.");
         return;
     }

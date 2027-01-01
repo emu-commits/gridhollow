@@ -14,9 +14,11 @@
 //   and leans after him harder than it does under the ground, and after LONG_ENOUGH (or
 //   LONG_TURNS) every other second the ground itself breaks under him.
 // - So he falls, every time, and the game begins (GH_DawnFalls): the same moon from the
-//   same seed, as if new, without the relic. Boot prints lead on from where he fell.
+//   same seed, as if new, without the relic: he is seen landing once more (GH_DawnAgain). Boot
+//   prints lead on from where he fell.
 // - It is no death of his that anything counts (gh_run.deaths, gh_run.falls), and it is
-//   left out when he walks on past the last beacon (GH_WalkOn) and on the test levels.
+//   left out on the test levels. After the last beacon (GH_WalkOn) it comes again: he lands
+//   with all he has (LandWithAll), and this time that is what he loses.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,6 +79,26 @@ static mobj_t *Keeper(void)
     return NULL;
 }
 
+// Another round begins with all that he brought from the last one.
+static void LandWithAll(void)
+{
+    player_t *p = Pl();
+    int i;
+    for (i = 0; i < 12; i++)
+        if (gh_run.relic[i / 3] == i % 3 + 1)
+            gh_run.rack[i] = 1, gh_run.when[i] = ++gh_run.found;
+    for (i = 0; i < 2; i++)
+        if (gh_run.arms[i])
+        {
+            p->weaponowned[wp_pistol] = gh_run.arms[0] == wp_pistol + 1;
+            p->weaponowned[gh_run.arms[i] - 1] = true;
+            if (i == 0)
+                p->pendingweapon = gh_run.arms[i] - 1;
+        }
+    for (i = 0; i < NUMAMMO; i++)
+        p->ammo[i] = p->maxammo[i] / 2;
+}
+
 void GH_DawnLand(void)
 {
     thinker_t *th, *next;
@@ -84,9 +106,14 @@ void GH_DawnLand(void)
     FOR_EACH(mo)
         if (!mo->player && (mo->flags & (MF_SPECIAL | MF_COUNTKILL) || mo->type == MT_BARREL || mo->type == MT_LYING))
             P_RemoveMobj(mo);
-    gh_run.rack[DAWN_RELIC] = 1;
-    gh_run.when[DAWN_RELIC] = gh_run.found = 1;
-    GH_RelicWear(DAWN_RELIC / 3, DAWN_RELIC % 3 + 1);
+    if (gh_run.cycle)
+        LandWithAll();
+    else
+    {
+        gh_run.rack[DAWN_RELIC] = 1;
+        gh_run.when[DAWN_RELIC] = gh_run.found = 1;
+        GH_RelicWear(DAWN_RELIC / 3, DAWN_RELIC % 3 + 1);
+    }
     mo = GH_SpawnFoe(COMES_X, COMES_Y, MT_KEEP, 0);
     if (mo)
     {
@@ -94,7 +121,8 @@ void GH_DawnLand(void)
         mo->angle = ANG270;
     }
     GH_Log("Ochre Reach. A light stands in the north.");
-    GH_Notice(GH_RelicName(DAWN_RELIC / 3, DAWN_RELIC % 3 + 1), GH_RelicHelp(DAWN_RELIC / 3, DAWN_RELIC % 3 + 1));
+    if (!gh_run.cycle)
+        GH_Notice(GH_RelicName(DAWN_RELIC / 3, DAWN_RELIC % 3 + 1), GH_RelicHelp(DAWN_RELIC / 3, DAWN_RELIC % 3 + 1));
 }
 
 void GH_DawnTic(void)
@@ -139,9 +167,13 @@ void GH_DawnFalls(void)
 {
     int mode = gh_run.mode, x = GH_CellOf(Pl()->mo->x, 0), y = GH_CellOf(Pl()->mo->y, 1);
     unsigned int seed = gh_run.seed;
+    gh_run_t was = gh_run;
     GH_NewRun(mode, seed);
     gh_run.dawn = DAWN_WOKEN;
-    gh_run.lost[DAWN_RELIC] = 1;
+    if (was.cycle)
+        GH_KeepRound(&was);
+    else
+        gh_run.lost[DAWN_RELIC] = 1;
     gh_run.fell = FELL_OPEN;
     snprintf(gh_run.killer, sizeof(gh_run.killer), "the %s", GH_MonsterInfo(MT_KEEP)->name);
     s_fellx = x;
@@ -158,6 +190,12 @@ void GH_DawnWakes(void)
     GH_UiOpen(UI_DEAD);
 }
 
+void GH_DawnAgain(void)
+{
+    if (gh_run.dawn == DAWN_WOKEN && gh_run.turns == 0 && gh_run.place == PLACE_SURFACE)
+        GH_SceneLand();
+}
+
 const char *GH_DawnLine(int n)
 {
     static char line[64];
@@ -165,5 +203,7 @@ const char *GH_DawnLine(int n)
         return NULL;
     snprintf(line, sizeof(line), "The %s is gone.", GH_RelicName(DAWN_RELIC / 3, DAWN_RELIC % 3 + 1));
     line[4] |= 32;
-    return n == 0 ? line : n == 1 ? "Boot prints lead on from where you fell." : NULL;
+    if (gh_run.cycle)
+        snprintf(line, sizeof(line), "Everything you carried is gone.");
+    return n == 0 ? line : NULL;
 }

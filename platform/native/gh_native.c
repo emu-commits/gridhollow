@@ -319,7 +319,7 @@ int ghn_press(int key)
     ghn_key(1, key);
     ghn_tic();
     ghn_key(0, key);
-    return ghn_settle(600);
+    return ghn_settle(1000);
 }
 
 #ifndef GH_NO_MAIN

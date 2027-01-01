@@ -6,6 +6,8 @@
 #include <math.h>
 #include <stdio.h>
 #include "bot.c.inc"
+fixed_t GH_SizeOf(mobj_t *mo);
+#include "gh_boss.h"
 #include "gh_dawn.h"
 #include "gh_gen.h"
 #include "gh_live.h"
@@ -1115,6 +1117,9 @@ static int Relic(mobj_t *mo) { return (mo->flags & MF_SPECIAL) && mo->info->doom
 static int Fires(mobj_t *mo) { return mo->type == MT_FIRE2; }
 static int Any(mobj_t *mo) { return !mo->player; }
 
+static int Flee(int live, int way);
+static void StepTo(int live, int x, int y, int dir);
+
 static void Leave(int gate)
 {
     GH_Travel(gate);
@@ -1670,9 +1675,9 @@ static void OldSave(const char *name, int place, int level, int relic)
     GH_PlatWrite(0, buf, n);
     Check(n > 0 && GH_SaveExists(), "save: %s is there, and known for one of his", name);
     Reload();
-    Check(gh_run.place == place && gh_run.level == level && gh_run.relic[RL_MOVE] == relic && gh_run.lore >= 3 && GH_ArmsCarried() <= 2 && BP()->health > 0,
+    Check((place < 0 || gh_run.place == place) && gh_run.level == level && gh_run.relic[RL_MOVE] == relic && gh_run.lore >= 3 && GH_ArmsCarried() <= 2 && BP()->health > 0,
           "save: %s goes on where it was, with two weapons and his relic (place %d, level %d, relic %d, %d arms)", name, gh_run.place, gh_run.level, gh_run.relic[RL_MOVE], GH_ArmsCarried());
-    if (place == PLACE_SHIP)
+    if (place == PLACE_SHIP || place < 0)
         return;
     if (place == PLACE_DEEP) Leave(0);
     if (place) Leave(0);
@@ -1702,6 +1707,13 @@ static void Builds(void)
     OldSave("v7-vault.sav", PLACE_VAULT, 1, EL_FROST);
     OldSave("v7-last.sav", PLACE_VAULT, 1, EL_BLOOD);
     OldSave("v7-below.sav", PLACE_DEEP, 1, EL_FIRE);
+    OldSave("v8-moon.sav", 0, 1, EL_FIRE);
+    // From when two doors stood behind the last beacon.
+    OldSave("v8-lit.sav", -1, 1, EL_FIRE);
+    Wait(4); Tics(80); ghn_settle(300);
+    Check(gh_run.lit && !GH_DoorClosed(22, 43) && !GH_DoorClosed(22, 52), "save: a beacon that burned still does, and the way up is open (%d %d %d %d %d)", gh_run.lit, gh_run.place, gh_run.moon, GH_DoorClosed(22, 43), GH_DoorClosed(22, 52));
+    Go(22, 52); GH_DebugOp(15, 1); GH_LiveStick(50, 0, 0, 1); Tics(30); GH_LiveStick(0, 0, 0, 0); ghn_settle(300);
+    Check(gh_run.place == PLACE_EXIT && BX() == gh_map.startx, "save: and leads up to where the ships are");
 }
 
 // Where can free movement go that steps from cell to cell can't? Nowhere it
@@ -1962,7 +1974,8 @@ static int Sound(const char *what, int seed)
     WalkFloor(1 << DOOR_SEALED, 0);
     if (b_dist[gh_map.exity][gh_map.exitx] < 0) { printf("%s, seed %d: no way to the end\n", what, seed); bad++; }
     for (i = 0; i < gh_map.ngates; i++)
-        if (b_dist[gh_map.gates[i].y][gh_map.gates[i].x] < 0 || b_dist[gh_map.gates[i].ay][gh_map.gates[i].ax] < 0
+        if (gh_map.gates[i].x == 0 ? b_dist[gh_map.gates[i].ay][gh_map.gates[i].ax] < 0      // he only comes out there
+         : b_dist[gh_map.gates[i].y][gh_map.gates[i].x] < 0 || b_dist[gh_map.gates[i].ay][gh_map.gates[i].ax] < 0
          || gh_map.c[gh_map.gates[i].y][gh_map.gates[i].x].feat != FEAT_GATE)
         { printf("%s, seed %d: gate %d is cut off\n", what, seed, i); bad++; }
     memset(used, 0, sizeof(used));
@@ -2097,6 +2110,31 @@ static int HearAll(void)
     return most;
 }
 
+// One step over the edge of a cell. dir: as GH_DebugOp(15).
+static void StepTo(int live, int x, int y, int dir)
+{
+    int i, place = gh_run.place;
+    Go(x, y); GH_DebugOp(15, dir);
+    if (live)
+    {
+        GH_LiveStick(50, 0, 0, 1);
+        for (i = 0; i < 40 && !GH_SceneActive() && gh_run.place == place && !gh_run.over; i++) ghn_tic();
+        GH_LiveStick(0, 0, 0, 0);
+        Tics(3);
+    }
+    else { ghn_key(1, 'w'); Tics(2); ghn_key(0, 'w'); Tics(24); }
+}
+
+// Straight to where the ship stands that leaves this moon.
+static void AtShip(void)
+{
+    GH_ForgetPlaces();
+    gh_run.place = PLACE_EXIT;
+    gh_run.lit = 1;
+    gameaction = ga_loadlevel;
+    ghn_settle(200);
+}
+
 static void OntoBeacon(void)
 {
     Go(gh_map.exitx, gh_map.exity - 1);
@@ -2132,9 +2170,10 @@ static void Ship(void)
     // The way up.
     Start(MODE_REACH | MODE_LIVE, 77);
     gh_run.bag[IT_MEDKIT] = 2;
+    AtShip();
     BP()->health = BP()->mo->health = 11;
     GH_NextFloor();
-    Check(GH_SceneActive() && gh_run.moon == 0, "%s: the red pad starts the ship", how);
+    Check(GH_SceneActive() && gh_run.moon == 0, "%s: the ship at the way out starts", how);
     t = leveltime;
     for (n = 0; GH_SceneActive() && n < 1000; n++)
     {
@@ -2148,6 +2187,7 @@ static void Ship(void)
     for (i = 0; i < (int)(sizeof(skips) / sizeof(skips[0])); i++)
     {
         Start(MODE_REACH | MODE_LIVE, 77);
+        AtShip();
         GH_NextFloor();
         Tics(skips[i]);
         n = GH_SceneActive();
@@ -2195,7 +2235,7 @@ static void Ship(void)
     n &= GH_UiScreen() == UI_PAUSE;
     ghn_press(27);
     Check(n && GH_UiScreen() == UI_SHIP, "%s: Back leads to the menu and from there aboard again", how);
-    // Down, dead under its beacon: he comes to aboard, with what the stop had given him.
+    // Down, dead under its beacon: he is aboard, with what the stop had given him.
     HearAll();
     GH_UiOpen(UI_CHART);
     n = GH_MoonOffer(1);
@@ -2216,7 +2256,7 @@ static void Ship(void)
     Enter();
     ghn_settle(400);
     Check(gh_run.place == PLACE_SHIP && gh_run.moon == 2 && gh_run.falls == 1 && gh_run.perks == before && GH_MoonOffer(1) != n
-          && GH_UiScreen() == UI_RADIO && strstr(GH_RadioText(), "lost you") && !gh_run.over, "%s: he comes to aboard, one moon on, and somebody calls", how);
+          && GH_UiScreen() == UI_RADIO && strstr(GH_RadioText(), "cargo list") && !gh_run.over, "%s: he is aboard, one moon on, and somebody calls", how);
     n = HearAll();
     if (n > most) most = n;
     Reload();
@@ -2227,6 +2267,7 @@ static void Ship(void)
     seen = 1;
     for (i = 0; i < GH_GAME_MOONS - 1; i++)
     {
+        AtShip();
         GH_NextFloor();
         Tics(6);
         GH_SceneSkip();
@@ -2245,13 +2286,11 @@ static void Ship(void)
     Leave(3);
     KillAll();
     OntoBeacon();
-    n = gh_run.lit && !GH_DoorClosed(gh_map.exitx - 6, gh_map.exity) && !GH_DoorClosed(gh_map.exitx + 6, gh_map.exity);
-    Go(gh_map.exitx + 13, gh_map.exity);
-    GH_DebugOp(15, 0);
-    GH_LiveStick(50, 0, 0, 1);
-    Tics(40);
-    GH_LiveStick(0, 0, 0, 0);
-    ghn_settle(200);
+    n = gh_run.lit && !GH_DoorClosed(gh_map.exitx, gh_map.exity + 4);
+    StepTo(1, gh_map.exitx, gh_map.exity + 4, 1);
+    ghn_settle(300);
+    n &= gh_run.place == PLACE_EXIT;
+    StepTo(1, 28, 14, 3);
     i = GH_SceneActive() && !gh_run.over;
     GH_SceneSkip();
     ghn_settle(200);
@@ -2283,6 +2322,46 @@ static int TwoWays(void)
     return ok;
 }
 
+// Can he see the top of what stands on the pad at ox, oy from there, and is it in front of him?
+static int SeesPad(int x, int y, int facing, int ox, int oy)
+{
+    mobj_t *me = BP()->mo, *it;
+    int seen;
+    angle_t a;
+    GH_Place(me, GH_CellCentreOf(x, 0), GH_CellCentreOf(y, 1));
+    me->z = me->floorz;
+    it = P_SpawnMobj(GH_CellCentreOf(28 + ox, 0), GH_CellCentreOf(13 + oy, 1), ONFLOORZ, MT_MISC31);
+    a = R_PointToAngle2(me->x, me->y, it->x, it->y) - (facing << 30);
+    seen = (a < ANG45 || a > (angle_t)-ANG45) && P_CheckSight(me, it);
+    P_RemoveMobj(it);
+    return seen;
+}
+
+// Where the ship stands that he leaves in, and only on the last moon the other one, too.
+static void Off(const char *name)
+{
+    int x, y, last = GH_LastMoon(), ox = last ? EXIT_OX : 0, oy = last ? EXIT_OY : 0, n = 0, other = 0, steps;
+    int sx = gh_map.startx, sy = gh_map.starty;
+    Check(gh_run.place == PLACE_EXIT && BX() == sx && BY() == sy && Shootable() == 0 && Sound("way off", gh_run.seed) == 0, "%s: the stair behind it leads up to a ship, and nobody lives there", name);
+    WalkFloor(0, 1);
+    for (y = 0; y < gh_map.h; y++)
+        for (x = 0; x < gh_map.w; x++)
+        {
+            n += gh_map.c[y][x].feat == (last ? FEAT_ON : FEAT_EXIT);
+            other += gh_map.c[y][x].feat == FEAT_HOME;
+        }
+    steps = b_dist[gh_map.exity][gh_map.exitx];
+    Check(n && !other == !last && steps > 8 && steps < 26 && (!last || (b_dist[13][28] > 8 && b_dist[13][28] < 40)), "%s: a short walk (%d cells, %d)", name, steps, last ? b_dist[13][28] : 0);
+    Check(SeesPad(sx, sy, 3, ox, oy), "%s: it is what he sees first", name);
+    if (last)
+    {
+        for (y = sy, n = 0; y > 17 + oy; y--)       // on his way there
+            if (SeesPad(sx, y, 3, ox, oy) && SeesPad(sx, y, 3, 0, 0)) n++;
+        Check(!SeesPad(sx, sy, 3, 0, 0) && n >= 4, "%s: and then, from %d steps of his way, both", name, n);
+    }
+    Around("way off", 5);
+}
+
 static void Vaults(void)
 {
     int look, seed, i;
@@ -2305,7 +2384,7 @@ static void Vaults(void)
             GH_MakeFloor(MODE_REACH, 1, gh_run.seed);
             bad += Sound(name, seed);
             ring &= TwoWays();
-            one &= look == MOON_NIGHT ? Count(GH_AHEAD) == 1 && Count(GH_CAMPFIRE) == 1 : Count(GH_KeeperOf(gh_run.look)) == 1;
+            one &= Count(GH_KeeperOf(gh_run.look)) == 1;
             for (i = 0; i < 12; i++) if (Count(GH_RELICS + i)) one &= Count(GH_RELICS + i) == 1 && i == (gh_run.lone >> 4) - 1;
             WalkFloor(0, 1);
             sealed &= b_dist[gh_map.exity][gh_map.exitx] < 0;
@@ -2339,9 +2418,13 @@ static void Vaults(void)
             Leave(3);
             Check(gh_run.place == PLACE_VAULT, "%s: the stairs lead down to the vault", name);
             Around("vault", 7);
+            gh_run.lit = 1;
+            Leave(look == MOON_NIGHT ? 1 : 2);
+            Off(name);
             if (look == MOON_NIGHT) continue;
+            Leave(0);
             Leave(1);
-            Check(gh_run.place == PLACE_DEEP, "%s: and the way behind the beacon leads below", name);
+            Check(gh_run.place == PLACE_DEEP, "%s: and the way beside the beacon leads below", name);
             Around("below", 9);
         }
     }
@@ -2417,14 +2500,17 @@ static void Falls(int live)
     Wait(4);
     open = !GH_DoorClosed(22, 43);
     Check(shut && open && gh_run.wake == WAKE_VAULT, "%s: the slab before the beacon goes up when the keeper falls", how);
-    Go(22, 47);
-    GH_DebugOp(15, 1);
-    GH_NextFloor();
+    n = GH_DoorClosed(22, 52) && GH_DoorClosed(28, 48) && !gh_run.lit;
+    if (live) OntoBeacon(); else { Go(22, 47); GH_DebugOp(15, 1); PressN("w"); }
+    Check(n && gh_run.lit && !GH_DoorClosed(22, 52) && !GH_DoorClosed(28, 48), "%s: he lights it, and that opens the ways on", how);
+    StepTo(live, 22, 52, 1); ghn_settle(300);
+    n = gh_run.place == PLACE_EXIT;
+    StepTo(live, 28, 14, 3);
     Tics(6);
-    n = GH_SceneActive() && gh_run.place == PLACE_SURFACE;
+    n &= GH_SceneActive() && gh_run.place == PLACE_EXIT;
     GH_SceneSkip();
     ghn_settle(400);
-    Check(n && gh_run.place == PLACE_SHIP && gh_run.moon == 2, "%s: from the beacon the ship is seen leaving, and he is aboard", how);
+    Check(n && gh_run.place == PLACE_SHIP && gh_run.moon == 2, "%s: from up there the ship is seen leaving, and he is aboard", how);
 
     // Marks: one for every relic, and the hunter at three.
     OnMoon(MOON_FEN, 2, 21);
@@ -2466,7 +2552,7 @@ static void Falls(int live)
     mo = Close(3, 0, MT_GIMP, 40);
     Die(mo);
     Check(GH_UiScreen() == UI_DEAD && BP()->health == gh_run.maxhp && !gh_run.over && gh_run.place == PLACE_SURFACE && GH_LumpsHash() == h, "%s: dead on a moon is not the end", how);
-    Check(BX() == gh_map.startx && abs(BY() - gh_map.starty) < 3, "%s: he comes to on the pad", how);
+    Check(BX() == gh_map.startx && abs(BY() - gh_map.starty) < 3, "%s: he goes on from the pad", how);
     Check(gh_run.taken == had + 1 && !gh_run.rack[had] && gh_run.thief == MT_GIMP && gh_run.rack[0] == 1 && gh_run.relic[0] == 1, "%s: without the relic he found last", how);
     Check(Things(BootPrints) > 20 && Things(BootPrints) < 70, "%s: boot prints lead on (%d)", how, Things(BootPrints));
     Check(GH_SaveExists() && GH_FellLine(0), "%s: and that is saved", how);
@@ -2483,7 +2569,7 @@ static void Falls(int live)
     h = GH_LumpsHash();
     Die(NULL);
     Enter();
-    Check(gh_run.taken == had + 1 && gh_run.rack[0] == 1 && BX() == gh_map.gates[3].ax && gh_run.shift == 2, "%s: dead again he loses no more, and wakes by the stairs", how);
+    Check(gh_run.taken == had + 1 && gh_run.rack[0] == 1 && BX() == gh_map.gates[3].ax && gh_run.shift == 2, "%s: dead again he loses no more, and goes on from the stairs", how);
     Leave(3);
     Check(GH_LumpsHash() != h && Things(Keepers) == 1 && Things(Wearers) == 1, "%s: the vault has moved its rooms, and it still waits there", how);
     mo = Find(Wearers);
@@ -2521,7 +2607,7 @@ static void Falls(int live)
     Check(n && Things(Relic) == 0 && !GH_DoorClosed(27, 42), "%s: a cave he wasn't through is another one after a death, and its relics come only once", how);
     Leave(1);
     Die(NULL);
-    Check(abs(BX() - gh_map.gates[1].ax) + abs(BY() - gh_map.gates[1].ay) < 3, "%s: from the hatch on he wakes up there", how);
+    Check(abs(BX() - gh_map.gates[1].ax) + abs(BY() - gh_map.gates[1].ay) < 3, "%s: from the hatch on he goes on from there", how);
     Enter();
     OnMoon(MOON_OCHRE, 0, 36);
     gh_run.mode = MODE_REACH | live;
@@ -2555,117 +2641,129 @@ static void Falls(int live)
     for (i = n = 0; i < 12; i++) n += gh_run.rack[i] != 0;
     Check(gh_run.place == PLACE_SHIP && gh_run.moon == 3 && n == 1 && gh_run.rack[0] && gh_run.relic[0] == 1, "%s: dead down there, all relics of this moon are gone", how);
     Check(BP()->ammo[am_clip] == 33 && !BP()->weaponowned[wp_skull] && !gh_run.bag[IT_MEDKIT] && gh_run.aim == 9 && gh_run.falls == y + 1, "%s: and what else it gave him, but not what he learned", how);
-    Check(GH_UiScreen() == UI_DEAD && GH_FellLine(1), "%s: he is told", how);
+    Check(GH_UiScreen() == UI_DEAD && GH_FellLine(0), "%s: he is told", how);
     Enter();
     ghn_settle(200);
     Check(GH_UiScreen() == UI_RADIO && GH_Aboard(), "%s: and is aboard, with a call waiting", how);
 }
 
 // The last moon and what comes after it.
-static int Aheads(mobj_t *mo) { return mo->type == MT_AHED && mo->health > 0; }
-static int Fars(mobj_t *mo) { return mo->type == MT_FAR; }
-static int Hung(mobj_t *mo) { return mo->tracer && mo->tracer->type == MT_AHED && mo->gh.heavy; }
+static unsigned int Picture(void) { unsigned int h = 2166136261u; int i; for (i = 0; i < 320 * GH_ScreenRows(); i++) h = (h ^ I_VideoBuffer[i]) * 16777619u; return h; }
+static int Quakes(mobj_t *mo) { return mo->type == MT_QUAKE; }
+static int Flee(int live, int way);
 
-static void LastMoon(int live, int deaths)
+static void LastMoon(int live)
 {
     static int ground[GH_MAP_MAX * GH_MAP_MAX];
     char how[64];
-    int i, n, x, y, was;
+    int i, n, x, was;
     unsigned int h;
     mobj_t *mo;
-    snprintf(how, sizeof(how), "last moon%s, %d deaths", live ? "" : " in turns", deaths);
+    snprintf(how, sizeof(how), "last moon%s", live ? "" : " in turns");
 
-    Start(MODE_REACH | live, 51 + deaths);
-    gh_run.moon = 6; gh_run.deaths = deaths;
-    gh_run.lost[DAWN_RELIC] = 1;
-    if (deaths) gh_run.lost[4] = 2, gh_run.lost[9] = 1;
+    Start(MODE_REACH | live, 51);
+    gh_run.moon = 6; gh_run.deaths = 2;
+    gh_run.lost[DAWN_RELIC] = gh_run.lost[9] = 1; gh_run.lost[4] = 2;
     gh_run.rack[0] = 1; GH_RelicWear(0, 1);
     GH_LandOn(MOON_NIGHT);
     Tics(4); GH_SceneSkip(); ghn_settle(200);
     BP()->weaponowned[wp_pistol] = false; BP()->weaponowned[wp_crossbow] = BP()->weaponowned[wp_eye] = true; BP()->readyweapon = wp_crossbow;
     gh_run.level = 12; gh_run.lore = 9;
-    for (n = i = 0; i < gh_map.w * gh_map.h; i++)
-    {
-        n += ground[0] && ground[i] != gh_map.c[i / gh_map.w][i % gh_map.w].floor + 1000;
-    }
+    for (n = i = 0; i < gh_map.w * gh_map.h; i++) n += ground[0] && ground[i] != gh_map.c[i / gh_map.w][i % gh_map.w].floor + 1000;
     for (i = 0; i < gh_map.w * gh_map.h; i++) ground[i] = gh_map.c[i / gh_map.w][i % gh_map.w].floor + 1000;
     Check(n <= 2 && BX() == 28 && Things(Keepers) == 0, "%s: the ground is the same in every game", how);
-    Leave(3);
-    Check(Things(Aheads) == 1 && GH_DoorClosed(22, 43), "%s: somebody waits", how);
-    GH_Noise(60); GH_MonstersWake();
-    Check(Find(Aheads)->target == NULL, "%s: and doesn't come for a shot heard from far off", how);
-    {
-        BP()->health = BP()->mo->health = gh_run.maxhp = 5000;
-        Go(22, 32);
-        if (live) { GH_LiveStick(30, 0, 0, 1); Tics(40); GH_LiveStick(0, 0, 0, 0); Tics(4); } else PressN("wz");
-        ghn_settle(200);
-        Check(Things(Hung) == (deaths ? 3 : 1), "%s: with the relics he lost (%d)", how, Things(Hung));
-        GH_SaveNow(); h = GH_WorldHash(); Reload();
-        Check(GH_WorldHash() == h && Things(Hung) == (deaths ? 3 : 1) && Things(Aheads) == 1, "%s: and a saved run comes back to that", how);
-        // Shots of theirs that are still in the air hurt, and bring nobody back.
-        mo = Find(Aheads);
-        n = mo->health;
-        P_DamageMobj(mo, BP()->mo, BP()->mo, 100000);
-        GH_AheadHarm(mo, MT_DRAIN, 40);
-        Check(n > 300 && mo->health <= 0, "%s: they can be beaten", how);
-        Wait(4); if (live) Tics(60); ghn_settle(300);
-        for (i = n = 0; i < 4; i++) { thinker_t *th; for (th = thinkercap.next; th != &thinkercap; th = th->next) if (th->function.acp1 == (actionf_p1)P_MobjThinker && Relic((mobj_t *)th) && ((mobj_t *)th)->gh.wears) { Take((mobj_t *)th); n++; break; } }
-        Check(gh_run.rack[DAWN_RELIC] == 1 && !gh_run.lost[DAWN_RELIC] && gh_run.rack[4] == (deaths ? 2 : 0) && gh_run.rack[9] == (deaths > 0) && !gh_run.lost[4] && !gh_run.lost[9], "%s: what was his lies there", how);
-        Check(!GH_DoorClosed(22, 43), "%s: and the slab goes up", how);
-    }
-    Check(GH_DoorClosed(16, 48) && GH_DoorClosed(28, 48) && !gh_run.lit, "%s: the beacon is dark, both ways are shut", how);
     KillAll();
-    if (live) OntoBeacon(); else { Go(22, 47); GH_DebugOp(15, 1); PressN("w"); }
-    Check(gh_run.lit && !GH_DoorClosed(16, 48) && !GH_DoorClosed(28, 48), "%s: he lights it, and both open", how);
-    GH_SaveNow(); h = GH_WorldHash(); Reload();
-    Check(GH_WorldHash() == h && gh_run.lit && !GH_DoorClosed(16, 48) && !GH_DoorClosed(28, 48), "%s: so they stay", how);
-
-    // On.
-    was = gh_run.lost[4];
-    Go(9, 48); GH_DebugOp(15, 2);
-    if (live) { GH_LiveStick(50, 0, 0, 1); Tics(30); GH_LiveStick(0, 0, 0, 0); Tics(3); } else { ghn_key(1, 'w'); Tics(2); ghn_key(0, 'w'); Tics(24); }
-    n = GH_SceneActive() && Things(Fars) == 1;
-    GH_SceneSkip(); Tics(6); GH_SceneSkip(); ghn_settle(300);
-    x = 0; for (i = 0; i < 12; i++) x += gh_run.rack[i] != 0;
-    Check(n && gh_run.cycle == 1 && gh_run.moon == 0 && gh_run.place == PLACE_SURFACE && !gh_run.lit && !gh_run.over, "%s: the left one leads on, to the first moon", how);
-    Check(gh_run.level == 12 && gh_run.lore == 9 && x == 0 && BP()->weaponowned[wp_pistol] && !BP()->weaponowned[wp_crossbow] && !BP()->weaponowned[wp_eye], "%s: with what he learned and nothing else", how);
-    y = 0; for (i = 0; i < 12; i++) y += gh_run.carried >> i & 1;
-    Check(gh_run.arms[0] == wp_crossbow + 1 && gh_run.arms[1] == wp_eye + 1 && y == (deaths ? 3 : 1) && !was, "%s: and the last hall is told (%d)", how, y);
-    GH_SaveNow(); h = GH_WorldHash(); Reload();
-    Check(GH_WorldHash() == h && gh_run.cycle == 1, "%s: and it saves", how);
-
-    // Home, from there.
-    gh_run.moon = 6; GH_LandOn(MOON_NIGHT); Tics(4); GH_SceneSkip(); ghn_settle(200);
+    StepTo(live, 28, 14, 3); ghn_settle(100);
+    Check(!GH_SceneActive() && !gh_run.over && !gh_run.cycle && GH_UiScreen() == UI_NONE, "%s: the ship goes nowhere yet", how);
     Leave(3);
-    Check(Things(Aheads) == 1, "%s: the second time somebody always waits", how);
-    KillAll(); Wait(4); ghn_settle(300);
-    if (live) OntoBeacon(); else { Go(22, 47); GH_DebugOp(15, 1); PressN("w"); }
-    Go(35, 48); GH_DebugOp(15, 0);
-    if (live) { GH_LiveStick(50, 0, 0, 1); Tics(40); GH_LiveStick(0, 0, 0, 0); Tics(3); } else { ghn_key(1, 'w'); Tics(2); ghn_key(0, 'w'); Tics(24); }
-    n = GH_SceneActive() && !gh_run.over;
-    for (i = 0; i < 700 && !gh_run.over; i++) ghn_tic();        // to its end
-    Check(n && gh_run.over == 2 && GH_UiScreen() == UI_WON && !GH_SaveExists(), "%s: the right one leads home, and the game is over", how);
-    ghn_press(13); ghn_settle(300);
-    Check(gh_run.cycle == 0 && gh_run.deaths == 0 && gh_run.level == 1, "%s: and the next one begins at the beginning", how);
-    GH_SceneSkip(); ghn_settle(200);
 
-    // Six behind him, and somebody far off.
-    Start(MODE_REACH | live, 52);
-    gh_run.moon = 5; gh_run.deaths = deaths; gh_run.lost[DAWN_RELIC] = 1;
-    GH_LandOn(MOON_CINDER); Tics(4); GH_SceneSkip(); ghn_settle(200);
-    Check(Things(Fars) == 1, "%s: on the sixth somebody walks far ahead", how);
+    // Its keeper: the one that met him first.
+    mo = Find(Keepers);
+    Check(mo && mo->type == MT_KEEP && mo->health >= mobjinfo[MT_KEEP].spawnhealth * (live ? GH_LAST_HEALTH : 100) / 100 && GH_SizeOf(mo) > FRACUNIT && GH_DoorClosed(22, 43), "%s: one it has met before waits in the hall", how);
+    if (live && mo)
     {
-        mo = Find(Fars);
+        int rings[2], k;
+        BP()->health = BP()->mo->health = gh_run.maxhp = 5000;
         KillAll();
-        x = mo->x; y = mo->y;
-        Tics(20); ghn_settle(50);
-        n = x == mo->x && y == mo->y;
-        Go(gh_map.gates[0].ax, gh_map.gates[0].ay);
-        for (i = 0; i < 40 && Find(Fars); i++)
-            if (live) { GH_LiveStick(i & 1 ? 40 : -40, 0, 0, 1); Tics(8); } else PressN(i & 1 ? "w" : "s");
-        GH_LiveStick(0, 0, 0, 0); ghn_settle(100);
-        mo = Find(Fars);
-        Check(n && (!mo || x != mo->x || y != mo->y), "%s: who walks when he does, and stands when he does", how);
+        mo = GH_SpawnFoe(22, 34, MT_KEEP, 0);
+        mo->gh.full = mo->health; mo->target = BP()->mo;
+        Go(22, 31);
+        for (k = 0; k < 2; k++)
+        {
+            if (k) mo->health = mo->gh.full / 2;
+            mo->gh.called = 2;
+            GH_KeeperSlam(mo);
+            rings[k] = Things(Quakes);
+            Tics(40); GH_LiveStick(20, 0, 0, 1); Tics(70); GH_LiveStick(0, 0, 0, 0); Tics(3);
+            Go(22, 31);
+        }
+        Check(rings[0] == 3 && rings[1] >= rings[0] + 6, "%s: hurt, it sends fire out all round it (%d, %d)", how, rings[0], rings[1]);
+        P_DamageMobj(mo, BP()->mo, BP()->mo, 100000);
+    }
+    KillAll();
+    if (mo && !live) P_DamageMobj(GH_SpawnFoe(22, 36, MT_KEEP, 0), BP()->mo, BP()->mo, 100000);
+    Wait(4); if (live) Tics(60); ghn_settle(300);
+    Check(!GH_DoorClosed(22, 43), "%s: and when it falls, the slab goes up", how);
+    Check(GH_DoorClosed(22, 52) && !gh_run.lit, "%s: the beacon is dark, the way up is shut", how);
+    if (live) OntoBeacon(); else { Go(22, 47); GH_DebugOp(15, 1); PressN("w"); }
+    Check(gh_run.lit && !GH_DoorClosed(22, 52), "%s: he lights it, and that opens", how);
+    GH_SaveNow(); h = GH_WorldHash(); Reload();
+    Check(GH_WorldHash() == h && gh_run.lit && !GH_DoorClosed(22, 52), "%s: so it stays", how);
+    StepTo(live, 22, 52, 1); ghn_settle(300);
+    Check(gh_run.place == PLACE_EXIT && BX() == gh_map.startx && Shootable() == 0, "%s: up there the ships are, and nothing else", how);
+    GH_SaveNow(); h = GH_WorldHash(); Reload();
+    Check(GH_WorldHash() == h && gh_run.place == PLACE_EXIT, "%s: that is saved too", how);
+
+    // On, with the one ahead.
+    StepTo(live, 28 + EXIT_OX, 14 + EXIT_OY, 3);
+    n = GH_UiScreen() == UI_AGAIN && !GH_SceneActive();
+    ghn_press('s'); ghn_press(13); ghn_settle(50);          // not yet
+    n &= GH_UiScreen() == UI_NONE;
+    if (live) { GH_LiveStick(0, 0, 0, 1); Tics(10); GH_LiveStick(0, 0, 0, 0); } else PressN("z");
+    Check(n && GH_UiScreen() == UI_NONE && !GH_SceneActive() && !gh_run.cycle, "%s: it asks first, and once", how);
+    StepTo(live, 28 + EXIT_OX, 15 + EXIT_OY, 3); ghn_settle(50);
+    StepTo(live, 28 + EXIT_OX, 14 + EXIT_OY, 3);
+    Check(GH_UiScreen() == UI_AGAIN, "%s: and again when he comes back to it", how);
+    ghn_key(1, 13); ghn_tic(); ghn_key(0, 13); ghn_tic();
+    n = GH_SceneActive() && !gh_run.cycle;
+    for (i = 0; i < 900 && !gh_run.cycle; i++) ghn_tic();
+    Tics(6); GH_SceneSkip(); ghn_settle(300);
+    Check(n && gh_run.cycle == 1 && gh_run.moon == 0 && gh_run.place == PLACE_SURFACE && !gh_run.lit && !gh_run.over, "%s: it leads on to the first moon", how);
+    Check(GH_Dawn() && BP()->weaponowned[wp_crossbow] && BP()->weaponowned[wp_eye] && gh_run.relic[0] == 1 && Things(Keepers) == 1, "%s: where he lands with all he has (%d %d %d)", how, BP()->weaponowned[wp_crossbow], gh_run.relic[0], Things(Keepers));
+    GH_SaveNow(); h = GH_WorldHash(); Reload();
+    Check(GH_WorldHash() == h && GH_Dawn(), "%s: and it saves", how);
+    was = gh_run.lost[4];
+    n = Flee(live, 0); ghn_press(13); ghn_settle(300);
+    x = 0; for (i = 0; i < 12; i++) x += gh_run.rack[i] != 0;
+    Check(n < 10000 && gh_run.cycle == 1 && gh_run.level == 12 && gh_run.lore >= 9 && x == 0 && BP()->weaponowned[wp_pistol] && !BP()->weaponowned[wp_crossbow] && !BP()->weaponowned[wp_eye] && !gh_run.deaths && !was, "%s: and loses it, as in every game, but not what he learned", how);
+    GH_SaveNow(); h = GH_WorldHash(); Reload();
+    Check(GH_WorldHash() == h && gh_run.cycle == 1, "%s: that saves as well", how);
+
+    // Home. Once to the end of it, and once in a hurry.
+    for (x = 0; x < 2; x++)
+    {
+        int gone = 0;
+        Start(MODE_REACH | live, 51);
+        gh_run.moon = 6; GH_LandOn(MOON_NIGHT); Tics(4); GH_SceneSkip(); ghn_settle(200);
+        AtShip();
+        StepTo(live, 28, 14, 3);
+        n = GH_SceneActive() && !gh_run.over;
+        for (i = 0; i < 30; i++) ghn_tic();
+        for (i = 0; i < 3 && x; i++) { ghn_key(1, 13); ghn_tic(); ghn_key(0, 13); ghn_tic(); n &= GH_SceneActive(); }      // not past the last of it
+        for (i = 0; i < 1000 && !gh_run.over; i++)
+        {
+            if (x && i == 90) ghn_key(1, 13);
+            if (x && i == 91) ghn_key(0, 13);
+            ghn_tic();
+            gone += GH_SceneActive();
+        }
+        ghn_settle(50);
+        Check(n && gone > 60 && gh_run.over == 2 && GH_UiScreen() == UI_WON && !GH_SceneActive() && !GH_SaveExists() && (x ? i < 110 : i > 400), "%s: that one flies home, and the game is over%s", how, x ? ", in a hurry too" : "");
+        h = Picture(); Tics(30); ghn_settle(50);
+        Check(h == Picture(), "%s: its last picture stays", how);
+        ghn_press(13); ghn_settle(300);
+        Check(gh_run.cycle == 0 && gh_run.deaths == 0 && gh_run.level == 1, "%s: and the next one begins at the beginning", how);
+        GH_SceneSkip(); ghn_settle(200);
     }
 }
 
@@ -2706,7 +2804,7 @@ static int Flee(int live, int way)
 static void Dawn(int live)
 {
     const char *how = live ? "beginning" : "beginning, in turns";
-    int way, i, n, longest = 0, prints = 0;
+    int way, i, n, longest = 0, prints = 0, again = 0;
     unsigned int h;
     mobj_t *mo;
     GH_UiOpen(UI_NONE);
@@ -2730,13 +2828,16 @@ static void Dawn(int live)
         n = Flee(live, way);
         if (n > longest) longest = n;
         prints += Things(BootPrints) > 20;
-        ghn_press(13); ghn_settle(300);
+        ghn_key(1, 13); ghn_tic(); ghn_key(0, 13); ghn_tic(); ghn_tic();
+        again += GH_SceneActive() && !GH_Dawn();
+        GH_SceneSkip(); ghn_settle(300);
     }
+    Check(again == 11, "%s: and then he lands once more (%d of 11)", how, again);
     Check(longest < 10000, "%s: whatever he does, he falls (after %d %s at most)", how, live ? longest / 5 : longest, live ? "seconds" : "turns");
     Check(prints == 11, "%s: and boot prints lead on (%d of 11)", how, prints);
     Check(gh_run.dawn == DAWN_WOKEN && BX() == gh_map.startx && BY() == gh_map.starty && !gh_run.deaths && !gh_run.falls && !gh_run.shift && gh_run.level == 1 && gh_run.lore == 3 && gh_run.tough == 3 && gh_run.turns <= 1 && !gh_run.relic[RL_STRIKE] && !gh_run.rack[DAWN_RELIC] && gh_run.lost[DAWN_RELIC] == 1 && BP()->ammo[am_clip] == (live ? 80 : 40),
           "%s: then the game begins, as if new, without the relic", how);
-    Check(Shootable() > 20 && Things(Finds) > 20 && Things(Lying) == 1 && Things(Keepers) == 0, "%s: with all that lives and lies there", how);
+    Check(Shootable() > 20 && Things(Finds) > 20 && Things(Lying) == 0 && Things(Keepers) == 0, "%s: with all that lives and lies there", how);
     GH_SaveNow(); h = GH_WorldHash(); Reload();
     Check(GH_WorldHash() == h && gh_run.dawn == DAWN_WOKEN, "%s: and saved like any other", how);
     Die(NULL);
@@ -2759,7 +2860,7 @@ static void LastRows(void)
         Tics(6); GH_SceneSkip();
         ghn_settle(300);
         for (n = 0; n < 12 && !gh_run.lost[n]; n++) {}
-        Check(gh_run.place == PLACE_SURFACE && gh_run.moon == 6 && gh_run.look == MOON_NIGHT && gh_run.level == 18 && GH_ArmsCarried() == 2 && BP()->health == gh_run.maxhp && GH_UiScreen() == UI_NONE && (gh_run.deaths > 0) == !row && gh_run.lost[DAWN_RELIC] && n < 12,
+        Check(gh_run.place == (row ? PLACE_EXIT : PLACE_SURFACE) && gh_run.moon == 6 && gh_run.look == MOON_NIGHT && gh_run.level == 18 && GH_ArmsCarried() == 2 && BP()->health == gh_run.maxhp && GH_UiScreen() == UI_NONE && gh_run.deaths > 0 && gh_run.lost[DAWN_RELIC] && n < 12,
               "last moon: test row %d begins there, with the gear for it", row + 1);
         GH_SaveNow(); n = GH_WorldHash(); Reload();
         Check((int)GH_WorldHash() == n && gh_run.level == 18, "last moon: and is saved like any other");
@@ -2786,8 +2887,8 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "vault")) Vaults();
     if (!*g || !strcmp(g, "fall")) { Falls(MODE_LIVE); Falls(0); }
     if (!*g || !strcmp(g, "dawn")) { Dawn(MODE_LIVE); Dawn(0); }
-    if (!*g || !strcmp(g, "last")) { LastRows(); LastMoon(MODE_LIVE, 2); LastMoon(MODE_LIVE, 0); }
-    if (!*g || !strcmp(g, "lastturns")) { LastMoon(0, 2); LastMoon(0, 0); }
+    if (!*g || !strcmp(g, "last")) { LastRows(); LastMoon(MODE_LIVE); }
+    if (!*g || !strcmp(g, "lastturns")) { LastMoon(0); }
     if (!strncmp(g, "moon", 4)) Moon(atoi(g + 4));      // moon1 to moon6
     if (!*g || !strcmp(g, "monsters")) Monsters();
     if (!*g || !strcmp(g, "levels") || !strcmp(g, "small")) Levels();

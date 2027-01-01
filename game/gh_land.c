@@ -223,7 +223,7 @@ void LandOnSlab(int cx, int cy, int type)
     LandProp(cx, cy, type, 0);
 }
 
-void LandPad(void)
+void LandPadAt(int ox, int oy, int up)
 {
     static const char *const lander[] = {
         "  n  ",
@@ -239,16 +239,18 @@ void LandPad(void)
         for (x = 23; x <= 33; x++)
         {
             int rim = x == 23 || x == 33 || y == 5 || y == 15;
-            LandPlate(x, y, 40, rim ? FL_AQF018 : (x + y) & 1 ? FL_FLOOR0_5 : FL_AQF068);
-            LandAt(x, y)->rail = TX_AQMETL22;
+            LandPlate(x + ox, y + oy, up + 40, rim ? FL_AQF018 : (x + y) & 1 ? FL_FLOOR0_5 : FL_AQF068);
+            LandAt(x + ox, y + oy)->rail = TX_AQMETL22;
         }
     for (x = 27; x <= 29; x++)
     {
-        LandPlate(x, 15, 32, FL_STEP2);
-        LandPlate(x, 16, 16, FL_STEP2);
+        LandPlate(x + ox, 15 + oy, up + 32, FL_STEP2);
+        LandPlate(x + ox, 16 + oy, up + 16, FL_STEP2);
     }
-    LandStamp(lander, 7, 26, 12);
+    LandStamp(lander, 7, 26 + ox, 12 + oy);
 }
+
+void LandPad(void) { LandPadAt(0, 0, 0); }
 
 void LandRoofed(int x, int y, int floor, int ceil, int ff, int cf, int wall, int light)
 {

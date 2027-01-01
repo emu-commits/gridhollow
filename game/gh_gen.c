@@ -819,6 +819,8 @@ void GH_MakeFloor(int mode, int depth, unsigned int seed)
             GH_Vault();
         else if (gh_run.place == PLACE_DEEP)
             GH_DeepCave();
+        else if (gh_run.place == PLACE_EXIT)
+            GH_MoonExit();
         else if (gh_run.look != MOON_OCHRE)
             GH_MoonSurface();
         else

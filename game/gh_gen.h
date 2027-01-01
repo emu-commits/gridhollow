@@ -33,7 +33,7 @@ void GH_MakeFloor(int mode, int depth, unsigned int seed);
 enum
 {
     GH_IMP = 9140, GH_SERPENT, GH_FIEND, GH_DEMON, GH_ORC, GH_RATMAN, GH_WRAITH, GH_WITCH, GH_KEEPER, GH_HUNTER,
-    GH_IDOL = 9131, GH_HULK, GH_DIVER, GH_STALKER, GH_SIEGE, GH_AHEAD,       // the other keepers (gh_boss.c)
+    GH_IDOL = 9131, GH_HULK, GH_DIVER, GH_STALKER, GH_SIEGE,       // the other keepers (gh_boss.c)
     GH_STAFF = 9150, GH_WAND, GH_BOW, GH_SCEPTER, GH_BLADE, GH_BRAND, GH_SKULLSTAFF, GH_EYESTAFF,
     GH_BOLTS = 9160, GH_CRYSTAL,
     // A cave's own: a bowl of fire, two sizes of dripstone.

@@ -1,26 +1,12 @@
-// Gridhollow: the one ahead of him.
-//
-// Copyright (C) 2026 Gridhollow contributors.
-//
-// This program is free software; you can redistribute it and/or modify it
-// under the terms of the GNU General Public License as published by the Free
-// Software Foundation; either version 2 of the License, or (at your option)
-// any later version. See LICENSE.
+// Gridhollow: what was left behind before he came, and the beacons. See gh_ahead.c.
+// Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
 
 #ifndef GH_AHEAD_H
 #define GH_AHEAD_H
 
-struct mobj_s;
-
-void GH_AheadLand(void);                    // he has just landed: what they left, or where they walk
-void GH_AheadTic(void);
+void GH_AheadLand(void);                    // a level has begun
 int GH_AheadLeft(void);                     // the weapon that stands at the fifth camp (wp_*), or -1
-void GH_AheadLight(void);                   // and on the last beacon: it burns
-
-// The fight.
-int GH_AheadMoves(struct mobj_s *mo);       // as GH_BossMoves
-int GH_AheadHarm(struct mobj_s *mo, int missile, int damage);   // what a shot of theirs does; missile 0: a blow
-void GH_AheadHurt(struct mobj_s *mo);       // they were hit, and still stand
-void GH_AheadFalls(struct mobj_s *mo);
+void GH_BeaconLight(void);                  // he steps onto the beacon: it burns
+void GH_ShipSign(int home);                 // on the last moon he stands before one of the two ships
 
 #endif

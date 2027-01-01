@@ -12,15 +12,15 @@
 //   creatures there take more and hit harder, places he has yet to enter have more of the
 //   worse ones, and what dies leaves better things. With three of them the hunter comes,
 //   again and again, wherever he is. They are gone when the ship is.
-// - Dying on a moon. What killed him takes the relic he found last. He wakes at the last
-//   way he had opened: the landing pad, the hatch, the stairs of the vault. The surface is
+// - Dying on a moon. What killed him takes the relic he found last. He goes on from the
+//   last way he had opened: the landing pad, the hatch, the stairs of the vault. The surface is
 //   as he left it; the vault, and a cave he had not been through, have other rooms
 //   (gh_run.shift). Whatever killed him waits in the vault, in the last chamber before the
 //   hall, tougher than its kind and wearing it. It holds one relic at a time: until he has
 //   it back, dying again costs him nothing more.
 // - If he leaves without it, it is gone (gh_run.lost).
 // - Dying under the beacon (PLACE_DEEP) is another matter: he loses everything he got on
-//   this moon but what he learned, and the ship fetches him.
+//   this moon but what he learned, and is aboard the ship without it.
 // - Boot prints lead on from where he fell.
 
 #include <stdio.h>
@@ -28,7 +28,6 @@
 #include <string.h>
 
 #include "gh_fall.h"
-#include "gh_ahead.h"
 #include "gh_boss.h"
 #include "gh_dawn.h"
 #include "gh_gen.h"
@@ -63,7 +62,7 @@
 #define PRINTS       46             // at most, from where he fell
 #define PRINTS_END   14             // and before the way down
 #define PRINT_STEP   27             // units
-#define CLEAR_ROUND  8              // cells round where he wakes
+#define CLEAR_ROUND  8              // cells round where he goes on
 
 static player_t *Pl(void) { return &players[consoleplayer]; }
 
@@ -91,6 +90,7 @@ void GH_FallLand(void)
     gh_run.hunt = gh_run.chill = 0;
     gh_run.wake = WAKE_PAD;
     gh_run.fell = gh_run.stole = 0;
+    gh_run.lit = 0;
     gh_run.lone = GH_RelicLone();
     gh_run.below = GH_RelicBelow();
 }
@@ -305,7 +305,8 @@ static void Thief(void)
             who = GH_SpawnFoe(x, y, type, 0);
         if (who)
         {
-            int n = who->info->spawnhealth * THIEF_TOUGH / 100;
+            // What he did to it, too, it has not quite got over: an eighth less from the second time on.
+            int again = gh_run.shift > 5 ? 4 : gh_run.shift > 1 ? gh_run.shift - 1 : 0, n = who->info->spawnhealth * THIEF_TOUGH / 100 * (8 - again) / 8;
             who->gh.full = who->health = n < THIEF_LEAST ? THIEF_LEAST : n;
         }
     }
@@ -333,15 +334,15 @@ static void Stock(void)
         if (type >= 0 && Pick(Lurks, &x, &y))
             GH_SpawnFoe(x, y, type, 0);
     }
-    if (gh_run.place == PLACE_VAULT && gh_run.shift)
+    if (gh_run.place == PLACE_VAULT && (gh_run.shift || GH_LastMoon()))
     {
-        // What he did to the keeper it has not quite got over: an eighth less for every
+        // The last one has more in it, at full speed. What he did to the keeper it has not quite got over: an eighth less for every
         // time he fell on this moon, half at the least.
         thinker_t *th;
         mobj_t *mo;
         FOR_EACH(mo)
             if (GH_IsKeeper(mo->type))
-                mo->gh.full = mo->health = mo->info->spawnhealth * (8 - (gh_run.shift > 4 ? 4 : gh_run.shift)) / 8;
+                mo->gh.full = mo->health = mo->info->spawnhealth * (GH_LastMoon() && GH_Live() ? GH_LAST_HEALTH : 100) / 100 * (8 - (gh_run.shift > 4 ? 4 : gh_run.shift)) / 8;
     }
     if (gh_run.place == PLACE_VAULT && gh_run.taken)
     {
@@ -355,7 +356,7 @@ static void Stock(void)
 
 void GH_FallArrive(int fresh)
 {
-    if (GH_MODE() != MODE_REACH || gh_run.place == PLACE_SHIP)
+    if (GH_MODE() != MODE_REACH || gh_run.place == PLACE_SHIP || gh_run.place == PLACE_EXIT)
         return;
     if (gh_run.place == PLACE_VAULT)
         gh_run.wake = WAKE_VAULT;
@@ -403,7 +404,7 @@ static void Hunt(void)
     thinker_t *th;
     mobj_t *mo;
     int x, y;
-    if (gh_run.hunt <= 0 || gh_run.marks < MARKS_HUNTED || --gh_run.hunt > 0)
+    if (gh_run.place == PLACE_EXIT || gh_run.hunt <= 0 || gh_run.marks < MARKS_HUNTED || --gh_run.hunt > 0)
         return;
     FOR_EACH(mo)
         if (mo->type == MT_HUNT && mo->health > 0)
@@ -436,7 +437,6 @@ void GH_FallTic(void)
     mobj_t *relic, *who;
     if (gh_run.chill > 0)
         gh_run.chill--;
-    GH_AheadTic();
     GH_DawnTic();
     if (!gh_run.taken || gh_run.place != PLACE_VAULT || (relic = Worn()) == NULL)
         return;
@@ -699,6 +699,7 @@ int GH_Fall(void)
     s_felly = was == PLACE_SURFACE ? GH_CellOf(p->mo->y, 1) : 0;
     GH_FallDepart();
     gh_run.shift++;
+    gh_run.lit = 0;
     gh_run.bare |= gh_run.took & BARE_VAULT;
     GH_DropWorld(PLACE_VAULT);
     gh_run.met = 0;
@@ -756,7 +757,6 @@ void GH_FallWoken(void)
     else if (gh_run.wake == WAKE_PAD)
         Prints(mouth->ax, mouth->ay, vault->ax, vault->ay, PRINTS, PRINTS_END);
     s_fellx = s_felly = 0;
-    GH_Log("You wake.");
     GH_Notice("", "");
     if (gh_run.taken)
         GH_Log("The %s is in the vault.", Inside(gh_run.taken - 1));
@@ -773,7 +773,7 @@ const char *GH_FellLine(int n)
     if (gh_run.dawn == DAWN_WOKEN)
         return GH_DawnLine(n);
     if (gh_run.fell == FELL_BELOW)
-        return n == 0 ? "All that this moon gave you is gone." : n == 1 ? "But its light burns, and the ship came." : NULL;
+        return n == 0 ? "Everything you found on this moon is gone." : NULL;
     if (gh_run.stole)
     {
         snprintf(line, sizeof(line), "The %s took your %s.", m && gh_run.thief != MT_HUNT ? m->name : "wraith", Inside(gh_run.stole - 1));

@@ -292,7 +292,7 @@ static void DrawHud(void)
     if (!automapactive && GH_Rival())
     {
         mobj_t *mo = GH_Rival();
-        snprintf(buf, sizeof(buf), mo->type == MT_AHED ? "The one ahead" : GH_IsKeeper(mo->type) ? "The keeper of %s" : "Wearing your %s",
+        snprintf(buf, sizeof(buf), GH_IsKeeper(mo->type) ? "The keeper of %s" : "Wearing your %s",
                  GH_IsKeeper(mo->type) ? gh_moons[gh_run.look].name : GH_RelicName((mo->gh.wears - 1) / 3, (mo->gh.wears - 1) % 3 + 1));
         Centre(y - 24, buf, C_BONE, 1);
         Bar(SCREENWIDTH / 2 - 70, y - 15, 140, 5, mo->health, GH_FullOf(mo), 176, 191);
@@ -371,7 +371,8 @@ static void DrawScene(void)
     if (n < (int)strlen(name))
         name[n > 0 ? n : 0] = 0;
     GH_Letters(i, y + (gh_small ? 14 : 18), name, LETTERS_SMALL);
-    Centre(GH_ScreenRows() - (gh_small ? 10 : 12), gh_small ? "Any key skips" : "Tap to skip", C_DARK, 1);
+    if (!GH_SceneHushed())
+        Centre(GH_ScreenRows() - (gh_small ? 10 : 12), gh_small ? "Any key skips" : "Tap to skip", C_DARK, 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -398,9 +399,9 @@ static row_t *Row(int id, const char *text, const char *note)
 enum
 {
     ROW_BACK = 1, ROW_CONTINUE, ROW_NEW, ROW_GATEHOUSE, ROW_DESCENT, ROW_HELP, ROW_SETTINGS, ROW_CREDITS,
-    ROW_SOUND, ROW_GAMMA, ROW_TESTS, ROW_PACE, ROW_BAG, ROW_LOG, ROW_QUIT, ROW_YES, ROW_TITLE, ROW_AGAIN, ROW_SHIP, ROW_WAKE,
+    ROW_SOUND, ROW_GAMMA, ROW_TESTS, ROW_PACE, ROW_BAG, ROW_LOG, ROW_QUIT, ROW_YES, ROW_AWAY, ROW_TITLE, ROW_AGAIN, ROW_SHIP, ROW_WAKE,
     ROW_RADIO, ROW_REFIT, ROW_RACK, ROW_CHART, ROW_SAY0, ROW_SAY1, ROW_GOON, ROW_MOON0, ROW_MOON1, ROW_LAND,
-    ROW_VAULT, ROW_LAST, ROW_LASTALONE,
+    ROW_VAULT, ROW_LAST, ROW_LASTOFF,
     ROW_ITEM = 100, ROW_PERK = 140, ROW_RELIC = 160
 };
 
@@ -435,7 +436,7 @@ static void BuildRows(void)
             Row(ROW_SHIP, "After Ochre Reach", "Begin as the ship leaves, with the gear for it.");
             Row(ROW_VAULT, "The deep vault", "Begin at its door on a second moon, with the gear.");
             Row(ROW_LAST, "The last moon", "Land there with the gear for it.");
-            Row(ROW_LASTALONE, "The last moon, again", "The same, after a luckier run.");
+            Row(ROW_LASTOFF, "The last moon, done", "Up the stair behind its beacon.");
             Row(ROW_BACK, "Back", "");
             break;
         case UI_SHIP:
@@ -516,10 +517,14 @@ static void BuildRows(void)
             Row(ROW_BACK, "Keep my saved game", GH_SaveSummary());
             Row(ROW_YES, "Start over", "Your saved game is lost.");
             break;
+        case UI_AGAIN:
+            Row(ROW_AWAY, "Continue onward", "");
+            Row(ROW_BACK, "Not yet", "");
+            break;
         case UI_DEAD:
         case UI_WON:
             if (s_ui == UI_DEAD && gh_run.active && !gh_run.over)
-                Row(ROW_WAKE, "Wake", "");
+                Row(ROW_WAKE, "Continue", "");
             else if (s_ui == UI_DEAD && gh_run.over == 2)
                 Row(ROW_WAKE, "Go on", "");
             else
@@ -799,17 +804,19 @@ static void DrawEnd(int won)
     int y = gh_small ? 34 : 44, i;
     if (won && GH_MODE() == MODE_REACH)
     {
-        GH_HomePicture();
-        for (i = 0; i < SCREENWIDTH * GH_ScreenRows(); i++)
-            I_VideoBuffer[i] = colormaps[14 * 256 + I_VideoBuffer[i]];
+        // The last of the flight home stays (gh_scene.c), and says all there is to say.
+        y = GH_ViewRows() - 6;
+        Fill(0, 0, SCREENWIDTH, 10, 0);
+        Fill(0, y, SCREENWIDTH, GH_ScreenRows() - y, 0);
+        DrawRows(100, 120, y + 4, GH_ScreenRows() - 2);
+        return;
     }
-    else
-        GH_TitlePicture(won ? 14 : 22);
-    GH_LettersCentred(gh_small ? 24 : 32, !won ? "You died" : GH_MODE() == MODE_REACH ? "You flew home" : "You made it out", LETTERS_SMALL);
+    GH_TitlePicture(won ? 14 : 22);
+    GH_LettersCentred(gh_small ? 24 : 32, !won ? "You died" : "You made it out", LETTERS_SMALL);
     if (won)
         snprintf(buf, sizeof(buf), GH_MODE() == MODE_GATEHOUSE
                  ? "The gatehouse is behind you."
-                 : GH_MODE() == MODE_REACH ? "Behind you they went dark, one by one." : "The hollow is quiet at last.");
+                 : "The hollow is quiet at last.");
     else if (GH_MODE() == MODE_REACH)
         snprintf(buf, sizeof(buf), "Killed%s%s%s %s %s.", gh_run.killer[0] ? " by " : "", gh_run.killer[0] ? Article(gh_run.killer) : "", gh_run.killer,
                  gh_run.fell > FELL_OPEN ? "under" : "on", gh_moons[gh_run.look].name);
@@ -915,6 +922,12 @@ void GH_Drawer(void)
             Panel("Start over");
             DrawRows(80, 160, 60, GH_ScreenRows() - 24);
             break;
+        case UI_AGAIN:
+            Panel("Continue onward");
+            Centre(gh_small ? 44 : 52, "You keep your skills and lose your gear,", C_BONE, 1);
+            Centre(gh_small ? 55 : 64, "and every moon will be harder.", C_BONE, 1);
+            DrawRows(90, 140, gh_small ? 80 : 94, GH_ScreenRows() - 24);
+            break;
         case UI_HELP: DrawHelp(); break;
         case UI_CREDITS: DrawCredits(); break;
         case UI_LOG: DrawLog(); break;
@@ -949,7 +962,7 @@ int GH_UiHasMenu(void) { return s_ui == UI_SHIP || s_ui == UI_RADIO; }
 
 static void Back(void)
 {
-    int to = s_ui == UI_PAUSE ? GH_Aboard() ? s_ship : UI_NONE : s_ui == UI_TESTS ? UI_SETTINGS
+    int to = s_ui == UI_AGAIN ? UI_NONE : s_ui == UI_PAUSE ? GH_Aboard() ? s_ship : UI_NONE : s_ui == UI_TESTS ? UI_SETTINGS
            : s_ui == UI_LAND ? UI_CHART : s_ui >= UI_SHIP ? UI_SHIP : s_back;
     if (gamestate == GS_DEMOSCREEN && to == UI_NONE)
         to = UI_TITLE;
@@ -965,7 +978,7 @@ static void Back(void)
 #define START_ABOARD 0x100      // begin as the ship leaves the first moon, for trying things out
 #define START_VAULT 0x200       // or at the bottom of a vault's stairs
 #define START_LAST 0x400        // or on the last moon, having lost things on the way
-#define START_LASTALONE 0x800   // or nothing since the beginning
+#define START_LASTOFF 0x800     // or up where its ships are
 
 // A new game replaces the saved one, so ask first when there is one.
 static void Begin(int mode)
@@ -978,18 +991,18 @@ static void Begin(int mode)
     }
     GH_SaveDelete();
     s_ui = UI_NONE;
-    if (!(mode & (START_ABOARD | START_VAULT | START_LAST | START_LASTALONE)))
+    if (!(mode & (START_ABOARD | START_VAULT | START_LAST | START_LASTOFF)))
     {
         GH_BeginGame(mode, GH_PlatSeed());
         return;
     }
-    GH_NewRun(mode & ~(START_ABOARD | START_VAULT | START_LAST | START_LASTALONE), GH_PlatSeed());
+    GH_NewRun(mode & ~(START_ABOARD | START_VAULT | START_LAST | START_LASTOFF), GH_PlatSeed());
     if (mode & START_ABOARD)
         GH_ShipSkip();
     else if (mode & START_VAULT)
         GH_VaultSkip();
     else
-        GH_LastSkip((mode & START_LASTALONE) != 0);
+        GH_LastSkip((mode & START_LASTOFF) != 0);
 }
 
 static void Choose(int id)
@@ -1008,17 +1021,21 @@ static void Choose(int id)
         case ROW_GATEHOUSE: Begin(MODE_GATEHOUSE | (s_live ? MODE_LIVE : 0)); break;
         case ROW_DESCENT: Begin(MODE_DESCENT | (s_live ? MODE_LIVE : 0)); break;
         case ROW_YES: Begin(s_start); break;
+        case ROW_AWAY: s_ui = UI_NONE; GH_StartAgain(); break;
         case ROW_SHIP: Begin(MODE_REACH | MODE_LIVE | START_ABOARD); break;
         case ROW_VAULT: Begin(MODE_REACH | MODE_LIVE | START_VAULT); break;
         case ROW_LAST: Begin(MODE_REACH | MODE_LIVE | START_LAST); break;
-        case ROW_LASTALONE: Begin(MODE_REACH | MODE_LIVE | START_LASTALONE); break;
+        case ROW_LASTOFF: Begin(MODE_REACH | MODE_LIVE | START_LASTOFF); break;
         case ROW_WAKE:
             if (gh_run.over)
                 GH_UiOpen(UI_WON);
             else if (GH_Aboard())
                 GH_UiOpen(UI_RADIO);
             else
+            {
                 s_ui = UI_NONE;
+                GH_DawnAgain();
+            }
             break;
         case ROW_RADIO: GH_UiOpen(UI_RADIO); break;
         case ROW_REFIT: GH_UiOpen(UI_REFIT); break;

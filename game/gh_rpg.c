@@ -162,7 +162,6 @@ static const gh_monster_t s_monsters[] = {
     { MT_DIVE,      "great serpent",  340, 4, 5,   8, 7,  4, 5,  MT_SHIV,        8, 500,   6, 0, 9133 },
     { MT_STLK,      "stalker",        400, 5, 5,   6, 7,  5, 6,  MT_GOB,        10, 500,   8, 0, 9134 },
     { MT_SIEG,      "siege tripod",   430, 4, 5,   9, 8,  4, 6,  MT_ROCKET,      8, 500,   5, 0, 9135 },
-    { MT_AHED,      "stranger",       380, 5, 6,   6, 8,  5, 7,  MT_WBOLT,      10, 600,  30, 0, 9136 },
     { MT_HUNT,      "hunter",          60, 4, 4,   3, 5,  0, 0,  -1,            11,  25,  50, 0, 9149 },
 };
 #define NUM_MONSTERS ((int)(sizeof(s_monsters) / sizeof(s_monsters[0])))
@@ -547,8 +546,6 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
             return 0;
         }
         damage = DepthDamage(GH_Dice(src->rdice, src->rsides));
-        if (source->type == MT_AHED)
-            damage = GH_AheadHarm(source, inflictor->type, damage);
         if (p && GH_Live() && inflictor->type == MT_SHIV && gh_run.chill < 40)
             gh_run.chill = 40;          // cold: he is slow for a second
     }
@@ -570,8 +567,6 @@ int GH_OnDamage(mobj_t *t, mobj_t *inflictor, mobj_t *source, int damage)
                          16 * m->xp * (damage < t->health ? damage : t->health) / GH_FullOf(t));
             if (!s_burning)
                 GH_RelicStrike(t, damage);
-            if (t->type == MT_AHED && damage < t->health)
-                GH_AheadHurt(t);
         }
     }
     else
@@ -1753,7 +1748,7 @@ void GH_FloorStarted(void)
     }
     if (GH_MODE() == MODE_REACH && gh_run.place != PLACE_SHIP)
     {
-        if (gh_run.place != PLACE_SURFACE || GH_LastMoon())
+        if (gh_run.place == PLACE_VAULT || GH_LastMoon())
             GH_ShipLend();          // a test level begins under the ground
         GH_FallNote();
         GH_FallArrive(1);
@@ -1766,7 +1761,7 @@ void GH_NextFloor(void)
     if (GH_MODE() == MODE_REACH && gh_run.moon < GH_GAME_MOONS - 1)
     {
         // Off this moon: the ship is seen leaving, then he is aboard it.
-        if (!GH_Lift() && !GH_SceneLeave())
+        if (!GH_SceneLeave())
             GH_LeaveMoon();
         return;
     }
@@ -1814,8 +1809,6 @@ void GH_LeaveMoon(void)
 // The ship is seen leaving the last moon, and what it leaves behind.
 void GH_FlyHome(void)
 {
-    if (GH_Lift())
-        return;
     if (GH_SceneHome())
         return;
     GH_FallLeave();
@@ -1826,6 +1819,23 @@ void GH_FlyHome(void)
 
 // All seven again, and what lives there is harder. What he has learned he keeps; what he
 // carries he doesn't.
+void GH_KeepRound(const gh_run_t *was)
+{
+    gh_run.cycle = was->cycle;
+    gh_run.arms[0] = was->arms[0];
+    gh_run.arms[1] = was->arms[1];
+    gh_run.level = was->level;
+    gh_run.xp = was->xp;
+    gh_run.might = was->might;
+    gh_run.aim = was->aim;
+    gh_run.tough = was->tough;
+    gh_run.lore = was->lore;
+    memcpy(gh_run.use, was->use, sizeof(gh_run.use));
+    gh_run.maxhp = was->maxhp;
+    gh_run.kills = was->kills;
+}
+
+// It begins as every game does (gh_dawn.c): he lands with what he has, and loses it there.
 void GH_WalkOn(void)
 {
     gh_run_t was = gh_run;
@@ -1835,24 +1845,11 @@ void GH_WalkOn(void)
     for (i = 0; i < NUMWEAPONS; i++)
         if (i != wp_fist && p->weaponowned[i] && n < 2)
             was.arms[n++] = i + 1;
-    was.carried = 0;
-    for (i = 0; i < 12; i++)
-        if (was.relic[i / 3] == i % 3 + 1 || was.lost[i] || was.taken == i + 1)
-            was.carried |= 1 << i;
     GH_NewRun(was.mode, was.seed * 2654435761u + 77);
-    gh_run.cycle = was.cycle + 1;
-    gh_run.arms[0] = was.arms[0];
-    gh_run.arms[1] = was.arms[1];
-    gh_run.carried = was.carried;
-    gh_run.level = was.level;
-    gh_run.xp = was.xp;
-    gh_run.might = was.might;
-    gh_run.aim = was.aim;
-    gh_run.tough = was.tough;
-    gh_run.lore = was.lore;
-    memcpy(gh_run.use, was.use, sizeof(gh_run.use));
-    gh_run.maxhp = was.maxhp;
-    gh_run.kills = was.kills;
+    GH_KeepRound(&was);
+    gh_run.cycle++;
+    memcpy(gh_run.relic, was.relic, sizeof(gh_run.relic));
+    gh_run.dawn = DAWN_ON;
     GH_SceneArm();
 }
 
@@ -1873,18 +1870,18 @@ int GH_LastMoon(void) { return GH_MODE() == MODE_REACH && gh_run.moon >= GH_GAME
 static void AtCamp(void)
 {
     static const char *const say[GH_GAME_MOONS][2] = {
-        { "A body", "Not one of the crew. The suit is a salvager's." },
-        { "The survey's maps", "Nine of them, of one vault. No two agree." },
+        { "A cold camp", "Somebody slept here before you landed." },
+        { "The survey's maps", "Nine maps of the same vault, and every one is different." },
         { "Recorded today", "" },
         { "The seventh surveyor", "Dead for years. That is the whole crew." },
         { "A warm fire", "" },
-        { "Nobody is here", "The fire was laid for two." },
+        { "Nobody is here", "The fire is still burning." },
         { "", "" },
     };
     int at = gh_run.moon % GH_GAME_MOONS;
     char line[64];
     if (GH_LastMoon())
-        return;                     // that one needs no words (gh_ahead.c)
+        return;                     // it has none
     if (gh_run.camp >> gh_run.moon & 1)
         return;
     gh_run.camp |= 1 << gh_run.moon;
@@ -1899,6 +1896,7 @@ static void AtCamp(void)
 
 void GH_CheckExit(void)
 {
+    static int asked;
     mobj_t *mo = Pl()->mo;
     int cx = GH_CellOf(mo->x, 0), cy = GH_CellOf(mo->y, 1);
     int feat = cx >= 0 && cy >= 0 && cx < gh_map.w && cy < gh_map.h ? gh_map.c[cy][cx].feat : FEAT_NONE;
@@ -1913,18 +1911,27 @@ void GH_CheckExit(void)
     else if (feat == FEAT_BRINK)
         GH_Notice("Deeper", "Die down there, and you lose all this moon gave you.");
     else if (feat == FEAT_LAMP)
-        GH_AheadLight();
+        GH_BeaconLight();
     else if (feat == FEAT_SIGNON)
-        GH_Notice("Walk on", "Seven more, harder. Skills stay, gear does not.");
+        GH_ShipSign(0);
     else if (feat == FEAT_SIGNHOME)
-        GH_Notice("Fly home", "The ship is waiting. This is the end of it.");
+        GH_ShipSign(1);
     else if (feat == FEAT_ON)
     {
-        if (!GH_SceneOn())
-            GH_WalkOn();
+        if (!asked)
+            GH_UiOpen(UI_AGAIN);
+        asked = 1;                  // after a no, only when he comes back to it
+        return;
     }
     else if (feat == FEAT_HOME)
         GH_FlyHome();
+    asked = 0;
+}
+
+void GH_StartAgain(void)
+{
+    if (!GH_SceneOn())
+        GH_WalkOn();
 }
 
 void GH_EndTurn(void)

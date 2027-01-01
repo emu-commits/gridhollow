@@ -10,10 +10,10 @@
 // How it works
 // - A scene is a line in s_scenes: how long it is, what to do at its start, on
 //   every tic and at its end, and what to add to the picture. So far: the ship coming
-//   down on a moon, leaving one, flying home, and somebody going on down.
+//   down on a moon, leaving one, and the two ways off the last one.
 // - The landing plays when a new run starts from the menu, and whenever the ship sets
 //   him down. The run is saved first, so a run that is continued never shows it again.
-// - Leaving plays when he steps on a moon's red pad: the ship lifts off, then a look
+// - Leaving plays when he steps up to the ship at the way out: it lifts off, then a look
 //   back from space, painted whole (Space). Where it ends, or is skipped, he is aboard.
 // - The world stands still: no tic runs, no die is rolled. What a scene changes in
 //   the level (here: the lander is taken off its pad until it has landed) it puts
@@ -22,7 +22,7 @@
 //   the game's data, and soft round ones made here, which mix with what is behind
 //   them: smoke, dust, shadow and light. The engine has nothing like that, so they
 //   are drawn here, through tables that say what each colour becomes.
-// - A key or a tap skips it.
+// - A key or a tap skips it. Flying home, it skips to the last of it, and that stays.
 //
 // Another scene: write its functions, add it to s_scenes and to SceneFor.
 
@@ -31,8 +31,10 @@
 #include <string.h>
 
 #include "gh_scene.h"
+#include "gh_ahead.h"
 #include "gh_fall.h"
 #include "gh_level.h"
+#include "gh_land.h"
 #include "gh_look.h"
 #include "gh_monster.h"
 #include "gh_moon.h"
@@ -77,6 +79,9 @@ typedef struct
 
 static const scene_t *s_scene;
 static int s_t, s_armed, s_down, s_downat;
+static int s_home;               // from the landing pad, not the one further on
+static int s_held;               // it is over, but its last picture stays
+static int s_east, s_north, s_up; // units from the landing pad to the one it leaves from
 
 static float Clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 
@@ -299,7 +304,7 @@ static int Shut(void)           // is there still a slab before the beacon?
         return !gh_run.lit;
     for (y = 0; y < gh_map.h; y++)
         for (x = 0; x < gh_map.w; x++)
-            if (gh_map.c[y][x].door == DOOR_SEALED && GH_DoorClosed(x, y))
+            if (y < 45 && gh_map.c[y][x].door == DOOR_SEALED && GH_DoorClosed(x, y))
                 return 1;
     return 0;
 }
@@ -472,7 +477,7 @@ void GH_SceneDraw(const vissprite_t *vis, const short *floorclip, const short *c
 // ---------------------------------------------------------------------------
 // The level as a stage: what a scene changes in it is put back afterwards.
 
-#define MAX_PROPS 96
+#define MAX_PROPS 220
 static struct { sector_t *s; int floor; short pic, light; } s_props[MAX_PROPS];
 static int s_nprops;
 
@@ -495,12 +500,12 @@ static int Prop(sector_t *s)
 // Every sector with ground in these cells.
 static void PropCells(int x0, int y0, int x1, int y1)
 {
-    static const int at[3] = { 12, 32, 52 };
+    static const int at[5] = { 3, 17, 32, 47, 61 };
     int x, y, i;
     for (y = y0; y <= y1; y++)
         for (x = x0; x <= x1; x++)
-            for (i = 0; i < 9; i++)
-                Prop(R_PointInSubsector((x * 64 + at[i % 3]) << FRACBITS, (y * 64 + at[i / 3]) << FRACBITS)->sector);
+            for (i = 0; i < 25; i++)
+                Prop(R_PointInSubsector((x * 64 + at[i % 5]) << FRACBITS, (y * 64 + at[i / 5]) << FRACBITS)->sector);
 }
 
 static void PropsBack(void)
@@ -548,7 +553,7 @@ static const short s_leavepics[] = {
 #undef GH_PIC
 enum { F_CX, F_CY, F_CZ, F_CA, F_ROWS, F_X, F_Y, F_Z, F_YAW, F_PIC };
 
-#define PAD_Z 40
+#define PAD_Z (40 + s_up)
 
 // The engines, from the middle of the ship: right, ahead. As in tools/landing/landing.py.
 static const short s_jets[4][2] = { { -104, 74 }, { 104, 74 }, { -104, -106 }, { 104, -106 } };
@@ -563,6 +568,8 @@ static float ShipFar(const int *f)
 static void PadLight(int away, float glow)
 {
     int i, bright = gh_moons[gh_run.look].light ? gh_moons[gh_run.look].light : 224;
+    if (GH_LastMoon() && gh_run.place == PLACE_EXIT)
+        bright = 200;               // it has its lamps on
     for (i = 0; i < s_nprops; i++)
     {
         int light = s_props[i].light;
@@ -655,7 +662,7 @@ static void PutDust(int i, float age, float alpha, float px, float py)
 static void PutBlast(int i, float age, float alpha)
 {
     float way = Any(i, 32), push = 150 + 190 * Any(i, 33), out = 70 + 70 * Any(i, 34) + push * (1 - 1 / (1 + age * 0.09f));
-    PutDust(i, age, alpha, 1824 + out * Cos(way), 608 + out * Sin(way) * 1.15f);
+    PutDust(i, age, alpha, 1824 + s_east + out * Cos(way), 608 + s_north + out * Sin(way) * 1.15f);
 }
 
 static int Lived(int i, float age) { return age >= 0 && age < 34 + 30 * Any(i, 31); }
@@ -749,11 +756,31 @@ static int LandingDark(int t) { return t < 16 ? 31 - 2 * t : 0; }
 #define AWAY (GONE + 84)
 
 static float Rise(int t) { return Smooth(t, 2, UP + 4) * (0.8f + 0.2f * Any(t, 7)); }
-static const int *Leaving(int t) { return s_leave[t < UP ? 0 : t < GONE ? t - UP : GONE - UP]; }
+static const int *Leaving(int t)
+{
+    static int out[2][10];
+    static int k;
+    const int *f = s_leave[t < UP ? 0 : t < GONE ? t - UP : GONE - UP];
+    if (!s_east && !s_north && !s_up)
+        return f;
+    k ^= 1;
+    memcpy(out[k], f, sizeof(out[k]));
+    out[k][F_CX] += s_east;
+    out[k][F_X] += s_east;
+    out[k][F_CY] += s_north;
+    out[k][F_Y] += s_north;
+    out[k][F_CZ] += s_up;
+    out[k][F_Z] += s_up;
+    return out[k];
+}
 
 static void LeavingBegin(void)
 {
-    PropCells(22, 4, 34, 16);
+    int there = GH_LastMoon() && !s_home;
+    s_east = there ? EXIT_OX * GH_CELL : 0;
+    s_north = there ? EXIT_OY * GH_CELL : 0;
+    s_up = there ? EXIT_UP : 0;
+    PropCells(22 + s_east / GH_CELL, 4 + s_north / GH_CELL, 34 + s_east / GH_CELL, 16 + s_north / GH_CELL);
     S_StartSound(NULL, sfx_ghlift);
 }
 
@@ -896,14 +923,14 @@ static int Space(int t)
     GH_Stars(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 260, 1234 + gh_run.moon);
     for (i = 0; i < 2; i++)
     {
-        int look = GH_MoonOffer(i);
+        int look = GH_LastMoon() ? i ? -1 : MOON_OCHRE : GH_MoonOffer(i);      // from the last one back to the first
         float r = i ? 5.5f : 8.5f;
         x = i ? 271 : 238;
         y = (i ? 60 : 43) * up;
         if (look < 0)
             continue;
         GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, x, y, r, look, 0.75f, -0.4f, 0.4f);
-        if (gh_run.moon < GH_GAME_MOONS - 2)        // the last of them is dark
+        if (gh_run.moon < GH_GAME_MOONS - 2)        // the last of them is dark, and all when it begins again
             I_VideoBuffer[(int)(y + r * 0.3f) * SCREENWIDTH + (int)(x - r * 0.4f)] = 161;
     }
     {
@@ -920,105 +947,68 @@ static int Space(int t)
 }
 // ---------------------------------------------------------------------------
 
-// Flying home: the same ship from the same pad; then all seven, seen from far off, and the
-// light on each goes out, the first one first.
-#define OUT_FROM (GONE + 58)
-#define OUT_EACH 17
-#define HOME (OUT_FROM + 7 * OUT_EACH + 62)
+// Flying home, from the last moon: the ship goes up, then a last look at the pads. That
+// picture stays, and the last screen stands on it (s_held).
 
-static int HomeDark(int t)
+#define SIGHT_X 2176
+#define SIGHT_Y 1376
+#define REST (GONE + 330)
+#define HASTE (GONE + 60)                           // who is in a hurry sees this much at least
+
+static void HomeBegin(void)
 {
-    if (t < GONE + 8)
-        return LeavingDark(t);
-    return t > HOME - 26 ? (t - HOME + 26) * 31 / 26 : 0;
+    s_home = 1;
+    LeavingBegin();
 }
 
-static int Homeward(int t)
+static void HomeTic(int t)
 {
-    static const short at[GH_GAME_MOONS][3] = { { 52, 112, 27 }, { 118, 74, 18 }, { 74, 34, 11 }, { 170, 116, 14 }, { 176, 42, 9 }, { 232, 82, 11 }, { 262, 38, 6 } };
-    float k = (t - GONE) / (float)(HOME - GONE), up = gh_small ? 0.85f : 1;
-    int rows = GH_ViewRows(), i, look = 0;
     if (t <= GONE)
-        return 0;
-    if (t >= HOME)
-        rows = GH_ScreenRows();
-    memset(I_VideoBuffer, 0, SCREENWIDTH * rows);
-    GH_Stars(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, 260, 4321);
-    for (i = GH_GAME_MOONS - 1; i >= 0; i--)
     {
-        float r = at[i][2] * (1.12f - 0.2f * k), x = 160 + (at[i][0] - 160) * (1.1f - 0.16f * k), y = (80 + (at[i][1] - 80) * (1.1f - 0.16f * k)) * up;
-        int out = t - (OUT_FROM + i * OUT_EACH);
-        look = i == GH_GAME_MOONS - 1 ? gh_run.look : i < gh_run.look ? i : i + 1;
-        GH_Globe(I_VideoBuffer, 1, SCREENWIDTH, SCREENWIDTH, rows, x, y, r, look, 0.75f, -0.4f, 0.42f);
-        x -= r * 0.36f;
-        y += r * 0.3f;
-        if (out > 8)
-            continue;
-        Glow(x, y, (3.5f + r * 0.16f) * (out > 0 ? 1 - out / 9.0f : 1) + Any(t + i, 50) * 0.8f, TONE_EMBER, 0.75f);
-        Glow(x, y, 1.6f + r * 0.03f, TONE_WHITE, out > 0 ? 0.5f : 1);
+        LeavingTic(t);
+        return;
     }
-    {
-        float go = Clampf((t - GONE) / 150.0f, 0, 1);
-        go = 1 - (1 - go) * (1 - go);
-        if (go < 1)
-            ShipAway(58 * (1 - go) * (1 - go) + 4, 214 + 92 * go, (132 - 18 * go) * up);
-    }
-    return 1;
+    PadLight(1, 0);
+    Camera(SIGHT_X, SIGHT_Y, 205, 274u * (ANG90 / 90), gh_small ? -9 : -12);
 }
 
-void GH_HomePicture(void) { Homeward(HOME); }      // what the last screen stands on
+static void HomeSprites(int t)
+{
+    float k = (t - GONE) / 190.0f, way, x, y, z, alpha;
+    if (t <= GONE)
+    {
+        LeavingSprites(t);
+        return;
+    }
+    // A spark among the stars, and then not even that.
+    way = (246 + 20 * k) / 360;
+    x = SIGHT_X + 2600 * Cos(way);
+    y = SIGHT_Y + 2600 * Sin(way);
+    z = 480 + 460 * (k > 1 ? 1 : 1 - (1 - k) * (1 - k));
+    alpha = 1 - Smooth(t, GONE + 90, GONE + 190);
+    if (alpha <= 0.02f)
+        return;
+    PutCloud(x, y, z, (48 - 22 * k) * (1 + 0.2f * Any(t, 9)), 1, TONE_EMBER, 0.8f * alpha, 0, 40);
+    PutCloud(x, y, z, 20 - 9 * k, 1, TONE_WHITE, alpha, 0, 50);
+}
+
+static void HomeEnd(void) { s_home = 0; }
+static int HomeDark(int t) { return t < GONE + 8 ? LeavingDark(t) : 0; }
 
 static void HomeAfter(void)
 {
     GH_FallLeave();
     gh_run.over = 2;
-    GH_Log("You flew home.");
     GH_SaveDelete();
     GH_UiOpen(UI_WON);
 }
-
-// Going on: from beside the last beacon, somebody walks off down the stair behind the left
-// of the two doors, into the dark.
-#define ON 176
-static mobj_t *s_goer;
-
-static void OnBegin(void)
-{
-    float x = (gh_map.exitx - 4.1f) * GH_CELL, y = (gh_map.exity + 0.5f) * GH_CELL;
-    s_goer = P_SpawnMobj((int)(x * 65536), (int)(y * 65536), ONFLOORZ, MT_FAR);
-    s_goer->angle = ANG180;
-}
-
-static void OnTic(int t)
-{
-    float x = (gh_map.exitx - 4.1f) * GH_CELL - (t > 14 ? (t - 14) * 3.1f : 0), y = (gh_map.exity + 0.5f) * GH_CELL;
-    if (s_goer)
-    {
-        P_UnsetThingPosition(s_goer);
-        s_goer->x = (int)((x < (gh_map.exitx - 13.6f) * GH_CELL ? (gh_map.exitx - 13.6f) * GH_CELL : x) * 65536);
-        s_goer->y = (int)(y * 65536);
-        P_SetThingPosition(s_goer);
-        s_goer->z = s_goer->subsector->sector->floorheight;
-        P_SetMobjState(s_goer, t > 14 ? S_FAR_RUN1 + (t / 6 & 3) : S_FAR_STND);
-    }
-    Camera((gh_map.exitx - 2.6f) * GH_CELL, y + 4, gh_map.c[gh_map.exity][gh_map.exitx - 4].floor + 46, ANG180, -4 - (int)(14 * Smooth(t, 30, 130)));
-}
-
-static void NoSprites(int t) { (void)t; }
-static void OnEnd(void)
-{
-    if (s_goer)
-        P_RemoveMobj(s_goer);
-    s_goer = NULL;
-}
-static int OnDark(int t) { return t < 10 ? 20 - 2 * t : t > ON - 60 ? (t - ON + 60) * 31 / 60 : 0; }
 
 enum { SC_LANDING, SC_LEAVING, SC_HOME, SC_ON };
 static const scene_t s_scenes[] = {
     { OVER, NULL, LandingBegin, LandingTic, LandingSprites, LandingEnd, NULL, LandingDark, NULL },
     { AWAY, "", LeavingBegin, LeavingTic, LeavingSprites, LeavingEnd, GH_LeaveMoon, LeavingDark, Space },
-    { HOME, "", LeavingBegin, LeavingTic, LeavingSprites, LeavingEnd, HomeAfter, HomeDark, Homeward },
-    { ON, "", OnBegin, OnTic, NoSprites, OnEnd, GH_WalkOn, OnDark, NULL },
+    { REST, "", HomeBegin, HomeTic, HomeSprites, HomeEnd, HomeAfter, HomeDark, NULL },
+    { AWAY, "", LeavingBegin, LeavingTic, LeavingSprites, LeavingEnd, GH_WalkOn, LeavingDark, Space },
 };
 
 static const scene_t *SceneFor(int mode, int depth)
@@ -1031,7 +1021,7 @@ static const scene_t *SceneFor(int mode, int depth)
 static void Stop(void)
 {
     s_scene = NULL;
-    s_nprops = 0;
+    s_nprops = s_held = 0;
     memset(&gh_cam, 0, sizeof(gh_cam));
     gh_look_yaw = gh_look_rows = 0;
 }
@@ -1039,9 +1029,17 @@ static void Stop(void)
 static void End(void)
 {
     void (*after)(void);
-    if (s_scene == NULL)
+    if (s_scene == NULL || s_held)
         return;
     after = s_scene->after;
+    if (s_scene == &s_scenes[SC_HOME])
+    {
+        s_t = s_scene->length - 1;
+        s_scene->tic(s_t);
+        s_held = 1;
+        after();
+        return;
+    }
     s_scene->end();
     PropsBack();
     Stop();
@@ -1049,11 +1047,12 @@ static void End(void)
         after();
 }
 
-int GH_SceneActive(void) { return s_scene != NULL; }
+int GH_SceneActive(void) { return s_scene != NULL && !s_held; }
 int GH_SceneAt(void) { return s_t; }
 void GH_SceneArm(void) { s_armed = 1; }
 void GH_SceneArmLeave(void) { s_armed = 2; }
 void GH_SceneSkip(void) { End(); }
+int GH_SceneHushed(void) { return s_scene >= &s_scenes[SC_HOME]; }
 const char *GH_SceneCaption(void) { return !s_scene ? "" : s_scene->caption ? s_scene->caption : gh_moons[gh_run.look].name; }
 
 void GH_SceneForget(void)
@@ -1067,6 +1066,7 @@ static void Play(const scene_t *scene)
 {
     MakeTables();
     s_nprops = 0;
+    s_east = s_north = s_up = s_home = s_held = 0;
     s_t = 0;
     s_downat = -1000;           // a thumb still down from the menu is no tap
     s_scene = scene;
@@ -1086,9 +1086,15 @@ void GH_SceneFloorStarted(void)
     Play(scene);
 }
 
+void GH_SceneLand(void)
+{
+    if (!s_scene && SceneFor(GH_MODE(), gh_run.depth))
+        Play(SceneFor(GH_MODE(), gh_run.depth));
+}
+
 int GH_SceneLeave(void)
 {
-    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_SURFACE)
+    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_EXIT)
         return 0;
     Play(&s_scenes[SC_LEAVING]);
     return 1;
@@ -1096,7 +1102,7 @@ int GH_SceneLeave(void)
 
 int GH_SceneHome(void)
 {
-    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_SURFACE)
+    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_EXIT)
         return 0;
     Play(&s_scenes[SC_HOME]);
     return 1;
@@ -1104,7 +1110,7 @@ int GH_SceneHome(void)
 
 int GH_SceneOn(void)
 {
-    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_VAULT)
+    if (s_scene || GH_MODE() != MODE_REACH || gh_run.place != PLACE_EXIT)
         return 0;
     Play(&s_scenes[SC_ON]);
     return 1;
@@ -1114,7 +1120,7 @@ int GH_ScenePaint(void) { return s_scene && s_scene->paint && s_scene->paint(s_t
 
 int GH_SceneTic(void)
 {
-    if (s_scene == NULL)
+    if (!GH_SceneActive())
         return 0;
     if (++s_t >= s_scene->length)
     {
@@ -1125,11 +1131,23 @@ int GH_SceneTic(void)
     return 1;
 }
 
+static int Hurry(void)
+{
+    if (s_scene != &s_scenes[SC_HOME] || s_t >= HASTE)
+        return 0;
+    if (s_t < GONE)
+    {
+        S_StopSound(NULL);
+        s_t = GONE;
+    }
+    return 1;
+}
+
 int GH_SceneKey(int pressed)
 {
-    if (s_scene == NULL)
+    if (!GH_SceneActive())
         return 0;
-    if (pressed && s_t > 3)
+    if (pressed && s_t > 3 && !Hurry())
         End();
     return pressed;             // releases go on, so that no key sticks
 }
@@ -1138,9 +1156,9 @@ void GH_SceneTouch(int touching)
 {
     int was = s_down;
     s_down = touching;
-    if (s_scene && touching && !was)
+    if (GH_SceneActive() && touching && !was)
         s_downat = s_t;
-    else if (s_scene && !touching && was && s_t - s_downat < 9)
+    else if (GH_SceneActive() && !touching && was && s_t - s_downat < 9 && !Hurry())
         End();
 }
 

@@ -25,7 +25,6 @@
 
 #include "gh_keeper.h"
 #include "gh_boss.h"
-#include "gh_ahead.h"
 #include "gh_dawn.h"
 #include "gh_fall.h"
 #include "gh_live.h"
@@ -55,6 +54,10 @@
 #define RUN_FROM     240                // it runs from between these, more often once it is hurt
 #define RUN_TO       900
 #define RUN_LOOKS    40                 // and no longer than this, two tics each
+
+// The one that kills him when the game begins, and waits under the last moon: larger, in its
+// own colours, and where it runs the ground burns.
+int GH_KeeperFirst(void) { return GH_Dawn() || GH_LastMoon(); }
 
 static mobj_t *Him(void) { return players[consoleplayer].mo; }
 
@@ -90,6 +93,11 @@ void GH_KeeperSlam(mobj_t *mo)
     if (!GH_Live())
     {
         GH_Quake(mo, mo->angle);
+        return;
+    }
+    if (GH_LastMoon() && GH_Rage(mo))       // hurt, it doesn't stop at what is before it
+    {
+        GH_Shake(mo, 8 + 4 * GH_Rage(mo));
         return;
     }
     wide = mo->health * 2 < GH_FullOf(mo) ? 2 : 1;
@@ -147,13 +155,18 @@ void A_GhCharge(mobj_t *mo)
             return;
         }
         // Into the wall: now is the time.
-        S_StartSound(mo, sfx_kepslm);
+        if (GH_LastMoon() && GH_Rage(mo) == 2)
+            GH_Shake(mo, 10);
+        else
+            S_StartSound(mo, sfx_kepslm);
         mo->momx = mo->momy = 0;
         P_SetMobjState(mo, S_KEEP_DAZE);
         return;
     }
     mo->gh.fromx = mo->x;
     mo->gh.fromy = mo->y;
+    if (GH_KeeperFirst() && mo->movecount % 5 == 3 && (GH_Dawn() || GH_Rage(mo)))
+        P_SpawnMobj(mo->x, mo->y, ONFLOORZ, MT_BLAZE)->target = mo;
     to = R_PointToAngle2(mo->x, mo->y, t->x, t->y) - mo->angle;     // it leans after him, a little
     if (GH_Dawn())
         mo->angle += to;
@@ -179,7 +192,7 @@ int GH_TypeOf(int ednum)
 
 void GH_KeeperCall(mobj_t *mo)
 {
-    int i, n = 2 + gh_run.moon / 3, type = GH_TypeOf(gh_moons[gh_run.look].packs[0].pack);
+    int i, n = GH_LastMoon() && !GH_Live() ? 2 : 2 + gh_run.moon / 3, type = GH_TypeOf(gh_moons[gh_run.look].packs[0].pack);
     if (mo->gh.called >= 2 || mo->health * 3 >= GH_FullOf(mo) * (2 - mo->gh.called) || type < 0)
         return;
     mo->gh.called++;
@@ -195,11 +208,6 @@ void GH_KeeperDies(mobj_t *mo)
         return;
     mo->flags &= ~MF_SHADOW;
     GH_OpenSeals(0, 44);
-    if (mo->type == MT_AHED)
-    {
-        GH_AheadFalls(mo);
-        return;
-    }
     GH_Notice("The keeper has fallen", "The beacon is open to you.");
 }
 
@@ -239,9 +247,9 @@ unsigned char *GH_KeeperTint(mobj_t *mo)
 {
     if (mo->type == MT_HUNT)
         return s_shade;
-    if (mo->type == MT_AHED || mo->type == MT_FAR || mo->type == MT_LYING)
+    if (mo->type == MT_FAR || mo->type == MT_LYING)
         return s_worn;
-    return mo->type == MT_KEEP && gh_run.look != MOON_OCHRE ? s_tint[gh_run.look] : NULL;
+    return mo->type == MT_KEEP && gh_run.look != MOON_OCHRE && !GH_KeeperFirst() ? s_tint[gh_run.look] : NULL;
 }
 
 static int Nearest(const byte *pal, int r, int g, int b)

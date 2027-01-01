@@ -37,7 +37,8 @@ void LandStamp(const char *const *rows, int nrows, int x0, int top);
 void LandProp(int x, int y, int type, int angle);
 void LandPlate(int x, int y, int floor, int flat);
 void LandOnSlab(int cx, int cy, int type);
-void LandPad(void);
+void LandPad(void);             // the landing pad and the ship on it: the same place on every moon
+void LandPadAt(int ox, int oy, int up);         // another one, so many cells to the east and north of it, so many units higher
 void LandRoofed(int x, int y, int floor, int ceil, int ff, int cf, int wall, int light);
 
 #endif

@@ -1030,6 +1030,7 @@ int GH_DebugOp(int op, int arg)
             return 1;
         case 23: GH_Travel(arg); return 1;
         case 24: GH_NextFloor(); return 1;
+        case 30: GH_ForgetPlaces(); gh_run.place = PLACE_EXIT; gh_run.lit = 1; gameaction = ga_loadlevel; return 1;      // the way off
         case 29: gh_run.marks = arg; gh_run.hunt = 1; return 1;     // so many marks, and whatever comes with them now
         case 25: GH_UiOpen(UI_NONE); gh_run.moon = arg / 100; gh_run.offer = GH_RelicOffer(0); GH_LandOn(arg % 100); return 1;      // moons behind him, MOON_*
         case 26: // stand before a gate, looking at it (9: south of the way off the moon)

@@ -626,7 +626,7 @@ void GH_MonstersWake(void)
         if (mo->target == NULL)
         {
             // Asleep. Seeing needs the player ahead of it, or very close.
-            if (mo->type == MT_AHED ? !(sees && (d <= 4 || s_noise >= 10)) : !hears && !(sees && (d <= 2 || (d <= 9 && Ahead(mo, pmo)))))
+            if (!hears && !(sees && (d <= 2 || (d <= 9 && Ahead(mo, pmo)))))
                 continue;
             mo->target = pmo;
             mo->gh.lost = 0;
@@ -637,7 +637,7 @@ void GH_MonstersWake(void)
             if (sees && !who)
                 who = GH_MonsterInfo(mo->type)->name;
             woke += sees != 0;
-            keeper |= sees && GH_IsKeeper(mo->type) && mo->type != MT_AHED;
+            keeper |= sees && GH_IsKeeper(mo->type);
             if (gh_map.outdoor && GH_Live())
                 CallOut(mo, pmo);
         }

@@ -46,6 +46,9 @@ extern const gh_moon_t gh_moons[NUM_MOONS];
 int GH_MoonOffer(int which);        // of the two moons the chart shows: MOON_*, or -1
 int GH_MoonDanger(int look, int n); // 1..5 for the n-th moon of a game
 void GH_MoonSurface(void);          // fills gh_map from gh_run
+void GH_MoonExit(void);             // the same: where the ship stands that he leaves in (PLACE_EXIT)
+// On the last moon, from the landing pad to that one: cells east and north, and how much higher.
+enum { EXIT_OX = 13, EXIT_OY = 1, EXIT_UP = 48 };
 extern int gh_moon_tries;           // surfaces drawn for the last one built, for tests
 extern int gh_moon_why[8];          // and what was wrong with those thrown away (Draw, Works)
 

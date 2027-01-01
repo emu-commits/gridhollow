@@ -81,7 +81,7 @@ typedef struct
     int spare[8];
     // From save version 7 on: the deep vault, the marks, and what a death costs (gh_fall.c).
     int marks;               // new relics taken on this moon
-    int wake;                // WAKE_*: where he comes to on this moon
+    int wake;                // WAKE_*: where he goes on after a death on this moon
     int shift;               // how often what lies ahead has moved its rooms, on this moon
     int deaths;              // on all moons
     int taken, takenrank;    // what waits in the vault, one more than RL_* x 3 + EL_* - 1, and its gh_run.rack
@@ -100,15 +100,14 @@ typedef struct
     int spare2[4];
     // From save version 8 on: the way through all seven, and what comes after it.
     int cycle;               // how often he has walked on past the last beacon
-    int lit;                 // the last beacon burns
+    int lit;                 // the beacon of this moon burns
     int prev;                // the moon before this one, one more than MOON_*
-    int arms[2], carried;    // what the one ahead has: weapons (one more than wp_*), and a bit for each relic (gh_ahead.c)
-    int told;                // TOLD_*: what is said only once
+    int arms[2], carried;    // from one round to the next: his weapons (one more than wp_*); carried is no longer used
+    int told;                // no longer used
     int dawn;                // DAWN_*: how the game began (gh_dawn.c)
     int spare3[8];
 } gh_run_t;
 
-enum { TOLD_FAR = 1 };
 
 enum { BARE_CAVE = 1, BARE_LONE = 2, BARE_VAULT = 4, BARE_DEEP = 8 };
 enum { WAKE_PAD, WAKE_HATCH, WAKE_VAULT };
@@ -193,6 +192,8 @@ void GH_NextFloor(void);
 void GH_LeaveMoon(void);                // the ship is up and away: on to it
 void GH_LandOn(int look);               // down to that moon
 void GH_FlyHome(void);                  // the end of it
+void GH_KeepRound(const gh_run_t *was);  // in a run just begun: what he keeps from one round to the next
+void GH_StartAgain(void);              // the other ship, once he has said yes (UI_AGAIN)
 void GH_WalkOn(void);                   // or the beginning: all seven again, harder, with what he has learned
 
 // Set when the player's weapon has gone off this turn; monsters act after it.

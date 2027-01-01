@@ -29,7 +29,6 @@
 #include <stdlib.h>
 
 #include "gh_boss.h"
-#include "gh_ahead.h"
 #include "gh_gen.h"
 #include "gh_keeper.h"
 #include "gh_level.h"
@@ -60,17 +59,15 @@ void P_CheckMissileSpawn(mobj_t *th);
 
 int GH_IsKeeper(int type)
 {
-    return type == MT_KEEP || type == MT_IDOL || type == MT_HULK || type == MT_DIVE || type == MT_STLK || type == MT_SIEG || type == MT_AHED;
+    return type == MT_KEEP || type == MT_IDOL || type == MT_HULK || type == MT_DIVE || type == MT_STLK || type == MT_SIEG;
 }
 
 int GH_KeeperOf(int look)
 {
     static const short of[NUM_MOONS] = {
         [MOON_OCHRE] = GH_KEEPER, [MOON_PALE] = GH_IDOL, [MOON_CINDER] = GH_HULK, [MOON_SALT] = GH_DIVER,
-        [MOON_FEN] = GH_STALKER, [MOON_SCRAP] = GH_SIEGE, [MOON_NIGHT] = GH_KEEPER,      // that one comes last (above)
+        [MOON_FEN] = GH_STALKER, [MOON_SCRAP] = GH_SIEGE, [MOON_NIGHT] = GH_KEEPER,      // the one that met him first (gh_dawn.c)
     };
-    if (GH_LastMoon())
-        return GH_AHEAD;
     return of[look];
 }
 
@@ -78,6 +75,7 @@ fixed_t GH_SizeOf(mobj_t *mo)
 {
     switch (mo->type)
     {
+        case MT_KEEP: return GH_KeeperFirst() ? FRACUNIT * 5 / 4 : FRACUNIT;
         case MT_IDOL: return FRACUNIT * 9 / 8;
         case MT_HULK: return FRACUNIT * 7 / 4;
         case MT_DIVE: return FRACUNIT * 3 / 2;
@@ -148,7 +146,7 @@ static void Ring(mobj_t *mo, int type, int n, int gap, int percent)
             GH_Shot(mo, type, mo->angle + (angle_t)k * (ANG_MAX / n), percent);
 }
 
-static void Shake(mobj_t *mo, int n)
+void GH_Shake(mobj_t *mo, int n)
 {
     mobj_t *t = mo->target;
     int k;
@@ -210,8 +208,6 @@ int GH_BossMoves(mobj_t *mo)
     int d, rage, sees;
     if (!GH_IsKeeper(mo->type) || mo->type == MT_KEEP || t == NULL || t->health <= 0 || mo->health <= 0)
         return 0;
-    if (mo->type == MT_AHED)
-        return GH_AheadMoves(mo);
     d = GH_Far(mo, t);
     rage = GH_Rage(mo);
     sees = P_CheckSight(mo, t);
@@ -307,7 +303,7 @@ static void Leap(mobj_t *mo, int fastest, int up)
         P_SetMobjState(mo, S_STLK_LAND);
         return;
     }
-    Shake(mo, 8 + 2 * GH_Rage(mo));
+    GH_Shake(mo, 8 + 2 * GH_Rage(mo));
     if (GH_InReach(mo, t, 62))
         GH_FoeStrikes(mo, t, 10, 8);
     P_SetMobjState(mo, S_HULK_LAND);
@@ -440,7 +436,7 @@ void A_GhBoss(mobj_t *mo)
                 A_FaceTarget(mo);
             break;
         case S_SIEG_STMP2:
-            Shake(mo, 10 + 2 * GH_Rage(mo));
+            GH_Shake(mo, 10 + 2 * GH_Rage(mo));
             if (GH_InReach(mo, t, 60))
                 GH_FoeStrikes(mo, t, 10, 8);
             break;
@@ -456,8 +452,7 @@ int GH_BossStrikes(mobj_t *mo)
         return 1;
     }
     A_FaceTarget(mo);
-    if (mo->type != MT_AHED)
-        GH_KeeperCall(mo);
+    GH_KeeperCall(mo);
     if (!GH_Live())
         return 0;
     if (GH_InReach(mo, mo->target, 62))

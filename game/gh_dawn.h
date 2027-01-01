@@ -25,6 +25,7 @@ void GH_DawnTurn(void);                             // a turn, or a second, has 
 void GH_DawnTic(void);
 int GH_DawnHarm(int damage);                        // of what comes for him
 void GH_DawnFalls(void);                            // instead of GH_Fall
+void GH_DawnAgain(void);                     // he has seen that he died: he lands once more
 void GH_DawnWakes(void);                            // the ground is there again
 const char *GH_DawnLine(int n);                     // for the screen after it, or NULL
 

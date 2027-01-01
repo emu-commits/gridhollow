@@ -9,8 +9,9 @@
 //
 // How it works
 // - From the bottom up: the stairs, six chambers on a grid, two by three, the keeper's
-//   hall, and behind it the beacon under a shaft that is open to the sky. Past the
-//   beacon a stair goes on down (PLACE_DEEP, GH_DeepCave in gh_cave.c).
+//   hall, and behind it the beacon under a shaft that is open to the sky. Once it burns a
+//   stair leads up to a ship (PLACE_EXIT, GH_MoonExit in gh_moon.c), and another further
+//   down (PLACE_DEEP, GH_DeepCave in gh_cave.c).
 // - The chambers make a ring. The stairs come in at one of the lower three and the hall
 //   opens off one of the upper three, so there are always two ways round and no way that
 //   ends in a wall. No keys. One chamber off the straight way holds a relic on a plinth.
@@ -138,11 +139,11 @@ static const char *const s_halls[][HALL_H] = {
         "===x===========", "===xxx====xx===", "=========F=====", "===============", "F==============" },
 };
 
-// The last one: bare, but for a camp in the middle of it.
+// The last one: room to run, and four great pillars to run into.
 static const char *const s_lasthall[HALL_H] = {
     "F==========F===", "===============", "===============", "====oo=========", "====oo=========",
-    "===============", "===============", "F==============", "===============", "===============",
-    "====oo=========", "====oo=========", "===============", "===============", "F==============",
+    "===============", "===========----", "F==========----", "===========----", "===============",
+    "====oo=========", "====oo=========", "=========F=====", "===============", "F==============",
 };
 
 static void Hall(void)
@@ -213,7 +214,7 @@ static void Light(short d[H][W])
     int x, y, again = 1;
     for (y = 0; y < H; y++)
         for (x = 0; x < W; x++)
-            d[y][x] = s_ch[y][x] == 'F' && !(GH_LastMoon() && s_room[y][x] >= ROOM_HALL && s_room[y][x] <= ROOM_BEACON) ? 0 : s_ch[y][x] == '~' ? 3 : 99;
+            d[y][x] = s_ch[y][x] == 'F' ? 0 : s_ch[y][x] == '~' ? 3 : 99;
     while (again)
         for (again = 0, y = 1; y < H - 1; y++)
             for (x = 1; x < W - 1; x++)
@@ -234,14 +235,14 @@ static void Light(short d[H][W])
 static void Cells(const gh_moon_t *m)
 {
     static short fire[H][W];
-    int x, y, night = gh_run.look == MOON_NIGHT ? 24 : 0, last = GH_LastMoon();
+    int x, y, night = gh_run.look == MOON_NIGHT ? 24 : 0;
     Light(fire);
     for (y = 1; y < H - 1; y++)
         for (x = 1; x < W - 1; x++)
         {
             gh_cell_t *c = &gh_map.c[y][x];
             char ch = s_ch[y][x];
-            int room = s_room[y][x], light = 240 - 9 * fire[y][x], least = (last && room >= ROOM_HALL && room <= ROOM_BEACON ? 172 : room == ROOM_HALL ? 160 : room ? 144 : 128) - night;
+            int room = s_room[y][x], light = 240 - 9 * fire[y][x], least = (room == ROOM_HALL ? 160 : room ? 144 : 128) - night;
             if (ch == '#')
                 continue;
             if (ch == 'o')
@@ -287,62 +288,41 @@ static void Cells(const gh_moon_t *m)
                     c->light = 255;
                     break;
                 case 'F':
-                    GH_MapAddThing(x, y, last && room >= ROOM_HALL && room <= ROOM_BEACON ? GH_DARKBOWL : GH_BRAZIER, 0);
+                    GH_MapAddThing(x, y, GH_BRAZIER, 0);
                     s_taken[y][x] = 1;
                     break;
             }
         }
 }
 
-// What stands in the last hall: somebody's fire.
-static void LastCamp(void)
+// Out of the beacon's room, each behind a slab that opens when it burns (GH_BeaconLight):
+// straight on up to where a ship stands, and to the side further down, but for the last moon.
+static void WaysOn(const gh_moon_t *m, int hall)
 {
-    static const struct { signed char dx, dy; short type; } fire[] = {
-        { 0, 0, GH_RING }, { 0, 0, GH_CAMPFIRE }, { -1, 1, GH_BED }, { 1, -1, GH_CUPS }, { 2, 1, 9107 },
-    };
-    int i, x, y, cx = MID, cy = HALL_Y + 6;
-    for (i = 0; i < (int)(sizeof(fire) / sizeof(fire[0])); i++)
-        PutAt(cx + fire[i].dx, cy + fire[i].dy, fire[i].type, 0);
-    for (y = HALL_Y; y < HALL_Y + HALL_H; y++)
-        for (x = HALL_X; x < HALL_X + HALL_W; x++)
-        {
-            gh_cell_t *c = &gh_map.c[y][x];
-            int far = abs(x - cx) > abs(y - cy) ? abs(x - cx) : abs(y - cy), light = 255 - 8 * far;
-            if (far <= 4)
-                c->feat = FEAT_CAMP;
-            if (c->light < light)
-                c->light = light;
-        }
-}
-
-// Past the last beacon two ways lead on, each behind a slab: to the left down into the
-// dark, to the right up to the ship. They open when it burns (GH_AheadLight).
-static void TwoDoors(const gh_moon_t *m, int hall)
-{
-    int i, side;
-    for (side = 0; side < 2; side++)
-        for (i = 0; i < 9; i++)
-        {
-            int x = side ? MID + 6 + i : MID - 6 - i;
-            gh_cell_t *c = &gh_map.c[48][x];
-            *c = gh_map.c[46][MID];
-            c->feat = FEAT_NONE;
-            c->ff = FL_FLOOR4_8;
-            c->cf = m->cavedeepfloor;
-            c->wall = i ? m->cavewall : TX_STONE2;
-            c->room = 0;
-            c->floor = hall * 8 + (i > 1 ? (side ? 16 : -16) * (i - 1) : 0);
-            c->ceil = c->floor + 112;
-            c->light = side ? 144 + 12 * i : 176 - 20 * i;
-            if (i == 8)
-                c->feat = side ? FEAT_HOME : FEAT_ON;
-        }
-    gh_map.c[48][MID - 6].door = gh_map.c[48][MID + 6].door = DOOR_SEALED;
-    for (i = 47; i <= 49; i++)
+    int i, up = GH_LastMoon() ? 1 : 2;
+    for (i = 0; i < 4; i++)
     {
-        gh_map.c[i][MID - 5].feat = FEAT_SIGNON;
-        gh_map.c[i][MID + 5].feat = FEAT_SIGNHOME;
+        int down = i > 1, k = i & 1, x = down ? MID + 6 + k : MID, y = down ? 48 : 52 + k;
+        gh_cell_t *c = &gh_map.c[y][x];
+        if (down && GH_LastMoon())
+            break;
+        *c = gh_map.c[46][MID];
+        c->ff = FL_FLOOR4_8;
+        c->wall = down ? m->cavedeep : TX_STONE2;
+        c->room = 0;
+        c->floor = hall * 8 + (down ? -24 * k : 16 * k);
+        c->ceil = c->floor + 112;
+        c->light = down ? 112 - 48 * k : 176 + 48 * k;
+        c->feat = k ? FEAT_GATE : FEAT_NONE;
+        c->door = k ? DOOR_NONE : DOOR_SEALED;
     }
+    gh_map.gates[up] = (gh_gate_t){ MID, 53, PLACE_EXIT, 0, MID, 50, 270, 0 };
+    gh_map.ngates = up + 1;
+    if (up == 1)
+        return;
+    gh_map.gates[1] = (gh_gate_t){ MID + 7, 48, PLACE_DEEP, 0, MID + 4, 48, 180, 0 };
+    for (i = 47; i <= 49; i++)
+        gh_map.c[i][MID + 5].feat = FEAT_BRINK;
 }
 
 int gh_vault_last;              // the chamber before the hall, for gh_fall.c
@@ -412,8 +392,6 @@ void GH_Vault(void)
     Way(MID, HALL_Y + HALL_H, 2, 1, 1, hall, hall);
     Rect(MID - 5, 45, 11, 7, hall, ROOM_BEACON);
     s_ch[45][MID - 5] = s_ch[45][MID + 5] = 'F';
-    if (!GH_LastMoon())
-        Way(MID, 52, 2, 1, 1, hall, hall - 6);
     Cells(m);
 
     // Up to the surface, by the stairs.
@@ -430,7 +408,7 @@ void GH_Vault(void)
         s_taken[3][x] = 1;
     }
     gh_map.c[HALL_Y + HALL_H][MID].door = DOOR_SEALED;
-    // The beacon: a red pad under open sky, a mast to either side. Behind it the way on, down.
+    // The beacon: a red pad under open sky, a mast to either side.
     for (y = 47; y <= 49; y++)
         for (k = MID - 1; k <= MID + 1; k++)
         {
@@ -444,41 +422,25 @@ void GH_Vault(void)
         }
     {
         gh_cell_t *c = &gh_map.c[48][MID];
-        c->feat = FEAT_EXIT;
+        c->feat = FEAT_LAMP;
         c->ff = FL_GATE1;
         c->light = 255;
         c->special = 8;
         gh_map.exitx = MID;
         gh_map.exity = 48;
     }
-    GH_MapAddThing(MID - 3, GH_LastMoon() ? 50 : 48, 48, 0);        // there, out of the way of the two doors
-    GH_MapAddThing(MID + 3, GH_LastMoon() ? 50 : 48, 48, 0);
-    gh_map.ngates = 1;
+    GH_MapAddThing(MID - 3, 50, 48, 0);
+    GH_MapAddThing(MID + 3, 50, 48, 0);
     if (GH_LastMoon())
     {
         gh_cell_t *c = &gh_map.c[48][MID];
-        c->feat = FEAT_LAMP;            // dark until he lights it
-        c->ff = FL_AQF057;
+        c->ff = FL_AQF057;              // dark until he lights it, and so is the sky over it
         c->special = 0;
         for (y = 46; y <= 50; y++)
             for (k = MID - 4; k <= MID + 4; k++)
                 gh_map.c[y][k].light = 144;
-        TwoDoors(m, hall);
     }
-    else
-    {
-        for (k = MID - 1; k <= MID + 1; k++)
-            gh_map.c[51][k].feat = FEAT_BRINK;
-        for (y = 52; y <= 53; y++)
-        {
-            gh_cell_t *c = &gh_map.c[y][MID];
-            c->light = y == 52 ? 112 : 64;
-            c->wall = m->cavedeep;
-            c->feat = y == 52 ? FEAT_BRINK : FEAT_GATE;
-        }
-        gh_map.gates[1] = (gh_gate_t){ MID, 53, PLACE_DEEP, 0, MID, 51, 270, 0 };
-        gh_map.ngates = 2;
-    }
+    WaysOn(m, hall);
 
     // Who lives here, harder towards the hall.
     for (i = 0; i < 6; i++)
@@ -500,8 +462,6 @@ void GH_Vault(void)
         if (i == niche)
             Put(cx, cy, CH_W, CH_H, prize[R(6)]);
     }
-    if (GH_LastMoon())
-        LastCamp();
     if (GH_KeeperOf(gh_run.look))
         PutAt(MID, HALL_Y + 8, GH_KeeperOf(gh_run.look), 270);
     for (i = 0; i < 4; i++)

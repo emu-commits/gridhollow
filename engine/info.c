@@ -147,7 +147,6 @@ void A_GhCreep();
 void A_GhBoss();		// Gridhollow: game/gh_boss.c
 void A_GhPool();
 void A_GhSplash();
-void A_GhAhead();	// Gridhollow: game/gh_ahead.c
 
 
 state_t	states[NUMSTATES] = {

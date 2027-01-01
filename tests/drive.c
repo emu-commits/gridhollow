@@ -21,6 +21,7 @@
 #include "doomgeneric.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "r_defs.h"
 #include "gh_dawn.h"
 #include "gh_fall.h"
 #include "gh_look.h"
@@ -67,6 +68,11 @@ int main(int argc, char **argv)
         else if (sscanf(c, "op=%d,%d", &a, &b) == 2) { printf("op %d,%d -> %d\n", a, b, GH_DebugOp(a, b)); ghn_settle(300); }
         else if (sscanf(c, "go=%d,%d", &a, &b) == 2) GH_DebugOp(a, b);
         else if (sscanf(c, "look=%d,%d", &a, &b) == 2) { GH_Look(a, b); D_Display(); }
+        else if (!strcmp(c, "planes"))
+        {
+            extern visplane_t visplanes[], *lastvisplane;        // how many pieces of floor this view takes
+            printf("%d planes\n", (int)(lastvisplane - visplanes));
+        }
         else if (!strncmp(c, "cam=", 4))
         {
             int v[5] = { 0 };       // x, y, height in units, degrees, rows

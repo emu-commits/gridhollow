@@ -1102,3 +1102,167 @@ void GH_MoonSurface(void)
     }
     I_Error("GH_MoonSurface: no surface for seed %u, moon %d", gh_run.seed, gh_run.look);
 }
+
+// ---------------------------------------------------------------------------
+// The way off. A stair comes up from the vault into a cut in the rock, and at the end of it
+// stands a ship on its pad: FEAT_EXIT. The pad and what is round it are those of the landing
+// place, and lie in a hollow of their own, so the scene of leaving fits here too. It looks
+// out on nothing else, but for the last moon, where the rock on one side stops short: the
+// pad lies higher there, on a shelf over the landing place, which is laid out as it is in
+// LastPlan, with the ship on it. Nobody lives here and nothing is lost by leaving.
+
+enum { CUT_Y0 = 20, CUT_Y1 = 28 };      // the cut, three cells wide, and the stair at its end
+
+static void Open(int x, int y, int h)
+{
+    land_kind[y][x] = K_GROUND;
+    land_h[y][x] = h;
+    s_pool[y][x] = 0;
+}
+
+// Round whatever is open: rock, four cells of it, higher the further off. Then nothing.
+static void Enclose(void)
+{
+    static unsigned char far[N][N];
+    int x, y, i, j, d;
+    for (y = 0; y < N; y++)
+        for (x = 0; x < N; x++)
+        {
+            far[y][x] = 9;
+            for (i = -5; i <= 5; i++)
+                for (j = -5; j <= 5; j++)
+                    if (x + i >= 0 && y + j >= 0 && x + i < N && y + j < N && land_kind[y + j][x + i] == K_GROUND)
+                    {
+                        d = abs(i) > abs(j) ? abs(i) : abs(j);
+                        if (d < far[y][x])
+                            far[y][x] = d;
+                    }
+        }
+    for (y = 1; y < N - 1; y++)
+        for (x = 1; x < N - 1; x++)
+        {
+            gh_cell_t *c = LandAt(x, y);
+            int edge = far[y][x] == 5 || x == 1 || y == 1 || x == N - 2 || y == N - 2, least = 0;
+            if (far[y][x] > 5)
+            {
+                c->solid = 1;
+                continue;
+            }
+            if (!far[y][x])
+                continue;
+            for (i = -1; i <= 1; i++)       // no lower than what it stands beside
+                for (j = -1; j <= 1; j++)
+                    if (land_kind[y + j][x + i] == K_GROUND && land_h[y + j][x + i] * 8 > least)
+                        least = land_h[y + j][x + i] * 8;
+            if (far[y][x] > 1)
+                least = s_byhand ? 96 : 0;
+            c->floor = least + 112 + 24 * far[y][x] + LandRnd(x, y, s_salt + 10, 5) * 8;
+            if (edge)
+                c->ceil = c->floor;
+        }
+}
+
+void GH_MoonExit(void)
+{
+    gh_moon_t own = gh_moons[gh_run.look];
+    const gh_moon_t *m = &own;
+    const int last = GH_LastMoon(), ox = last ? EXIT_OX : 0, oy = last ? EXIT_OY : 0, up = last ? EXIT_UP : 0;
+    const int end = CUT_Y1 + oy + 8 * last;     // where the stair comes up
+    int x, y, i;
+
+    if (gh_run.look == MOON_OCHRE)      // which is laid out by hand, in gh_outdoor.c: as the ground is there
+    {
+        static const unsigned char soil[3] = { FL_FLAT5_5, FL_RROCK09, FL_RROCK16 }, riser[3] = { TX_GHSAND, TX_GHSOIL, TX_GHROUGH };
+        memcpy(own.soil, soil, 3);
+        memcpy(own.riser, riser, 3);
+        own.rock = TX_ZIMMER5;
+        own.rocktop = FL_RROCK16;
+        own.light = 224;
+    }
+    s_byhand = last;
+    Seed((last ? 0x51ed2705u : gh_run.seed * 2654435761u ^ (unsigned)gh_run.look * 40503u ^ 0x1b873593u) + (last ? HAND_GROUND : 1) * 7919u);
+    s_salt = 100 + R(30000);
+    GH_MapClear(N, N);
+    memset(land_prop, 0, sizeof(land_prop));
+    memset(s_pool, 0, sizeof(s_pool));
+    gh_map.outdoor = 1;
+    gh_map.sky = gh_run.look == MOON_OCHRE ? SKY_OUTDOOR : SKY_MADE;
+    gh_map.door_tex = TX_DOOR3;
+    gh_map.frame_tex = TX_METAL2;
+    gh_map.step_tex = TX_STEP4;
+    if (last)
+    {
+        LastPlan();
+        Lie(m);
+        for (y = 0; y < N; y++)             // of all that only the landing place
+            for (x = 0; x < N; x++)
+                if (x < 12 || y > 27 || x > 36)
+                    land_kind[y][x] = K_CRAG;
+    }
+    else
+        for (y = 0; y < N; y++)
+            for (x = 0; x < N; x++)
+                land_kind[y][x] = K_CRAG, land_h[y][x] = 0;
+    for (y = 2; y < CUT_Y0; y++)            // the hollow
+        for (x = 21; x <= 35; x++)
+            if ((x > 26 && x < 30) || LandInside(x, y, 21, 3, 35, 17) || LandNoise(x, y, 4, s_salt + 3) > 96)
+                Open(x + ox, y + oy, up / 8);
+    for (y = CUT_Y0 + oy; y <= end; y++)
+        for (x = 27; x <= 29; x++)
+            if (y <= end - 3 || x == 28)
+                Open(x + ox, y, up / 8);
+    if (last)
+    {
+        // The open side, and a way down to the other ship.
+        for (y = 17; y <= 29; y++)
+            for (x = 24; x < 27 + ox; x++)
+                if (land_kind[y][x] != K_GROUND || x > 33)
+                    Open(x, y, x > 34 ? up / 8 : x < 28 ? 0 : (x - 27) * up / 8 / 8);
+    }
+    Cells(m);
+    Enclose();
+    LandPadAt(ox, oy, up);
+    if (last)
+        LandPad();
+    for (i = 1; i <= 3; i++)                // up out of the ground
+    {
+        gh_cell_t *c = LandAt(28 + ox, end - 3 + i);
+        c->floor -= 24 * i;
+        c->ff = FL_FLOOR4_8;
+        c->side = c->riser = TX_STONE2;
+        c->light = (m->light > 200 ? 200 : m->light) - 40 * i;
+        c->feat = i == 3 ? FEAT_GATE : FEAT_NONE;
+    }
+    gh_map.gates[0] = (gh_gate_t){ 28 + ox, end, PLACE_VAULT, last ? 1 : 2, 28 + ox, end - 4, 270, 0 };
+    gh_map.ngates = 1;
+    gh_map.startx = 28 + ox;
+    gh_map.starty = end - 4;
+    gh_map.exitx = 28 + ox;
+    gh_map.exity = 13 + oy;
+    GH_MapAddThing(gh_map.startx, gh_map.starty, 1, 270);
+    for (i = 0; i <= last; i++)             // stepping up to a ship
+    {
+        int dx = i ? 0 : ox, dy = i ? 0 : oy;
+        for (y = 6; y <= 16; y++)
+            for (x = 25; x <= 31; x++)
+                if ((y == 13) || (abs(x - 28) == 3 && y <= 12))
+                    LandAt(x + dx, y + dy)->feat = i ? FEAT_HOME : last ? FEAT_ON : FEAT_EXIT;
+                else if (last && y > 13 && abs(x - 28) < 2)
+                    LandAt(x + dx, y + dy)->feat = i ? FEAT_SIGNHOME : FEAT_SIGNON;
+    }
+    if (last)
+        for (i = 0; i < 4; i++)             // both with their lamps on
+        {
+            int lx = (i & 1 ? 32 : 24) + (i & 2 ? 0 : ox), ly = 14 + (i & 2 ? 0 : oy);
+            GH_MapAddThing(lx, ly, 9107, 0);
+            land_prop[ly][lx] = 1;
+            for (y = ly - 11; y <= ly + 10; y++)
+                for (x = lx - 11; x <= lx + 11; x++)
+                {
+                    int d = LandDist(x, y, lx, ly), lit = d < 45 ? 248 : d < 75 ? 212 : d < 105 ? 172 : 0;       // few steps, for few pieces
+                    if (x > 0 && y > 0 && x < N - 1 && y < N - 1 && LandAt(x, y)->light < lit)
+                        LandAt(x, y)->light = lit;
+                }
+        }
+    LandSteepen();
+}

@@ -321,11 +321,13 @@ static int BGoal(int *gx, int *gy, int *retries)
             return -2;
         }
         bx = gh_map.exitx; by = gh_map.exity;
-        if (gh_run.place == PLACE_VAULT && GH_LastMoon() && gh_run.lit)
+        if (gh_run.place == PLACE_VAULT && gh_run.lit)      // past the beacon: up to the ship, or further down
+            for (x = 0; x < gh_map.ngates; x++)
+                if (gh_map.gates[x].place == (bot_deep && !GH_LastMoon() ? PLACE_DEEP : PLACE_EXIT)) { bx = gh_map.gates[x].x; by = gh_map.gates[x].y; }
+        if (gh_run.place == PLACE_EXIT && GH_LastMoon())
             for (y = 0; y < gh_map.h; y++)
                 for (x = 0; x < gh_map.w; x++)
                     if (gh_map.c[y][x].feat == (gh_run.cycle < bot_on ? FEAT_ON : FEAT_HOME)) { bx = x; by = y; }
-        if (bot_deep && gh_run.place == PLACE_VAULT && !GH_LastMoon()) { bx = gh_map.gates[1].x; by = gh_map.gates[1].y; }
     }
     *gx = bx; *gy = by;
     return 0;
@@ -384,6 +386,7 @@ int BotFloor(int max)
         bot_actions++;
         if (GH_UiScreen() == UI_WON) return 1;
         if (GH_UiScreen() == UI_DEAD) return -1;
+        if (GH_UiScreen() == UI_AGAIN) { ghn_press(KEY_ENTER); continue; }
         if (gh_run.depth != depth || gh_run.place != place) { BSettled(); return 1; }
         if (p->health <= 0) { if (ghn_settle(300) < 0) return -3; continue; }
         if (gh_run.turns == lastturn) { if (++stuck > 60) { if (bot_verbose) printf("stuck at %d,%d facing %d hp %d\n", BX(), BY(), GH_GetFacing(), p->health); return -2; } } else stuck = 0;
@@ -508,6 +511,7 @@ int LiveFloor(int maxtics)
 
         if (GH_UiScreen() == UI_WON) return 1;
         if (GH_UiScreen() == UI_DEAD) return -1;
+        if (GH_UiScreen() == UI_AGAIN) { ghn_press(KEY_ENTER); continue; }
         if (gh_run.depth != depth || gh_run.place != place) { BSettled(); return 1; }
         if (bot_done && bot_done()) return 1;
         if (p->health <= 0) { ghn_tic(); continue; }
@@ -534,6 +538,8 @@ int LiveFloor(int maxtics)
             if (off < 1500 && (t->flags & MF_SHOOTABLE)) GH_LiveTap();
             BStyle(t, best, off, tics, &fwd, &side);
             if (!(t->flags & MF_SHOOTABLE)) { fwd = best < 260 * FRACUNIT ? -50 : 0; side = 0; }      // under the floor: away from there
+            // Backing away must not take it up the stairs it came down by.
+            if (fwd < 0 && gh_run.place && gh_map.ngates && abs(BX() - gh_map.gates[0].x) + abs(BY() - gh_map.gates[0].y) < 2) fwd = 30;
             // Dancing in and out of its sight for half a minute: stand and turn to it.
             if (t != foe || t->health != foehp) { foe = t; foehp = t->health; dance = 0; }
             else if (++dance > 520) goto walk;      // something is in between: leave it

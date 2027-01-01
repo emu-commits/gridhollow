@@ -23,8 +23,8 @@ extern gh_cam_t gh_cam;
 void GH_SceneArm(void);          // a run starts from the menu: play its level's scene, if it has one
 void GH_SceneFloorStarted(void); // the player stands in the level: an armed scene begins
 void GH_SceneArmLeave(void);     // or it opens with the ship leaving, for trying things out
+void GH_SceneLand(void);         // the landing, now
 int GH_SceneHome(void);          // the ship leaves the last one, and GH_FlyHome's end follows
-void GH_HomePicture(void);
 int GH_SceneOn(void);            // somebody goes on down, and GH_WalkOn follows
 int GH_SceneLeave(void);         // the ship leaves this moon, and GH_LeaveMoon follows; 0: no scene here
 void GH_SceneForget(void);       // the level is going away
@@ -33,6 +33,7 @@ int GH_SceneTic(void);           // from GH_TurnTic: 1 while a scene plays (the 
 void GH_SceneSkip(void);
 int GH_SceneAt(void);            // tics into the scene
 const char *GH_SceneCaption(void);
+int GH_SceneHushed(void);        // not a word on the screen, not even how to skip it
 
 // Input while a scene plays. A key skips it; so does a tap on either stick. A thumb
 // that stays down doesn't: it is only waiting to run.

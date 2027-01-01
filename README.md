@@ -39,10 +39,10 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
 ## The game so far
 - **Seven moons.** A game begins on Ochre Reach and goes on from moon to moon until seven beacons
   burn. A light stands over each moon's vault. The beacon is at the bottom, behind the vault's
-  keeper: step on its red pad and the ship takes off, then you are aboard. Seven surveyors
+  keeper: step on its red pad and it burns, and a stair opens that leads up to the ship. Seven surveyors
   went out here eleven years ago and fell silent; somebody has lit their beacons again, and
-  there is a camp on the way to every vault. Behind the last beacon are two doors: one leads
-  home, the other on, to seven more moons that are harder.
+  there is a camp on the way to every vault. After the last one you can fly home, or go on:
+  all seven moons once more, and harder.
 - **The beginning** ([game/gh_dawn.c](game/gh_dawn.c)). A new game opens with a fight that can't
   be won. It takes a minute, costs you what you landed with and counts for nothing else.
 - **Full speed** ([game/gh_live.c](game/gh_live.c)), the way a new game plays.
@@ -134,13 +134,13 @@ you lift them, and the whole thing runs in a phone browser from GitHub Pages.
   each time. Two ways through its chambers, a relic in a side room, no keys, and at the end the
   keeper. Each moon has its own ([game/gh_boss.c](game/gh_boss.c)), in a hall made for it: one
   swings a club and sends the ground after you, one hangs in the air, one goes under the floor
-  and comes up where you stood. All of them can be seen coming. Past the beacon a stair goes on down. There is more to find there
-  and no way back up: reach the end and the ship comes for you, die and you lose all that this
+  and comes up where you stood. All of them can be seen coming. Beside the beacon a stair goes on down. There is more to find there
+  and no way back up: reach the end and you come up at the ship, die and you lose all that this
   moon gave you.
 - **Marks** ([game/gh_fall.c](game/gh_fall.c)). Each relic you take on a moon, up to four of
   them, makes its creatures harder and what they leave better. The red squares at the top left
   count them. At three, something comes hunting. The marks are gone when you leave.
-- **Dying** costs the relic you found last. You wake at the last way you had opened, with your
+- **Dying** costs the relic you found last. You go on from the last way you had opened, with your
   skills and weapons, and what lies ahead has moved. Whatever killed you waits in the vault,
   wearing what it took: win it back, or light the beacon and leave without it.
 - **Saving** ([game/gh_save.c](game/gh_save.c)). The run is saved after every turn,

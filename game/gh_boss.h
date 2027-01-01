@@ -16,6 +16,7 @@ int GH_IsKeeper(int type);                  // one of those that stand before a 
 int GH_KeeperOf(int look);                  // whose vault is it? An editor number
 int GH_BossMoves(struct mobj_s *mo);        // full speed: 1 if it does something of its own now
 int GH_BossStrikes(struct mobj_s *mo);      // its blow lands; 0 if that is for others to work out
+void GH_Shake(struct mobj_s *mo, int n);     // the floor jumps, and fire runs out along it in n directions
 int GH_Rage(struct mobj_s *mo);             // 0..2: how many thirds of it are gone
 
 // For whoever fights like one of them (all but the first at full speed only).

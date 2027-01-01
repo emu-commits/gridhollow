@@ -15,7 +15,9 @@ enum
     UI_NONE, UI_TITLE, UI_TESTS, UI_PAUSE, UI_BAG, UI_LOG, UI_HELP,
     UI_DEAD, UI_WON, UI_CONFIRM, UI_SETTINGS, UI_CREDITS,
     // Aboard the ship: the round of it, the radio, the workbench, the relics, the chart, one moon.
-    UI_SHIP, UI_RADIO, UI_REFIT, UI_RACK, UI_CHART, UI_LAND, UI_COUNT
+    UI_SHIP, UI_RADIO, UI_REFIT, UI_RACK, UI_CHART, UI_LAND,
+    UI_AGAIN,                    // before the other ship takes him back to the first moon
+    UI_COUNT
 };
 
 // Layout. The small layout is for 320x170 screens with square pixels.

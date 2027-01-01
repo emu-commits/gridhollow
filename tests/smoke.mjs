@@ -496,8 +496,11 @@ await waitFor(() => mod._gh_state(63) === 0 && st().asleep, 3000);
   // again; then through the stop and down to the next moon.
   let controls = -1;
   mod.ghControls = (m) => { controls = m; };
+  mod._gh_test(30, 0);
+  check(await waitFor(() => place() === 6, 6000), 'up the stair behind the beacon stands a ship');
+  await sleep(300); shot('wayoff.png');
   mod._gh_test(24, 0);
-  check(await waitFor(() => mod._gh_state(63) > 60, 6000), 'the red pad starts the ship');
+  check(await waitFor(() => mod._gh_state(63) > 60, 6000), 'it starts');
   shot('leaving.png');
   check(await waitFor(() => mod._gh_state(63) > 160, 8000), 'and it goes up into space');
   shot('space.png');

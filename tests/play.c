@@ -119,6 +119,6 @@ int main(int argc, char **argv)
         printf("; %d above, %d under, %d below", by[FELL_OPEN], by[FELL_UNDER], by[FELL_BELOW]);
     }
     printf("\n");
-    if ((mode & MODE_BASE) == MODE_REACH && dawns != runs) { printf("only %d of %d began with the fall\n", dawns, runs); bad++; }
+    if ((mode & MODE_BASE) == MODE_REACH && dawns < runs) { printf("only %d of %d began with the fall\n", dawns, runs); bad++; }
     return bad != 0;
 }

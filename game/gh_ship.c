@@ -170,7 +170,7 @@ static const stop_t s_stops[GH_GAME_MOONS - 1] = {
         { "Who lit it?", "Who are you?" },
         { "I don't know. You're the only ship I have out there. Your landing call did come in twice today, nine hours apart. "
           "Old relay. It does that.",
-          "Oda. I run the night desk. There's no day desk. Light all seven and the lanes open again, and I get to go home." },
+          "I'm Oda. I run the night desk here, and I'm the only one left on it. Light all seven and the lanes open again, and I get to go home." },
         { { SURVEY ", day 212", "Seven of us came out, one to a moon. Under each one we found the same stone room, cut by the same hand. "
             "Three things on three plinths. Take one and the others turn to dust." },
           { BEACON ", the last moon", "One landing on record. Second entry removed as a fault. Lit by hand. "
@@ -199,24 +199,24 @@ static const stop_t s_stops[GH_GAME_MOONS - 1] = {
         "nine, and they've been dead for eleven years. So it isn't one of them ahead of you.",
         { "Then who is it?", "Did you know them?" },
         { "I asked the registry. The registry says there's nobody out there. It also says I retired in spring.",
-          "One of them. She owed me a coat. Go on, nine. Finish it, and we can all stop looking up there." },
+          "I knew one of them. She borrowed a coat from me and never brought it back. Go on, nine. Finish it, and we can all stop looking up there." },
         { { SURVEY ", last entry", "Don't come for us. If you light one, light them all. Half of it is worse than none. "
             "We lit three." },
           { BEACON ", the last moon", "Lit by hand, at night. Whoever it was stood at the switch for eleven minutes first." } },
     }, {
-        "Five. Your landing camera caught boot prints by the pad, going away from it. I had them compared. "
-        "Your make. Your size.",
+        "Five. Your landing camera caught boot prints leading away from the pad. I had them compared. "
+        "They match your own boots, down to the size.",
         { "And?", "How old were they?" },
         { "And it's a common boot. I'm wearing a pair.",
-          "Nine hours, says the camera. The camera also says it's 1970." },
+          "The camera says nine hours, but its clock also thinks the year is 1970, so I wouldn't trust it." },
         { { "Unsigned, today", "Lit it. I keep thinking I hear a ship come down behind me. I looked back twice. "
             "If it's you: keep up." },
           { BEACON ", the last moon", "Lit by hand. Heart rate at the switch: 96. Getting used to it, it seems." } },
     }, {
-        "Six. And the last one is dark. First time since you started. They're down there, and they haven't lit it. "
-        "Hurt, maybe. Or waiting.",
-        { "Waiting for what?", "I'm going down." },
-        { "Company, I'd say. It's been a long way to go alone. Be kind when you get there.",
+        "Six. The last one is still dark, and that's the first time since you started. Whoever was ahead of you "
+        "hasn't lit it. I've called down there, and nobody answers.",
+        { "What happened to them?", "I'm going down." },
+        { "I don't know. Maybe they turned back, or maybe they never got that far. You'll see more from the ground than I can from here.",
           "I know you are. I'll leave the channel open. I'll be here." },
         { { "Unsigned, now", "A fire. Wind. Somebody breathing. It goes on for forty seconds, and then they put out the fire." },
           { SURVEY ", day 1", "Seven moons, seven beacons. Oda says we'll be home before the coffee runs out." } },
@@ -227,17 +227,17 @@ static const stop_t s_stops[GH_GAME_MOONS - 1] = {
 static const char s_again[] = "Salvage nine, this is Marrow Station. Your beacon is lit. That's one of seven. Have we done this before? "
     "It's the night desk. After a while it all sounds the same. The next one came on an hour before yours.";
 
-// After he fell under a beacon: he comes to in his bunk.
+// After a beacon that he died under. At the station nothing of the kind is known.
 static const char *const s_fall[2] = {
-    "There you are. I lost you for nine hours. Its beacon is lit, but not by you, as far as I can hear. Then your ship "
-    "came up by itself, with you in the bunk and the hatch still sealed. I've given up arguing with ships.",
-    "Nine hours again, to the minute. It fetched you, and there's a light burning down there. Sit down for a moment, nine. "
-    "Count what you still have.",
+    "That beacon is lit, and you're on your way again. I have your cargo list here. You left with the same things you "
+    "landed with, so I take it there was nothing worth carrying.",
+    "Lit and gone again, and your cargo list hasn't changed. It happens more often than you'd think. The people who pay "
+    "you may ask about it, but they won't hear it from me.",
 };
-static const char *const s_fallsay[2] = { "I was down there.", "Everything is gone." };
+static const char *const s_fallsay[2] = { "I had more than this.", "It was bad down there." };
 static const char *const s_fallback[2] = {
-    "I know. I heard some of it. Eat something.",
-    "You're not. I've put it down as a fair trade. Go on to the next one.",
+    "Not according to the list, and I can only read you what's written on it.",
+    "Then I'm glad you turned around. Get some rest before the next one.",
 };
 
 enum { P_FALL, P_CALL, P_NOTE, P_TAPE1, P_TAPE2, P_NONE };
@@ -501,7 +501,7 @@ static void Glide(void)
 // ---------------------------------------------------------------------------
 
 // About what six moons leave a man with.
-static void LendMore(int fell)
+static void LendMore(void)
 {
     static const signed char arms[] = { wp_crossbow, wp_scepter }, worn[] = { RL_STRIKE * 3 + EL_FROST - 1, RL_KILL * 3 + EL_FIRE - 1, RL_HURT * 3 + EL_BLOOD - 1 };
     int i;
@@ -523,11 +523,8 @@ static void LendMore(int fell)
         gh_run.rack[(int)worn[i]] = 1;
         GH_RelicWear(worn[i] / 3, worn[i] % 3 + 1);
     }
-    if (fell)
-    {
-        gh_run.deaths = 2;
-        gh_run.lost[RL_MOVE * 3 + EL_FIRE - 1] = gh_run.lost[RL_STRIKE * 3 + EL_BLOOD - 1] = 1;
-    }
+    gh_run.deaths = 2;
+    gh_run.lost[RL_MOVE * 3 + EL_FIRE - 1] = gh_run.lost[RL_STRIKE * 3 + EL_BLOOD - 1] = 1;
     Pl()->health = Pl()->mo->health = gh_run.maxhp;
     Pl()->pendingweapon = wp_nochange;
     Pl()->readyweapon = wp_crossbow;
@@ -540,7 +537,7 @@ static void Lend(void)
     int i;
     if (s_lent > 1)
     {
-        LendMore(s_lent == 2);
+        LendMore();
         return;
     }
     s_lent = 0;
@@ -584,22 +581,30 @@ void GH_VaultSkip(void)
     s_lent = 1;
 }
 
-void GH_LastSkip(int lucky)
+void GH_LastSkip(int off)
 {
     gh_run.moon = GH_GAME_MOONS - 1;
     gh_run.look = MOON_NIGHT;
     gh_run.been = (1 << NUM_MOONS) - 1;
     gh_run.camp = (1 << (GH_GAME_MOONS - 1)) - 1;
     gh_run.offer = GH_RelicOffer(0);
-    gh_run.deaths = lucky ? 0 : 2;
+    gh_run.deaths = 2;
     GH_FallLand();
     gh_run.lost[DAWN_RELIC] = 1;
-    s_lent = lucky ? 3 : 2;
-    GH_SceneArm();
+    s_lent = 2;
+    if (off)
+    {
+        gh_run.place = PLACE_EXIT;
+        gh_run.lit = 1;
+    }
+    else
+        GH_SceneArm();
 }
 
 void GH_ShipSkip(void)
 {
+    gh_run.place = PLACE_EXIT;
+    gh_run.lit = 1;
     gh_run.turns = 1;
     gh_run.lost[DAWN_RELIC] = 1;
     s_lent = 1;                 // the gear is handed over aboard

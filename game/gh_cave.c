@@ -285,7 +285,7 @@ static void Build(const stuff_t *m, const room_t *rooms, int nrooms)
                     break;
                 case 'S': c->door = s_plinths ? DOOR_SEALED : DOOR_NONE; break;
                 case 'X':
-                    c->feat = s_deep ? FEAT_EXIT : FEAT_GATE;
+                    c->feat = FEAT_GATE;
                     c->ff = s_deep ? FL_GATE1 : FL_STEP2;
                     c->light = s_deep ? 255 : 240;
                     c->special = s_deep ? 8 : 0;
@@ -728,7 +728,8 @@ void GH_DeepCave(void)
     DigUntil(m, &stuff, gh_run.seed * 2246822519u ^ (unsigned)gh_run.look * 3266489917u ^ (unsigned)gh_run.shift * 668265263u ^ 0x3c6ef372u);
     // Nobody comes back up: the gate is only where he comes in.
     gh_map.gates[0] = (gh_gate_t){ 0, 0, PLACE_VAULT, 1, MID, 3, 90, 0 };
-    gh_map.ngates = 1;
+    gh_map.gates[1] = (gh_gate_t){ gh_map.exitx, gh_map.exity, PLACE_EXIT, 0, gh_map.exitx, gh_map.exity, 270, 0 };
+    gh_map.ngates = 2;
 
     Put(MID, 9, 3, m->packs[1].pack);
     for (i = 0; i < 3 + more; i++)

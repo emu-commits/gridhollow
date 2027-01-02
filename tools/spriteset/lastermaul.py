@@ -53,6 +53,10 @@ OTHER_SIDE = {"CENT"}
 # Creatures to centre on what they stand on, whatever their list says.
 FEET = {"SORC"}
 
+# Creatures to set down on the ground whatever their list says (single pictures, too). The
+# stalker's has it jump as it strikes and dies; here it jumps when the game makes it.
+GROUND = {"DEMN"}
+
 # The witch comes bare; she gets dark rags: picture, box over the body.
 RAGS = {
     "SORCA1": (27, 21, 44, 42), "SORCA2A8": (24, 23, 45, 43), "SORCA3A7": (25, 24, 38, 41),

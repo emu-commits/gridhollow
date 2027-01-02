@@ -26,6 +26,10 @@ int GH_MonsterChase(struct mobj_s *actor);
 // P_CheckMeleeRange: -1 = not in grid mode, else 1 if the target is in the next cell over.
 int GH_MeleeRange(struct mobj_s *actor);
 
+// Heights (engine/p_mobj.c, both paces).
+int GH_FloatStep(struct mobj_s *mo);    // how far a flyer rises or sinks in this tic
+int GH_BodySettle(struct mobj_s *mo);   // a body held up by an edge lets go of it; 1 if it did
+
 // Turn engine hooks (game/gh_turn.c).
 void GH_MonstersNewLevel(void);   // player (re)spawned: reset the test monster and RNG
 void GH_MonstersBeginTurn(void);  // the player started an action that takes time

@@ -630,7 +630,8 @@ static int Cosmetics(void)
     {
         mobj_t *mo = (mobj_t *)th;
         next = th->next;
-        if (th->function.acp1 != (actionf_p1)P_MobjThinker || mo->player || mo->tics < 0)
+        if (th->function.acp1 != (actionf_p1)P_MobjThinker || mo->player
+         || (mo->tics < 0 && !((mo->flags & MF_CORPSE) && (mo->z > mo->floorz || GH_BodySettle(mo)))))
             continue;
         if (((mo->flags & MF_CORPSE) && mo->type != MT_BARREL)
          || mo->type == MT_PUFF || mo->type == MT_BLOOD || mo->type == MT_TFOG

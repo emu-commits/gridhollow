@@ -32,6 +32,8 @@
 // - Sleeping monsters wake at the end of a turn if they see the player ahead
 //   of them, or hear a shot or a fight close enough by walking distance.
 
+#include <stdlib.h>
+
 #include "gh_monster.h"
 #include "gh_boss.h"
 #include "gh_turn.h"
@@ -900,6 +902,50 @@ int GH_MonsterDebug(int what)
         case 35: return t ? t->gh.lost : 0;
         default: return 0;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Heights
+
+// Doom has a flyer make for half its own height above his feet, and come down only when it
+// is almost upon him. Ours are up to twice as tall as the ones that was meant for, and the
+// moons are full of rocks to cross: a witch hung far over his head, and stayed there.
+static fixed_t Hover(mobj_t *mo)
+{
+    switch (mo->type)
+    {
+        case MT_GWCH: return 10 * FRACUNIT;     // these trail just over the ground
+        case MT_IDOL: return 14 * FRACUNIT;
+        case MT_GWRT: case MT_HUNT: return 8 * FRACUNIT;
+        default: return mo->height / 2 < 20 * FRACUNIT ? mo->height / 2 : 20 * FRACUNIT;
+    }
+}
+
+int GH_FloatStep(mobj_t *mo)
+{
+    mobj_t *t = mo->target;
+    fixed_t want = (t->z > mo->floorz ? t->z : mo->floorz) + Hover(mo), d = want - mo->z, far;
+    int near;
+    if (d == 0)
+        return 0;
+    far = P_AproxDistance(mo->x - t->x, mo->y - t->y);
+    near = far / 3 < abs(d);
+    if (d > 0)
+        return !near ? 0 : d < FLOATSPEED ? d : FLOATSPEED;
+    return near ? (d > -FLOATSPEED ? d : -FLOATSPEED) : d > -FRACUNIT ? d : -FRACUNIT;
+}
+
+// Something rests on the highest ground its whole width touches, so a body on the edge of a
+// rock lay in the air beside it. Once its middle is past the edge, only the middle counts,
+// and it falls the rest of the way.
+int GH_BodySettle(mobj_t *mo)
+{
+    fixed_t floor = mo->subsector->sector->floorheight;
+    if (mo->player || mo->z > mo->floorz || mo->floorz <= floor + 4 * FRACUNIT || GH_MonsterInfo(mo->type) == NULL)
+        return 0;
+    mo->radius = 2 * FRACUNIT;
+    mo->floorz = floor;
+    return 1;
 }
 
 static mobj_t *SpawnAwake(int cx, int cy, mobjtype_t type)

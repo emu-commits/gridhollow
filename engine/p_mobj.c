@@ -32,6 +32,7 @@
 #include "s_sound.h"
 
 #include "gh_live.h" // Gridhollow
+#include "gh_monster.h" // Gridhollow
 #include "doomstat.h"
 
 
@@ -242,9 +243,6 @@ void P_XYMovement (mobj_t* mo)
 //
 void P_ZMovement (mobj_t* mo)
 {
-    fixed_t	dist;
-    fixed_t	delta;
-    
     // check for smooth step up
     if (mo->player && mo->z < mo->floorz)
     {
@@ -264,15 +262,7 @@ void P_ZMovement (mobj_t* mo)
 	if ( !(mo->flags & MF_SKULLFLY)
 	     && !(mo->flags & MF_INFLOAT) )
 	{
-	    dist = P_AproxDistance (mo->x - mo->target->x,
-				    mo->y - mo->target->y);
-	    
-	    delta =(mo->target->z + (mo->height>>1)) - mo->z;
-
-	    if (delta<0 && dist < -(delta*3) )
-		mo->z -= FLOATSPEED;
-	    else if (delta>0 && dist < (delta*3) )
-		mo->z += FLOATSPEED;			
+	    mo->z += GH_FloatStep (mo); // Gridhollow: lower than Doom's, and down again behind a rock
 	}
 	
     }
@@ -443,6 +433,8 @@ P_NightmareRespawn (mobj_t* mobj)
 //
 void P_MobjThinker (mobj_t* mobj)
 {
+    if (mobj->flags & MF_CORPSE)
+	GH_BodySettle (mobj); // Gridhollow: off the edge it hangs over
     // momentum movement
     if (mobj->momx
 	|| mobj->momy

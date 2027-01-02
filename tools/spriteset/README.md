@@ -27,7 +27,8 @@ What a set gives, and how each piece is treated, is in a recipe, `SET.py`:
 - `FOOT` (in `blasphemer.py`) keeps only the lower rows of a picture: a bowl without its fire;
   `SUNK` (in `lastermaul.py`) only the upper ones: the serpent going under.
 - `lastermaul.py` also uses `OTHER_SIDE` (show the orc's shield side from both sides), `FEET`
-  (centre on what it stands on), `RAGS` (cloth over bare skin), `GLOWING` (a floor picture
+  (centre on what it stands on), `GROUND` (also in `blasphemer.py`: set down on the ground,
+  whatever the set's list says), `RAGS` (cloth over bare skin), `GLOWING` (a floor picture
   with fire round it), and sounds given as (ours, theirs, longest, loudness), which come out
   at 8000 Hz.
 

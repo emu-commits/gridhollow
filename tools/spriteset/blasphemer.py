@@ -64,6 +64,8 @@ SOUNDS = "BOWSHT BLSSHT BLSHIT STFHIT CLKSIT CLKATK CLKPAI CLKDTH IMPSIT IMPAT1 
 
 # Lines missing or damaged in the set's own list of picture offsets.
 OFFSETS = {"SNKEE1": (31, 60)}
+# Pictures to set down on the ground whatever the list says: the fiend bounced as it died.
+GROUND = {"CLNKJ0", "CLNKL0"}
 
 # Rows to lift a weapon in the hand: this view ends higher up than Heretic's.
 RAISE = {"STFF": 22, "STFFC": 14, "GWND": 5, "BLSR": 3}

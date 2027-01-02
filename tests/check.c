@@ -1,7 +1,7 @@
 // Native checks: levels, rules, monsters, screens and saves. Runs the real
 // engine on a clock that jumps, so the whole set takes seconds.
 // Copyright (C) 2026 Gridhollow contributors. GPL-2.0-or-later, see LICENSE.
-//   check gridhollow.wad [group]      groups: rules save look scene arms cave levels monsters small floors open views
+//   check gridhollow.wad [group]      groups: rules save look scene arms heights cave levels monsters small floors open views
 #include <stdarg.h>
 #include <math.h>
 #include <stdio.h>
@@ -21,7 +21,10 @@ fixed_t GH_SizeOf(mobj_t *mo);
 #include "r_plane.h"
 #include "r_sky.h"
 #include "r_things.h"
+#include "i_swap.h"
 #include "tables.h"
+#include "w_wad.h"
+#include "z_zone.h"
 
 static int s_fail, s_ok;
 static void Check(int ok, const char *fmt, ...)
@@ -988,6 +991,112 @@ static void Arms(void)
         ghn_press(13);
         ghn_settle(100);
         Check((int)GH_WorldHash() == n && BP()->readyweapon == wp_wand, "%s: a save with a burning demon comes back the same", p);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Nothing that walks stands in the air, what flies stays near the ground, and the dead lie on it.
+
+static mobj_t *HighUp(fixed_t x, fixed_t y, int type, int up)
+{
+    mobj_t *mo = P_SpawnMobj(x, y, ONFLOORZ, type);
+    mo->target = BP()->mo;
+    mo->gh.lastx = BX(); mo->gh.lasty = BY();
+    P_SetMobjState(mo, mo->info->seestate);
+    P_CheckPosition(mo, x, y);
+    mo->floorz = tmfloorz; mo->ceilingz = tmceilingz;
+    mo->z = mo->floorz + up * FRACUNIT;
+    return mo;
+}
+
+static void Pass(int secs)
+{
+    for (; secs > 0; secs--)
+    {
+        BP()->health = BP()->mo->health = gh_run.maxhp;
+        if (GH_Live()) { GH_LiveStick(0, 0, 0, 1); Tics(35); GH_LiveStick(0, 0, 0, 0); }
+        else PressN("z");
+    }
+}
+
+static void Heights(void)
+{
+    int type, pace, i, n, kinds = 0;
+    char worst[16] = "", dead[16] = "";
+    int high = -99, low = -99, air = -99;
+    Start(MODE_GATEHOUSE, 11);
+    for (type = 0; type < NUMMOBJTYPES; type++)
+    {
+        const mobjinfo_t *info = &mobjinfo[type];
+        mobj_t like = { 0 };
+        const spritedef_t *def;
+        int f, r, st;
+        if (GH_MonsterInfo(type) == NULL || type == MT_BARREL) continue;
+        kinds++;
+        like.type = type;
+        def = &sprites[states[info->seestate].sprite];
+        for (st = info->deathstate; states[st].tics != -1 && states[st].nextstate != S_NULL; st = states[st].nextstate) {}
+        for (f = 0; f < def->numframes; f++)
+            for (r = 0; r < (def->spriteframes[f].rotate ? 8 : 1); r++)
+            {
+                int lump = def->spriteframes[f].lump[r];
+                const patch_t *p = W_CacheLumpNum(firstspritelump + lump, PU_CACHE);
+                int gap = FixedMul(spritetopoffset[lump] - (SHORT(p->height) << FRACBITS), GH_SizeOf(&like)) >> FRACBITS;
+                int *most = info->flags & MF_FLOAT ? &air : &high;
+                if (gap > *most) { *most = gap; if (most == &high) snprintf(worst, sizeof(worst), "%.4s%c", sprnames[states[info->seestate].sprite], 'A' + f); }
+                if (f == (states[st].frame & FF_FRAMEMASK) && gap > low) { low = gap; snprintf(dead, sizeof(dead), "%.4s%c", sprnames[states[st].sprite], 'A' + f); }
+            }
+    }
+    Check(kinds > 15 && high <= 4, "pictures: of %d kinds of creature, none that walks is drawn off the ground (%s, %d)", kinds, worst, high);
+    Check(air <= 10, "pictures: nor what flies far above where it is (%d)", air);
+    Check(low <= 3, "pictures: and every body lies on it (%s, %d)", dead, low);
+
+    for (pace = 0; pace < 2; pace++)
+    {
+        static const int flies[] = { MT_GIMP, MT_GWRT, MT_HUNT, MT_GWCH, MT_IDOL, MT_HEAD };
+        const char *p = pace ? "live" : "turns";
+        mobj_t *mo;
+        int x, y, most = 0, held = 0, fell = 0;
+        Start(MODE_GATEHOUSE | (pace ? MODE_LIVE : 0), 11);
+        KillAll();
+        Go(2, 5); GH_DebugOp(15, 0);
+        for (i = 0; i < 6; i++)
+        {
+            mo = HighUp(GH_CellCentreOf(BX() + 4, 0), GH_CellCentreOf(BY(), 1), flies[i], 20);
+            mo->z = mo->ceilingz - mo->height;
+            if (mo->z > mo->floorz + 90 * FRACUNIT) mo->z = mo->floorz + 90 * FRACUNIT;
+            n = (mo->z - mo->floorz) >> FRACBITS;
+            Pass(pace ? 4 : 12);
+            n = (mo->z - mo->floorz) >> FRACBITS;
+            if (n > most) most = n;
+            mo->z += 16 * FRACUNIT;
+            P_DamageMobj(mo, NULL, NULL, 10000);
+            Pass(4);
+            fell += mo->health <= 0 && mo->z == mo->subsector->sector->floorheight;
+            P_RemoveMobj(mo);
+        }
+        Check(most <= 20, "%s: what flies comes down to within %d of the ground", p, most);
+        Check(fell == 6, "%s: and falls to it when it dies (%d of 6)", p, fell);
+
+        // On a moon, dying over the edge of a rock: the body falls past it.
+        GH_NewRun(MODE_REACH | (pace ? MODE_LIVE : 0), 100);
+        ghn_settle(400); GH_SceneSkip(); ghn_settle(400);
+        KillAll();
+        for (n = 0, y = 2; y < gh_map.h - 2; y++)
+            for (x = 2; x < gh_map.w - 2 && n < 12; x++)
+            {
+                fixed_t ex = GH_CellCentreOf(x, 0) + 32 * FRACUNIT - 8 * FRACUNIT, ey = GH_CellCentreOf(y, 1);
+                fixed_t ground = R_PointInSubsector(ex, ey)->sector->floorheight;
+                if (gh_map.c[y][x].solid || GH_CellHeld(x, y)) continue;
+                mo = HighUp(ex, ey, MT_GWRT, 20);
+                if (mo->floorz <= ground + 30 * FRACUNIT || mo->ceilingz - mo->floorz < 100 * FRACUNIT) { P_RemoveMobj(mo); continue; }
+                n++;
+                P_DamageMobj(mo, NULL, NULL, 10000);
+                Pass(3);
+                held += mo->z > mo->subsector->sector->floorheight;
+                P_RemoveMobj(mo);
+            }
+        Check(n >= 6 && held == 0, "%s: a body never hangs beside a rock (%d of %d)", p, held, n);
     }
 }
 
@@ -2878,6 +2987,7 @@ int main(int argc, char **argv)
     if (!*g || !strcmp(g, "save")) Saves();
     if (!*g || !strcmp(g, "look")) Look();
     if (!*g || !strcmp(g, "arms")) Arms();
+    if (!*g || !strcmp(g, "heights")) Heights();
     if (!*g || !strcmp(g, "cave")) Cave();
     if (!*g || !strcmp(g, "builds")) Builds();
     if (!*g || !strcmp(g, "live")) Live();

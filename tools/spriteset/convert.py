@@ -50,9 +50,12 @@ def offsets():
     out = {}
     path = next(p for p in (src / "wadinfo.txt", src / "buildcfg.txt") if p.exists())
     for line in path.read_text(errors="replace").splitlines():
-        m = re.match(r"([A-Z0-9]{6,8})(?:\s+[A-Z][A-Z0-9]*)?\s+(-?\d+)\s+(-?\d+)\b", re.split("[#;]", line)[0])
-        if m:
-            out[m[1]] = (int(m[2]), int(m[3]))
+        m = re.match(r"([A-Z0-9]{6,8})(?:\s+([A-Z][A-Z0-9]*))?\s+(-?\d+)\s+(-?\d+)\b", re.split("[#;]", line)[0])
+        # Another creature's file stands in there: the numbers are for that one, not for the
+        # picture of this name. (The witch's body once lay 53 units up in the air for it.)
+        # Weapons in the hand, whose numbers are negative, were placed to fit in spite of that.
+        if m and not (m[2] and m[2][:4] != m[1][:4] and int(m[3]) > 0):
+            out[m[1]] = (int(m[3]), int(m[4]))
     return out
 
 
@@ -84,6 +87,8 @@ def picture(name):
     off = OFFSETS.get(name, off)
     if name[:4] in getattr(recipe, "FEET", ()):
         off = (feet_of(rgba), off[1])
+    if name[:4] in getattr(recipe, "GROUND", ()) or name in getattr(recipe, "GROUND", ()):
+        off = (off[0], int(np.nonzero(rgba[..., 3] > 127)[0].max()) - 2)
     if name in getattr(recipe, "RAGS", {}):
         # Dark cloth over bare skin inside a box counted from the picture's own top left.
         ys, xs = np.nonzero(rgba[..., 3] > 127)
